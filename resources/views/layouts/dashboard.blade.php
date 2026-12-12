@@ -51,7 +51,7 @@
                         <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*">Pesanan</x-sidebar-link>
                         <x-sidebar-link route="admin.transactions.index" icon="history" active="admin.transactions.*">Transaksi</x-sidebar-link>
                     @else
-                        <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan &amp; AI</x-sidebar-link>
                         <x-sidebar-link route="umkm.products.index" icon="package" active="umkm.products.*">Produk</x-sidebar-link>
                         <x-sidebar-link route="umkm.orders.index" icon="receipt" active="umkm.orders.*">Pesanan</x-sidebar-link>
                         <x-sidebar-link route="umkm.transactions.index" icon="history" active="umkm.transactions.*">Riwayat Transaksi</x-sidebar-link>

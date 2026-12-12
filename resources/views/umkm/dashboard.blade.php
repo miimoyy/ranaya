@@ -1,8 +1,8 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Ringkasan Usaha')
-@section('heading', 'Ringkasan usaha')
-@section('subheading', $business->name.' · '.$business->city)
+@section('title', 'Ringkasan & Insight AI')
+@section('heading', 'Ringkasan & Insight AI')
+@section('subheading', $business->name.' · analisis otomatis dari data usaha Anda')
 
 @section('actions')
     @if ($business->isApproved())
@@ -40,6 +40,19 @@
         ];
     @endphp
 
+    <div class="mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-start gap-3">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-forest">
+                <x-icon name="sparkles" class="h-5 w-5" />
+            </span>
+            <div>
+                <p class="flex flex-wrap items-center gap-2 font-semibold text-forest">Insight AI <x-badge tone="sage">Otomatis</x-badge></p>
+                <p class="mt-1 text-sm leading-relaxed text-muted">Prediksi stok, produk laku vs mati, prediksi penjualan, harga, dan bundling dihitung dari data usaha Anda.</p>
+            </div>
+        </div>
+        <p class="shrink-0 text-xs text-muted">Diperbarui setiap halaman dibuka</p>
+    </div>
+
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="Omzet hari ini" :value="rupiah($data['revenue']['today'])" icon="banknote" tone="forest" />
         <x-stat-card label="Omzet minggu ini" :value="rupiah($data['revenue']['week'])" icon="chart-line" tone="sage" />
@@ -64,7 +77,10 @@
         <section class="card p-5">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="font-serif text-xl text-forest">Peringatan dini</h2>
-                <x-badge tone="amber">{{ count($data['warnings']) }}</x-badge>
+                <div class="flex items-center gap-2">
+                    <x-badge tone="sage">AI</x-badge>
+                    <x-badge tone="amber">{{ count($data['warnings']) }}</x-badge>
+                </div>
             </div>
 
             @if (empty($data['warnings']))
@@ -94,7 +110,7 @@
         <section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-serif text-xl text-forest">Prediksi stok</h2>
-                <span class="text-xs text-muted">Rata-rata 7 hari</span>
+                <span class="flex items-center gap-2 text-xs text-muted"><x-badge tone="sage">AI</x-badge> Rata-rata 7 hari</span>
             </div>
 
             @if (empty($data['stockPredictions']))
@@ -136,7 +152,7 @@
         <section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-serif text-xl text-forest">Produk laku vs mati</h2>
-                <span class="text-xs text-muted">30 hari terakhir</span>
+                <span class="flex items-center gap-2 text-xs text-muted"><x-badge tone="sage">AI</x-badge> 30 hari terakhir</span>
             </div>
 
             @if (empty($data['productPerformance']))
@@ -180,7 +196,7 @@
         </section>
 
         <section class="card p-5">
-            <h2 class="font-serif text-xl text-forest">Prediksi penjualan</h2>
+            <h2 class="flex items-center gap-2 font-serif text-xl text-forest">Prediksi penjualan <x-badge tone="sage">AI</x-badge></h2>
             <p class="mt-1 text-xs text-muted">Perkiraan permintaan berdasarkan pola penjualan.</p>
             @if (empty($data['salesForecast']))
                 <p class="mt-4 text-sm text-muted">Butuh riwayat penjualan untuk membuat prediksi.</p>
@@ -197,7 +213,7 @@
         </section>
 
         <section class="card p-5">
-            <h2 class="font-serif text-xl text-forest">Saran bundling</h2>
+            <h2 class="flex items-center gap-2 font-serif text-xl text-forest">Saran bundling <x-badge tone="sage">AI</x-badge></h2>
             <p class="mt-1 text-xs text-muted">Produk yang sering dibeli bersamaan.</p>
             @if (empty($data['bundles']))
                 <p class="mt-4 text-sm text-muted">Belum ada pola pembelian yang cukup untuk saran bundling.</p>

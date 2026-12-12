@@ -87,7 +87,7 @@
                     </ol>
                 </div>
 
-                <div class="absolute -bottom-6 -left-2 hidden w-56 rounded-2xl border border-line bg-white p-4 shadow-soft sm:block">
+                <div class="relative mt-4 hidden max-w-sm rounded-2xl border border-line bg-white p-4 shadow-soft sm:block">
                     <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Satu checkout</p>
                     <p class="mt-1 text-sm font-semibold text-forest">Balon + kue + konsumsi</p>
                     <p class="mt-1 text-xs leading-relaxed text-muted">Pesanan gabungan dari beberapa UMKM, satu pembayaran.</p>
@@ -159,6 +159,48 @@
                 <h3 class="mt-4 font-serif text-xl text-forest">Grow</h3>
                 <p class="mt-2 text-sm leading-relaxed text-muted">Insight penjualan, prediksi stok, dan permintaan pelanggan membantu keputusan restock dan bundling.</p>
             </div>
+        </div>
+    </section>
+
+    <section class="container-page py-14 sm:py-16">
+        <div class="rounded-3xl border border-line bg-white p-6 sm:p-10">
+            <div class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+                <div class="max-w-2xl">
+                    <p class="eyebrow">Insight AI</p>
+                    <h2 class="section-title mt-2">Bukan chat. Keputusan usaha yang lebih jelas.</h2>
+                    <p class="mt-3 text-sm leading-relaxed text-muted">Dashboard UMKM menganalisis penjualan, stok, dan permintaan dari data usaha Anda sendiri. Semua saran bersifat membantu—harga dan keputusan final tetap milik pemilik usaha.</p>
+                </div>
+                @if (auth()->check() && auth()->user()->isUmkm())
+                    <a href="{{ route('umkm.dashboard') }}" class="btn-primary shrink-0">Buka Insight AI</a>
+                @elseif (! auth()->check())
+                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="btn-primary shrink-0">Mulai sebagai UMKM</a>
+                @endif
+            </div>
+
+            <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="rounded-2xl bg-ivory p-5">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="package" class="h-5 w-5" /></span>
+                    <h3 class="mt-4 text-sm font-semibold text-forest">Prediksi stok</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-muted">Perkiraan stok habis dan jumlah restock dari rata-rata penjualan 7–30 hari.</p>
+                </div>
+                <div class="rounded-2xl bg-ivory p-5">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="trending-up" class="h-5 w-5" /></span>
+                    <h3 class="mt-4 text-sm font-semibold text-forest">Laku vs mati</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-muted">Produk mana yang layak dijual, perlu diskon, atau dihentikan sementara.</p>
+                </div>
+                <div class="rounded-2xl bg-ivory p-5">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="banknote" class="h-5 w-5" /></span>
+                    <h3 class="mt-4 text-sm font-semibold text-forest">Prediksi penjualan</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-muted">Perkiraan permintaan 7 dan 30 hari ke depan untuk menyiapkan produksi.</p>
+                </div>
+                <div class="rounded-2xl bg-ivory p-5">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="sparkles" class="h-5 w-5" /></span>
+                    <h3 class="mt-4 text-sm font-semibold text-forest">Harga &amp; bundling</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-muted">Saran harga dari target margin, plus paket produk yang sering dibeli bersama.</p>
+                </div>
+            </div>
+
+            <p class="mt-6 flex items-start gap-2 text-xs leading-relaxed text-muted"><x-icon name="info" class="mt-0.5 h-3.5 w-3.5 shrink-0" /> Insight AI tidak pernah menimpa harga jual Anda. Saran harga hanya tampil sebagai hint saat menambah atau mengubah produk.</p>
         </div>
     </section>
 

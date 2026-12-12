@@ -18,7 +18,10 @@ class DashboardController extends Controller
             'stats' => [
                 'pendingBusinesses' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_PENDING)->count(),
                 'approvedBusinesses' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_APPROVED)->count(),
-                'activeProducts' => Product::query()->where('status', Product::STATUS_ACTIVE)->count(),
+                'activeProducts' => Product::query()
+                    ->where('status', Product::STATUS_ACTIVE)
+                    ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
+                    ->count(),
                 'openDemands' => DemandRequest::query()->where('status', DemandRequest::STATUS_OPEN)->count(),
                 'orders' => Order::query()->count(),
                 'revenue' => (float) Order::query()->where('status', Order::STATUS_COMPLETED)->sum('total'),
