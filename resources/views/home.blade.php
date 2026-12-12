@@ -25,9 +25,7 @@
                     <a href="{{ route('catalog.index') }}" class="btn-primary">
                         <x-icon name="shopping-bag" class="h-4 w-4" /> Jelajahi katalog
                     </a>
-                    <a href="{{ route('demands.create') }}" class="btn-outline">
-                        <x-icon name="clipboard-list" class="h-4 w-4" /> Ajukan permintaan
-                    </a>
+                    <x-demand-link class="btn-outline" />
                 </div>
 
                 <dl class="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-line pt-6">
@@ -172,8 +170,8 @@
                 <p class="mt-4 text-sm leading-relaxed text-ivory/70 sm:text-base">Ceritakan jumlah, budget, deadline, dan kota Anda. UMKM yang mampu memenuhi akan mengirim penawaran. Anda memilih satu, dan pesanan langsung dibuat.</p>
             </div>
             <div class="mt-7 flex flex-wrap gap-3 lg:mt-0">
-                <a href="{{ route('demands.create') }}" class="btn-amber">Ajukan permintaan <x-icon name="arrow-right" class="h-4 w-4" /></a>
-                <a href="{{ route('demands.index') }}" class="inline-flex items-center justify-center gap-2 rounded-xl border border-ivory/25 px-5 py-3 text-sm font-semibold text-ivory transition-colors hover:bg-ivory/10">Lihat permintaan saya</a>
+                <x-demand-link class="btn-amber" />
+                <x-demand-link type="list" class="inline-flex items-center justify-center gap-2 rounded-xl border border-ivory/25 px-5 py-3 text-sm font-semibold text-ivory transition-colors hover:bg-ivory/10" />
             </div>
         </div>
     </section>
@@ -184,7 +182,9 @@
                 <p class="eyebrow">Kenalan dengan pelakunya</p>
                 <h2 class="section-title mt-2">UMKM yang tumbuh di RANAYA</h2>
             </div>
-            <a href="{{ route('register', ['role' => 'umkm']) }}" class="link inline-flex items-center gap-1 text-sm">Gabung sebagai UMKM <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            @guest
+                <a href="{{ route('register', ['role' => 'umkm']) }}" class="link inline-flex items-center gap-1 text-sm">Gabung sebagai UMKM <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            @endguest
         </div>
 
         @if ($businesses->isEmpty())

@@ -82,8 +82,8 @@
                                 </div>
                             </form>
                         @else
-                            <p class="text-sm text-muted">Masuk dengan akun pembeli untuk menambahkan produk ke keranjang.</p>
-                            <a href="{{ route('login') }}" class="btn-outline mt-3">Masuk sebagai pembeli</a>
+                            <p class="text-sm text-muted">Akun UMKM dan admin tidak bisa berbelanja. Gunakan akun pembeli untuk menambahkan produk ke keranjang.</p>
+                            <a href="{{ auth()->user()->isUmkm() ? route('umkm.dashboard') : route('admin.dashboard') }}" class="btn-outline mt-3">Kembali ke dashboard</a>
                         @endif
                     @else
                         <p class="text-sm text-muted">Masuk untuk mulai berbelanja dari UMKM lokal.</p>
@@ -97,7 +97,7 @@
                 <div class="mt-4 rounded-2xl border border-amber/40 bg-amber/10 p-5">
                     <p class="text-sm font-semibold text-forest">Butuh dalam jumlah besar?</p>
                     <p class="mt-1 text-sm leading-relaxed text-charcoal/70">Ajukan permintaan dengan jumlah, budget, dan deadline. UMKM yang mampu akan mengirim penawaran.</p>
-                    <a href="{{ route('demands.create') }}" class="link mt-2 inline-flex items-center gap-1 text-sm">Ajukan permintaan <x-icon name="arrow-right" class="h-4 w-4" /></a>
+                    <x-demand-link class="link mt-2 inline-flex items-center gap-1 text-sm" icon="arrow-right" />
                 </div>
 
                 <div class="mt-6 rounded-2xl border border-line bg-white p-5">

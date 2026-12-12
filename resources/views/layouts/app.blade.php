@@ -153,19 +153,48 @@
                 <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
                     <li><a href="{{ route('catalog.index') }}" class="hover:text-forest">Katalog produk</a></li>
                     <li><a href="{{ route('map.index') }}" class="hover:text-forest">Peta UMKM Bogor</a></li>
-                    <li><a href="{{ route('demands.create') }}" class="hover:text-forest">Ajukan permintaan</a></li>
-                    <li><a href="{{ route('register', ['role' => 'umkm']) }}" class="hover:text-forest">Gabung sebagai UMKM</a></li>
+                    <li><x-demand-link class="hover:text-forest" icon="" /></li>
                 </ul>
             </div>
 
-            <div>
-                <p class="eyebrow">Untuk UMKM</p>
-                <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
-                    <li><a href="{{ route('umkm.dashboard') }}" class="hover:text-forest">Dashboard usaha</a></li>
-                    <li><a href="{{ route('umkm.finance.index') }}" class="hover:text-forest">Catatan keuangan</a></li>
-                    <li><a href="{{ route('umkm.demands.index') }}" class="hover:text-forest">Permintaan pelanggan</a></li>
-                </ul>
-            </div>
+            @auth
+                @if (auth()->user()->isUmkm())
+                    <div>
+                        <p class="eyebrow">Ruang usaha</p>
+                        <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                            <li><a href="{{ route('umkm.dashboard') }}" class="hover:text-forest">Dashboard usaha</a></li>
+                            <li><a href="{{ route('umkm.finance.index') }}" class="hover:text-forest">Catatan keuangan</a></li>
+                            <li><a href="{{ route('umkm.demands.index') }}" class="hover:text-forest">Permintaan pelanggan</a></li>
+                        </ul>
+                    </div>
+                @elseif (auth()->user()->isAdmin())
+                    <div>
+                        <p class="eyebrow">Panel admin</p>
+                        <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                            <li><a href="{{ route('admin.businesses.index') }}" class="hover:text-forest">Verifikasi UMKM</a></li>
+                            <li><a href="{{ route('admin.reports.index') }}" class="hover:text-forest">Laporan customer</a></li>
+                            <li><a href="{{ route('admin.transactions.index') }}" class="hover:text-forest">Transaksi platform</a></li>
+                        </ul>
+                    </div>
+                @else
+                    <div>
+                        <p class="eyebrow">Akun Anda</p>
+                        <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                            <li><a href="{{ route('orders.index') }}" class="hover:text-forest">Pesanan saya</a></li>
+                            <li><a href="{{ route('cart.index') }}" class="hover:text-forest">Keranjang belanja</a></li>
+                            <li><a href="{{ route('notifications.index') }}" class="hover:text-forest">Notifikasi</a></li>
+                        </ul>
+                    </div>
+                @endif
+            @else
+                <div>
+                    <p class="eyebrow">Untuk UMKM</p>
+                    <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                        <li><a href="{{ route('register', ['role' => 'umkm']) }}" class="hover:text-forest">Gabung sebagai UMKM</a></li>
+                        <li><a href="{{ route('login') }}" class="hover:text-forest">Masuk ke dashboard</a></li>
+                    </ul>
+                </div>
+            @endauth
 
             <div>
                 <p class="eyebrow">Area layanan</p>

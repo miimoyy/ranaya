@@ -11,9 +11,7 @@
                     <h1 class="font-serif text-4xl text-forest sm:text-5xl">Produk lokal Bogor</h1>
                     <p class="mt-3 max-w-xl text-sm leading-relaxed text-muted">Cari produk, filter kategori, dan lihat detail usaha sebelum membeli.</p>
                 </div>
-                <a href="{{ route('demands.create') }}" class="btn-outline self-start lg:self-auto">
-                    <x-icon name="clipboard-list" class="h-4 w-4" /> Butuh jumlah besar?
-                </a>
+                <x-demand-link class="btn-outline self-start lg:self-auto" />
             </div>
 
             <form method="GET" action="{{ route('catalog.index') }}" class="mt-8 grid gap-3 lg:grid-cols-[1fr_14rem_12rem_auto]">
