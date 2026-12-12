@@ -14,6 +14,15 @@
         @endforeach
     </div>
 
+    <form method="GET" action="{{ route('umkm.orders.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[11rem_11rem_auto]">
+        @if ($status)
+            <input type="hidden" name="status" value="{{ $status }}">
+        @endif
+        <input type="date" name="dari" value="{{ $from }}" class="input" aria-label="Dari tanggal" max="{{ now()->toDateString() }}">
+        <input type="date" name="sampai" value="{{ $to }}" class="input" aria-label="Sampai tanggal" max="{{ now()->toDateString() }}">
+        <button type="submit" class="btn-outline">Filter tanggal</button>
+    </form>
+
     @if ($orders->isEmpty())
         <x-empty-state icon="receipt" title="Belum ada pesanan" description="Pesanan dari katalog dan permintaan yang relevan akan muncul di sini." />
     @else

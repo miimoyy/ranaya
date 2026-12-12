@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Notifications\SystemNotification;
 use App\Services\CartService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
@@ -46,6 +47,17 @@ class CheckoutController extends Controller
         ]);
 
         $order = $this->orders->createFromCart($request->user(), $validated);
+
+        $order->load('orderBusinesses.business.user');
+
+        foreach ($order->orderBusinesses as $part) {
+            $part->business?->user?->notify(new SystemNotification(
+                'Pesanan baru '.$order->code,
+                'Pesanan baru dari '.$request->user()->name.' senilai '.rupiah($order->total).'. Segera periksa detail dan proses pesanan.',
+                route('umkm.orders.show', $order),
+                'receipt',
+            ));
+        }
 
         return redirect()
             ->route('orders.show', $order)

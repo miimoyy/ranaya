@@ -1,0 +1,106 @@
+@extends('pdf.layout')
+
+@section('title', 'Nota '.$order->code)
+@section('document-title', 'Nota Pesanan')
+
+@section('content')
+    <table class="meta">
+        <tr>
+            <td style="width: 40%;">
+                <p class="label">Kode pesanan</p>
+                <p class="value">{{ $order->code }}</p>
+                <p class="small muted" style="margin-top: 3px;">Dibuat {{ $order->created_at->translatedFormat('d F Y, H:i') }} WIB</p>
+            </td>
+            <td style="width: 30%;">
+                <p class="label">Status pesanan</p>
+                <p style="margin-top: 3px;"><span class="badge {{ $order->isPaid() ? 'badge-forest' : 'badge-amber' }}">{{ $order->statusLabel() }}</span></p>
+                <p class="small muted" style="margin-top: 3px;">{{ $order->paymentLabel() }} · {{ $order->isPaid() ? 'Lunas' : 'Belum dibayar' }}</p>
+            </td>
+            <td style="width: 30%;">
+                <p class="label">Customer</p>
+                <p class="value">{{ $order->customer->name }}</p>
+                <p class="small muted" style="margin-top: 3px;">{{ $order->customer->email }}</p>
+                @if ($order->customer->phone)
+                    <p class="small muted">{{ $order->customer->phone }}</p>
+                @endif
+            </td>
+        </tr>
+    </table>
+
+    <div class="box avoid">
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr>
+                <td style="width: 34%;">
+                    <p class="label">Metode pengiriman</p>
+                    <p class="small" style="margin-top: 2px;">{{ $order->deliveryLabel() }}</p>
+                    @if ($order->shipping_address)
+                        <p class="small muted" style="margin-top: 2px;">{{ $order->shipping_address }}</p>
+                    @endif
+                </td>
+                <td style="width: 33%;">
+                    <p class="label">Target selesai</p>
+                    <p class="small" style="margin-top: 2px;">{{ $order->deadline ? $order->deadline->translatedFormat('d F Y') : 'Tidak ditentukan' }}</p>
+                </td>
+                <td style="width: 33%;">
+                    <p class="label">Sumber pesanan</p>
+                    <p class="small" style="margin-top: 2px;">{{ $order->source === 'demand' ? 'Permintaan: '.($order->demandRequest?->title ?? '—') : 'Katalog produk' }}</p>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    @foreach ($order->orderBusinesses as $part)
+        <div class="section avoid">
+            <h2>{{ $part->business->name }}</h2>
+            <p class="small muted">{{ $part->business->city }}@if ($part->business->phone) · {{ $part->business->phone }}@endif · Status bagian: {{ $part->statusLabel() }}</p>
+
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th style="width: 48%;">Produk</th>
+                        <th class="right" style="width: 16%;">Harga</th>
+                        <th class="right" style="width: 12%;">Qty</th>
+                        <th class="right" style="width: 24%;">Subtotal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($order->items->where('business_id', $part->business_id) as $item)
+                        <tr>
+                            <td>{{ $item->name }}</td>
+                            <td class="right">{{ rupiah($item->price) }}</td>
+                            <td class="right">{{ $item->quantity }}</td>
+                            <td class="right">{{ rupiah($item->subtotal) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+
+            <table class="totals">
+                <tr>
+                    <td class="muted">Subtotal UMKM</td>
+                    <td class="right" style="font-weight: bold;">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</td>
+                </tr>
+            </table>
+        </div>
+    @endforeach
+
+    <table class="totals avoid">
+        <tr>
+            <td class="muted">Total item</td>
+            <td class="right">{{ $order->items->sum('quantity') }} item</td>
+        </tr>
+        <tr class="grand">
+            <td>Total pesanan</td>
+            <td class="right">{{ rupiah($order->total) }}</td>
+        </tr>
+    </table>
+
+    @if ($order->notes)
+        <div class="box avoid">
+            <p class="label">Catatan customer</p>
+            <p class="small" style="margin-top: 3px;">{{ $order->notes }}</p>
+        </div>
+    @endif
+
+    <p class="small muted" style="margin-top: 14px;">Simpan nota ini sebagai bukti pesanan. Pembayaran dilakukan manual melalui transfer atau COD sesuai kesepakatan dengan UMKM.</p>
+@endsection

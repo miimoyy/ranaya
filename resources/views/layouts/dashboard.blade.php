@@ -11,6 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @stack('styles')
 </head>
 <body class="min-h-full bg-ivory">
     @php
@@ -42,13 +43,18 @@
                     @if ($isAdmin)
                         <x-sidebar-link route="admin.dashboard" icon="layout-dashboard" active="admin.dashboard">Ringkasan</x-sidebar-link>
                         <x-sidebar-link route="admin.businesses.index" icon="store" active="admin.businesses.*">Verifikasi UMKM</x-sidebar-link>
+                        <x-sidebar-link route="admin.users.index" icon="users" active="admin.users.*">Pengguna</x-sidebar-link>
+                        <x-sidebar-link route="admin.reports.index" icon="flag" active="admin.reports.*">Laporan</x-sidebar-link>
+                        <x-sidebar-link route="admin.reviews.index" icon="star" active="admin.reviews.*">Ulasan</x-sidebar-link>
                         <x-sidebar-link route="admin.products.index" icon="package" active="admin.products.*">Moderasi Produk</x-sidebar-link>
                         <x-sidebar-link route="admin.demands.index" icon="clipboard-list" active="admin.demands.*">Permintaan</x-sidebar-link>
-                        <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*">Transaksi</x-sidebar-link>
+                        <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*">Pesanan</x-sidebar-link>
+                        <x-sidebar-link route="admin.transactions.index" icon="history" active="admin.transactions.*">Transaksi</x-sidebar-link>
                     @else
                         <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan</x-sidebar-link>
                         <x-sidebar-link route="umkm.products.index" icon="package" active="umkm.products.*">Produk</x-sidebar-link>
                         <x-sidebar-link route="umkm.orders.index" icon="receipt" active="umkm.orders.*">Pesanan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.transactions.index" icon="history" active="umkm.transactions.*">Riwayat Transaksi</x-sidebar-link>
                         <x-sidebar-link route="umkm.demands.index" icon="clipboard-list" active="umkm.demands.*">Permintaan Masuk</x-sidebar-link>
                         <x-sidebar-link route="umkm.finance.index" icon="wallet" active="umkm.finance.*">Keuangan</x-sidebar-link>
                         <x-sidebar-link route="umkm.settings.edit" icon="settings" active="umkm.settings.*">Pengaturan</x-sidebar-link>
@@ -93,12 +99,22 @@
                     <p class="hidden truncate text-xs text-muted sm:block">@yield('subheading', 'Kelola usaha Anda dalam satu tempat.')</p>
                 </div>
                 <div class="flex items-center gap-2">
+                    <x-notification-bell />
                     @yield('actions')
                 </div>
             </header>
 
             <div class="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
-                @if (! $isAdmin && $business && ! $business->isApproved())
+                @if (! $isAdmin && $business && $business->isSuspended())
+                    <div class="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <x-icon name="shield-alert" class="mt-0.5 h-[18px] w-[18px] shrink-0" />
+                        <div>
+                            <p class="font-semibold">Akun usaha ditangguhkan.</p>
+                            <p class="mt-0.5 leading-relaxed">{{ $business->suspension_reason ?: 'Hubungi admin RANAYA untuk informasi lebih lanjut.' }}</p>
+                            <p class="mt-1 leading-relaxed text-red-600/80">Toko tidak tampil di katalog dan Anda belum bisa menambah produk atau mengirim penawaran. Pesanan yang sudah masuk tetap bisa diselesaikan.</p>
+                        </div>
+                    </div>
+                @elseif (! $isAdmin && $business && ! $business->isApproved())
                     <div class="mb-6 flex items-start gap-3 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-amber-600">
                         <x-icon name="clock" class="mt-0.5 h-[18px] w-[18px] shrink-0" />
                         <div>

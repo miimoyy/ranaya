@@ -1,0 +1,105 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Kelola Pengguna')
+@section('heading', 'Kelola pengguna')
+@section('subheading', 'Pantau akun customer, UMKM, dan admin. Tangguhkan akun yang melanggar aturan.')
+
+@section('content')
+    <form method="GET" action="{{ route('admin.users.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_auto]">
+        <div class="relative">
+            <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama atau email..." class="input pl-11" aria-label="Cari pengguna">
+        </div>
+        <select name="role" class="input" aria-label="Filter peran">
+            <option value="">Semua peran</option>
+            <option value="customer" @selected($role === 'customer')>Customer</option>
+            <option value="umkm" @selected($role === 'umkm')>UMKM</option>
+            <option value="admin" @selected($role === 'admin')>Admin</option>
+        </select>
+        <select name="status" class="input" aria-label="Filter status">
+            <option value="">Semua status</option>
+            <option value="active" @selected($status === 'active')>Aktif</option>
+            <option value="suspended" @selected($status === 'suspended')>Ditangguhkan</option>
+        </select>
+        <button type="submit" class="btn-outline">Filter</button>
+    </form>
+
+    @if ($users->isEmpty())
+        <x-empty-state icon="users" title="Tidak ada pengguna" description="Belum ada akun yang cocok dengan filter ini." />
+    @else
+        <div class="card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="table-base min-w-[760px]">
+                    <thead>
+                        <tr>
+                            <th>Pengguna</th>
+                            <th>Peran</th>
+                            <th>Status</th>
+                            <th>Terdaftar</th>
+                            <th class="text-right">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($users as $user)
+                            <tr x-data="{ suspend: false }">
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage text-xs font-bold text-forest">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                                        <div class="min-w-0">
+                                            <p class="truncate font-medium text-charcoal">{{ $user->name }}</p>
+                                            <p class="truncate text-xs text-muted">{{ $user->email }}</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <x-badge :tone="$user->isAdmin() ? 'forest' : ($user->isUmkm() ? 'amber' : 'neutral')">{{ ucfirst($user->role) }}</x-badge>
+                                </td>
+                                <td>
+                                    <x-badge :tone="$user->isSuspended() ? 'red' : 'sage'">{{ $user->statusLabel() }}</x-badge>
+                                    @if ($user->isSuspended() && $user->suspension_reason)
+                                        <p class="mt-1 max-w-xs text-xs leading-relaxed text-red-600">{{ $user->suspension_reason }}</p>
+                                    @endif
+                                </td>
+                                <td class="text-xs text-muted">{{ $user->created_at->translatedFormat('d M Y') }}</td>
+                                <td>
+                                    <div class="flex justify-end gap-2">
+                                        @if ($user->isSuspended())
+                                            <form method="POST" action="{{ route('admin.users.reactivate', $user) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="btn-outline px-3 py-2 text-xs"><x-icon name="user-check" class="h-3.5 w-3.5" /> Aktifkan</button>
+                                            </form>
+                                        @else
+                                            @if ($user->is(auth()->user()))
+                                                <span class="text-xs text-muted">Akun Anda</span>
+                                            @else
+                                                <button type="button" @click="suspend = !suspend" class="btn-outline px-3 py-2 text-xs text-red-600"><x-icon name="user-x" class="h-3.5 w-3.5" /> Tangguhkan</button>
+                                            @endif
+                                        @endif
+                                    </div>
+
+                                    @if (! $user->isSuspended() && ! $user->is(auth()->user()))
+                                        <div x-cloak x-show="suspend" x-transition class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3">
+                                            <form method="POST" action="{{ route('admin.users.suspend', $user) }}" class="space-y-2">
+                                                @csrf
+                                                @method('PATCH')
+                                                <label for="reason-{{ $user->id }}" class="label text-red-700">Alasan penangguhan</label>
+                                                <textarea id="reason-{{ $user->id }}" name="suspension_reason" rows="2" class="input" placeholder="Jelaskan alasan akun ini ditangguhkan." required></textarea>
+                                                <div class="flex gap-2">
+                                                    <button type="submit" class="btn-danger px-3 py-2 text-xs">Tangguhkan akun</button>
+                                                    <button type="button" @click="suspend = false" class="btn-ghost px-3 py-2 text-xs">Batal</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="mt-8">{{ $users->links() }}</div>
+    @endif
+@endsection

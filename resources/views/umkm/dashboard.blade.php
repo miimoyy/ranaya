@@ -237,4 +237,8 @@
             <x-icon name="wallet" class="h-5 w-5 text-forest" />
         </a>
     </div>
+
+    <div class="mt-6">
+        <x-qr-card :business="$business" compact />
+    </div>
 @endsection

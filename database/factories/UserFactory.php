@@ -58,4 +58,12 @@ class UserFactory extends Factory
             'role' => User::ROLE_UMKM,
         ]);
     }
+
+    public function suspended(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'status' => User::STATUS_SUSPENDED,
+            'suspension_reason' => 'Melanggar aturan komunitas RANAYA.',
+        ]);
+    }
 }

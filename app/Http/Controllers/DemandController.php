@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BusinessProfile;
 use App\Models\Category;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +62,24 @@ class DemandController extends Controller
             'user_id' => $request->user()->id,
             'status' => DemandRequest::STATUS_OPEN,
         ]);
+
+        $demand->load('category');
+
+        $matchingUmkm = User::query()
+            ->where('role', User::ROLE_UMKM)
+            ->whereHas('businessProfile', fn ($query) => $query
+                ->where('category_id', $demand->category_id)
+                ->where('status', BusinessProfile::STATUS_APPROVED))
+            ->get();
+
+        foreach ($matchingUmkm as $umkm) {
+            $umkm->notify(new SystemNotification(
+                'Permintaan baru sesuai usaha Anda',
+                $demand->category->name.' · '.$demand->title.' di '.$demand->city.'. Kirim penawaran sebelum deadline.',
+                route('umkm.demands.show', $demand),
+                'clipboard-list',
+            ));
+        }
 
         return redirect()
             ->route('demands.show', $demand)

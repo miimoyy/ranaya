@@ -41,6 +41,7 @@ class ProductController extends Controller
     public function create(Request $request): View
     {
         $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($business->canSell(), 403, 'Usaha Anda belum aktif untuk berjualan.');
 
         return view('umkm.products.form', [
             'business' => $business,
@@ -52,7 +53,7 @@ class ProductController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $business = $request->user()->businessProfile()->firstOrFail();
-        abort_unless($business->isApproved(), 403, 'Usaha Anda belum diverifikasi admin.');
+        abort_unless($business->canSell(), 403, 'Usaha Anda belum aktif untuk berjualan.');
 
         $validated = $this->validateProduct($request);
 
@@ -91,6 +92,7 @@ class ProductController extends Controller
     public function edit(Request $request, Product $product): View
     {
         Gate::authorize('update', $product);
+        abort_unless($request->user()->businessProfile?->canSell(), 403, 'Usaha Anda belum aktif untuk berjualan.');
 
         return view('umkm.products.form', [
             'business' => $request->user()->businessProfile,

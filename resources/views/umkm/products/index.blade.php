@@ -5,7 +5,7 @@
 @section('subheading', 'Kelola katalog, harga, dan stok usaha Anda.')
 
 @section('actions')
-    @if ($business->isApproved())
+    @if ($business->canSell())
         <a href="{{ route('umkm.products.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> Tambah produk</a>
     @endif
 @endsection
@@ -27,7 +27,7 @@
     @if ($products->isEmpty())
         <x-empty-state icon="package" title="Belum ada produk" description="Tambahkan produk pertama Anda agar customer bisa menemukannya di katalog.">
             <x-slot:action>
-                @if ($business->isApproved())
+                @if ($business->canSell())
                     <a href="{{ route('umkm.products.create') }}" class="btn-primary">Tambah produk</a>
                 @endif
             </x-slot:action>

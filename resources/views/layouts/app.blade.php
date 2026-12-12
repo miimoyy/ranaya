@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @stack('styles')
 </head>
 <body class="flex min-h-full flex-col">
     <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-ivory/90 backdrop-blur">
@@ -25,6 +26,7 @@
 
             <nav class="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
                 <a href="{{ route('catalog.index') }}" class="{{ request()->routeIs('catalog.*', 'products.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Katalog</a>
+                <a href="{{ route('map.index') }}" class="{{ request()->routeIs('map.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Peta UMKM</a>
                 @if (! auth()->check() || auth()->user()->isCustomer())
                     <a href="{{ route('demands.index') }}" class="{{ request()->routeIs('demands.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Permintaan</a>
                 @endif
@@ -43,6 +45,7 @@
 
             <div class="hidden items-center gap-2 lg:flex">
                 @auth
+                    <x-notification-bell />
                     @if (auth()->user()->isCustomer())
                         <a href="{{ route('cart.index') }}" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest transition-colors hover:border-forest/30" aria-label="Keranjang belanja">
                             <x-icon name="shopping-bag" class="h-[18px] w-[18px]" />
@@ -90,10 +93,12 @@
         <div x-cloak x-show="open" x-transition class="border-t border-line bg-ivory px-5 pb-6 pt-3 lg:hidden">
             <nav class="flex flex-col gap-1" aria-label="Navigasi seluler">
                 <a href="{{ route('catalog.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Katalog</a>
+                <a href="{{ route('map.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Peta UMKM</a>
                 @if (! auth()->check() || auth()->user()->isCustomer())
                     <a href="{{ route('demands.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Permintaan</a>
                 @endif
                 @auth
+                    <a href="{{ route('notifications.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Notifikasi</a>
                     @if (auth()->user()->isCustomer())
                         <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ array_sum(session('cart', [])) }})</a>
                         <a href="{{ route('orders.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesanan saya</a>
@@ -147,6 +152,7 @@
                 <p class="eyebrow">Jelajahi</p>
                 <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
                     <li><a href="{{ route('catalog.index') }}" class="hover:text-forest">Katalog produk</a></li>
+                    <li><a href="{{ route('map.index') }}" class="hover:text-forest">Peta UMKM Bogor</a></li>
                     <li><a href="{{ route('demands.create') }}" class="hover:text-forest">Ajukan permintaan</a></li>
                     <li><a href="{{ route('register', ['role' => 'umkm']) }}" class="hover:text-forest">Gabung sebagai UMKM</a></li>
                 </ul>

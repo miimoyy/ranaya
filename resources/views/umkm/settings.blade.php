@@ -72,6 +72,31 @@
                 </div>
             </div>
 
+            <div class="rounded-xl border border-line bg-ivory p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-charcoal">Lokasi usaha di peta</p>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">Klik peta untuk menandai lokasi usaha. Lokasi membantu customer menemukan Anda di halaman Peta UMKM.</p>
+                    </div>
+                    <span class="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-muted">OpenStreetMap</span>
+                </div>
+
+                <div id="settings-map" class="mt-3 h-56 w-full overflow-hidden rounded-xl border border-line bg-white" aria-label="Peta lokasi usaha"></div>
+
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="latitude" class="label">Latitude</label>
+                        <input id="latitude" name="latitude" type="number" step="0.0000001" value="{{ old('latitude', $business->latitude) }}" class="input" placeholder="-6.595038">
+                        @error('latitude')<p class="error-text">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="longitude" class="label">Longitude</label>
+                        <input id="longitude" name="longitude" type="number" step="0.0000001" value="{{ old('longitude', $business->longitude) }}" class="input" placeholder="106.816635">
+                        @error('longitude')<p class="error-text">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+            </div>
+
             <div class="rounded-xl border border-line bg-ivory p-4" x-data="{ aktif: @js($business->saran_harga_aktif) }">
                 <div class="flex items-start justify-between gap-4">
                     <div>
@@ -126,6 +151,8 @@
                 @endif
             </div>
 
+            <x-qr-card :business="$business" compact />
+
             <div class="rounded-2xl bg-forest p-5 text-ivory">
                 <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Ingat</p>
                 <p class="mt-3 text-sm leading-relaxed text-ivory/75">Kategori dan kota usaha menentukan permintaan customer yang masuk. Pastikan keduanya sesuai dengan kemampuan produksi Anda.</p>
@@ -133,3 +160,83 @@
         </aside>
     </div>
 @endsection
+
+@push('styles')
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+@endpush
+
+@push('scripts')
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const mapElement = document.getElementById('settings-map');
+            const latInput = document.getElementById('latitude');
+            const lngInput = document.getElementById('longitude');
+
+            if (!mapElement || !latInput || !lngInput || typeof L === 'undefined') {
+                return;
+            }
+
+            const hasLocation = latInput.value !== '' && lngInput.value !== '';
+            const start = hasLocation
+                ? [parseFloat(latInput.value), parseFloat(lngInput.value)]
+                : [-6.595038, 106.816635];
+
+            const map = L.map(mapElement).setView(start, hasLocation ? 15 : 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            }).addTo(map);
+
+            let marker = hasLocation ? L.marker(start, { draggable: true }).addTo(map) : null;
+
+            const setPoint = (lat, lng) => {
+                latInput.value = lat.toFixed(7);
+                lngInput.value = lng.toFixed(7);
+            };
+
+            map.on('click', (event) => {
+                const { lat, lng } = event.latlng;
+
+                if (marker) {
+                    marker.setLatLng(event.latlng);
+                } else {
+                    marker = L.marker(event.latlng, { draggable: true }).addTo(map);
+                    marker.on('dragend', () => {
+                        const point = marker.getLatLng();
+                        setPoint(point.lat, point.lng);
+                    });
+                }
+
+                setPoint(lat, lng);
+            });
+
+            if (marker) {
+                marker.on('dragend', () => {
+                    const point = marker.getLatLng();
+                    setPoint(point.lat, point.lng);
+                });
+            }
+
+            [latInput, lngInput].forEach((input) => {
+                input.addEventListener('change', () => {
+                    const lat = parseFloat(latInput.value);
+                    const lng = parseFloat(lngInput.value);
+
+                    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                        const point = [lat, lng];
+
+                        if (marker) {
+                            marker.setLatLng(point);
+                        } else {
+                            marker = L.marker(point, { draggable: true }).addTo(map);
+                        }
+
+                        map.setView(point, 15);
+                    }
+                });
+            });
+        });
+    </script>
+@endpush

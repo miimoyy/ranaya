@@ -19,6 +19,8 @@ class BusinessProfile extends Model
 
     public const STATUS_REJECTED = 'rejected';
 
+    public const STATUS_SUSPENDED = 'suspended';
+
     protected $fillable = [
         'user_id',
         'category_id',
@@ -29,8 +31,12 @@ class BusinessProfile extends Model
         'city',
         'phone',
         'photo',
+        'latitude',
+        'longitude',
         'status',
         'rejection_reason',
+        'suspension_reason',
+        'suspended_at',
         'saran_harga_aktif',
         'target_margin',
         'approved_at',
@@ -41,7 +47,10 @@ class BusinessProfile extends Model
         return [
             'saran_harga_aktif' => 'boolean',
             'target_margin' => 'integer',
+            'latitude' => 'float',
+            'longitude' => 'float',
             'approved_at' => 'datetime',
+            'suspended_at' => 'datetime',
         ];
     }
 
@@ -80,9 +89,46 @@ class BusinessProfile extends Model
         return $this->hasMany(FinancialTransaction::class, 'business_id');
     }
 
+    public function sanctions(): HasMany
+    {
+        return $this->hasMany(BusinessSanction::class, 'business_id')->latest();
+    }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class, 'business_id')->latest();
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'business_id')->latest();
+    }
+
+    public function averageRating(): ?float
+    {
+        $average = $this->reviews()->avg('rating');
+
+        return $average === null ? null : round((float) $average, 1);
+    }
+
+    public function reviewsCount(): int
+    {
+        return $this->reviews()->count();
+    }
+
     public function isApproved(): bool
     {
         return $this->status === self::STATUS_APPROVED;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->status === self::STATUS_SUSPENDED;
+    }
+
+    public function canSell(): bool
+    {
+        return $this->isApproved();
     }
 
     public function statusLabel(): string
@@ -90,6 +136,7 @@ class BusinessProfile extends Model
         return match ($this->status) {
             self::STATUS_APPROVED => 'Terverifikasi',
             self::STATUS_REJECTED => 'Ditolak',
+            self::STATUS_SUSPENDED => 'Ditangguhkan',
             default => 'Menunggu verifikasi',
         };
     }

@@ -106,6 +106,9 @@
                         <div class="min-w-0">
                             <p class="truncate font-semibold text-forest">{{ $product->business->name }}</p>
                             <p class="mt-0.5 flex items-center gap-1 text-xs text-muted"><x-icon name="map-pin" class="h-3.5 w-3.5" /> {{ $product->business->city }}</p>
+                            @if ($product->business->reviewsCount() > 0)
+                                <p class="mt-1 flex items-center gap-1 text-xs text-muted"><x-stars :rating="$product->business->averageRating()" class="h-3 w-3" /> {{ number_format($product->business->averageRating(), 1, ',', '.') }} ({{ $product->business->reviewsCount() }})</p>
+                            @endif
                         </div>
                         <x-badge tone="forest" class="ml-auto"><x-icon name="badge-check" class="h-3.5 w-3.5" /> Terverifikasi</x-badge>
                     </div>

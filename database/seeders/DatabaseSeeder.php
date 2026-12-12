@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\BusinessProfile;
+use App\Models\BusinessSanction;
 use App\Models\Category;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
@@ -12,7 +13,10 @@ use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Report;
+use App\Models\Review;
 use App\Models\User;
+use App\Notifications\SystemNotification;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -32,7 +36,7 @@ class DatabaseSeeder extends Seeder
             $data['slug'] => Category::create($data),
         ]);
 
-        User::create([
+        $admin = User::create([
             'name' => 'Admin RANAYA',
             'email' => 'admin@ranaya.id',
             'role' => User::ROLE_ADMIN,
@@ -54,6 +58,16 @@ class DatabaseSeeder extends Seeder
             'role' => User::ROLE_CUSTOMER,
             'phone' => '081200000003',
             'password' => 'password',
+        ]);
+
+        User::create([
+            'name' => 'Tono Wijaya',
+            'email' => 'tono@ranaya.id',
+            'role' => User::ROLE_CUSTOMER,
+            'phone' => '081200000004',
+            'password' => 'password',
+            'status' => User::STATUS_SUSPENDED,
+            'suspension_reason' => 'Terbukti membuat pesanan fiktif berulang kali dan tidak menyelesaikan pembayaran.',
         ]);
 
         $businesses = collect([
@@ -145,8 +159,64 @@ class DatabaseSeeder extends Seeder
             return [$data['email'] => $business];
         });
 
-        $imageByCategory = [
-            'hampers-hadiah' => 'images/catalog/hampers.svg',
+        $coordinates = [
+            'umkm@ranaya.id' => [-6.5948, 106.7900],
+            'ayu@ranaya.id' => [-6.5985, 106.7820],
+            'bingkisan@ranaya.id' => [-6.6100, 106.8000],
+            'kue@ranaya.id' => [-6.5900, 106.8060],
+            'kopi@ranaya.id' => [-6.6200, 106.8100],
+            'kemas@ranaya.id' => [-6.6000, 106.8200],
+            'anyaman@ranaya.id' => [-6.6500, 106.8300],
+            'balon@ranaya.id' => [-6.5850, 106.7950],
+            'roti@ranaya.id' => [-6.5920, 106.8000],
+            'rajut@ranaya.id' => [-6.6400, 106.8000],
+        ];
+
+        foreach ($coordinates as $email => [$latitude, $longitude]) {
+            $businesses[$email]?->update([
+                'latitude' => $latitude,
+                'longitude' => $longitude,
+            ]);
+        }
+
+        $suspendedOwner = User::create([
+            'name' => 'Maya Sari',
+            'email' => 'dapur@ranaya.id',
+            'role' => User::ROLE_UMKM,
+            'phone' => '081311110011',
+            'password' => 'password',
+            'status' => User::STATUS_ACTIVE,
+        ]);
+
+        $suspendedBusiness = BusinessProfile::create([
+            'user_id' => $suspendedOwner->id,
+            'category_id' => $categories['makanan-kue']->id,
+            'name' => 'Dapur Bumi',
+            'slug' => 'dapur-bumi',
+            'description' => 'Katering rumahan dan kue basah untuk acara kantor.',
+            'address' => 'Jl. Ahmad Yani No. 40, Bogor Tengah',
+            'city' => 'Bogor',
+            'phone' => '081311110011',
+            'latitude' => -6.5970,
+            'longitude' => 106.8120,
+            'status' => BusinessProfile::STATUS_SUSPENDED,
+            'suspension_reason' => 'Terbukti mengirim produk tidak sesuai pesanan dan tidak menanggapi keluhan customer.',
+            'suspended_at' => now()->subDays(3),
+            'approved_at' => now()->subDays(60),
+            'saran_harga_aktif' => true,
+            'target_margin' => 30,
+        ]);
+
+        BusinessSanction::create([
+            'business_id' => $suspendedBusiness->id,
+            'admin_id' => $admin->id,
+            'type' => BusinessSanction::TYPE_SUSPEND,
+            'reason' => 'Terbukti mengirim produk tidak sesuai pesanan dan tidak menanggapi keluhan customer.',
+            'created_at' => now()->subDays(3),
+            'updated_at' => now()->subDays(3),
+        ]);
+
+        $imageByCategory = ['hampers-hadiah' => 'images/catalog/hampers.svg',
             'makanan-kue' => 'images/catalog/cake.svg',
             'kemasan-cetak' => 'images/catalog/packaging.svg',
             'kerajinan' => 'images/catalog/craft.svg',
@@ -468,6 +538,33 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
+        $reviewRows = [
+            ['code' => 'RNY-DEMO-01', 'rating' => 5, 'comment' => 'Hampers rapi, kopinya wangi, dan pengiriman tepat waktu. Puas sekali.'],
+            ['code' => 'RNY-DEMO-02', 'rating' => 4, 'comment' => 'Kemasan cantik. Isi hampers sedikit lebih kecil dari perkiraan, tapi tetap memuaskan.'],
+            ['code' => 'RNY-DEMO-06', 'rating' => 5, 'comment' => 'Kue lapisnya lembut dan brownies-nya fudgy. Pasti pesan lagi.'],
+            ['code' => 'RNY-DEMO-08', 'rating' => 5, 'comment' => 'Kopi robusta Cipaku mantap, cocok untuk stok kantor.'],
+            ['code' => 'RNY-DEMO-10', 'rating' => 4, 'comment' => 'Balon sesuai tema pastel dan pemasangannya rapi.'],
+            ['code' => 'RNY-DEMO-12', 'rating' => 5, 'comment' => 'Tas anyamannya kuat dan unik. Cocok untuk hadiah.'],
+        ];
+
+        foreach ($reviewRows as $reviewRow) {
+            $order = Order::query()->where('code', $reviewRow['code'])->first();
+
+            if (! $order) {
+                continue;
+            }
+
+            Review::create([
+                'order_id' => $order->id,
+                'business_id' => $order->items()->value('business_id'),
+                'user_id' => $order->user_id,
+                'rating' => $reviewRow['rating'],
+                'comment' => $reviewRow['comment'],
+                'created_at' => $order->completed_at ?? now(),
+                'updated_at' => $order->completed_at ?? now(),
+            ]);
+        }
+
         $collabOrder = Order::create([
             'user_id' => $budi->id,
             'code' => 'RNY-DEMO-C01',
@@ -518,5 +615,73 @@ class DatabaseSeeder extends Seeder
                 'date' => now()->subDays($row['days'])->toDateString(),
             ]);
         }
+
+        $kueOrder = Order::query()->where('code', 'RNY-DEMO-06')->first();
+
+        Report::create([
+            'user_id' => $budi->id,
+            'business_id' => $businesses['kue@ranaya.id']->id,
+            'order_id' => $kueOrder?->id,
+            'reason' => Report::REASON_POOR_QUALITY,
+            'description' => 'Kue yang diterima basi dan kemasannya rusak. Saya sudah menghubungi UMKM tetapi belum ada tanggapan.',
+            'status' => Report::STATUS_NEW,
+        ]);
+
+        Report::create([
+            'user_id' => $ani->id,
+            'business_id' => $businesses['umkm@ranaya.id']->id,
+            'reason' => Report::REASON_NOT_AS_DESCRIBED,
+            'description' => 'Isi hampers tidak sesuai deskripsi. Kopi yang dikirim berbeda merek dan jumlah camilan kurang.',
+            'status' => Report::STATUS_PROCESSING,
+            'admin_note' => 'Sedang dikonfirmasi ke UMKM dan menunggu bukti foto dari pelapor.',
+            'resolved_by' => $admin->id,
+        ]);
+
+        Report::create([
+            'user_id' => $ani->id,
+            'business_id' => $suspendedBusiness->id,
+            'reason' => Report::REASON_FRAUD,
+            'description' => 'Pesanan katering sudah dibayar tetapi tidak pernah dikirim dan nomor HP UMKM tidak aktif.',
+            'status' => Report::STATUS_ACTIONED,
+            'admin_note' => 'Terbukti tidak mengirim pesanan. UMKM ditangguhkan sementara dan pelapor diarahkan untuk membuat laporan resmi.',
+            'resolved_by' => $admin->id,
+            'created_at' => now()->subDays(4),
+            'updated_at' => now()->subDays(3),
+        ]);
+
+        $businesses['umkm@ranaya.id']->user->notify(new SystemNotification(
+            'Pesanan baru RNY-DEMO-01',
+            'Pesanan baru dari Ani Wijaya senilai Rp 210.000. Segera periksa detail dan proses pesanan.',
+            route('umkm.orders.show', Order::query()->where('code', 'RNY-DEMO-01')->first()),
+            'receipt',
+        ));
+
+        $businesses['umkm@ranaya.id']->user->notify(new SystemNotification(
+            'Ulasan baru 5 bintang',
+            'Ani Wijaya memberi ulasan untuk pesanan RNY-DEMO-05: "Hampers rapi dan Wangi, cocok untuk hadiah kantor."',
+            route('businesses.show', $businesses['umkm@ranaya.id']),
+            'star',
+        ));
+
+        $ani->notify(new SystemNotification(
+            'Status pesanan RNY-DEMO-01 diperbarui',
+            'Rina Hampers memperbarui bagian pesanan Anda menjadi "Selesai".',
+            route('orders.show', Order::query()->where('code', 'RNY-DEMO-01')->first()),
+            'check-circle-2',
+        ));
+
+        $admin->notify(new SystemNotification(
+            'Laporan customer baru',
+            'Laporan terhadap Rina Hampers perlu ditinjau.',
+            route('admin.reports.index'),
+            'flag',
+        ));
+
+        $admin->notify(new SystemNotification(
+            'UMKM memerlukan peninjauan',
+            'Dapur Bumi dari Bogor sedang ditangguhkan dan perlu ditinjau admin.',
+            route('admin.businesses.show', $suspendedBusiness),
+            'store',
+        ));
     }
 }

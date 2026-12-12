@@ -10,20 +10,26 @@ class BusinessController extends Controller
 {
     public function show(BusinessProfile $business): View
     {
-        abort_unless($business->isApproved(), 404);
+        abort_unless($business->isApproved() || $business->isSuspended(), 404);
 
         $business->load('category');
+        $frozen = $business->isSuspended();
 
         $products = Product::query()
             ->with(['primaryImage', 'category'])
             ->where('business_id', $business->id)
             ->where('status', Product::STATUS_ACTIVE)
+            ->when($frozen, fn ($query) => $query->whereRaw('1 = 0'))
             ->latest()
             ->paginate(12);
 
         return view('business.show', [
             'business' => $business,
             'products' => $products,
+            'frozen' => $frozen,
+            'reviews' => $business->reviews()->with('customer')->take(6)->get(),
+            'averageRating' => $business->averageRating(),
+            'reviewCount' => $business->reviewsCount(),
         ]);
     }
 }

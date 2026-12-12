@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Umkm;
 use App\Http\Controllers\Controller;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
+use App\Notifications\SystemNotification;
 use App\Services\InsightService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class DemandController extends Controller
@@ -56,7 +58,7 @@ class DemandController extends Controller
         Gate::authorize('view', $demand);
 
         $business = $request->user()->businessProfile()->firstOrFail();
-        abort_unless($business->isApproved(), 403, 'Usaha Anda belum diverifikasi admin.');
+        abort_unless($business->canSell(), 403, 'Usaha Anda belum aktif untuk berjualan.');
 
         $validated = $request->validate([
             'price' => ['required', 'numeric', 'min:1000', 'max:999999999'],
@@ -71,6 +73,14 @@ class DemandController extends Controller
             'notes' => 'catatan',
         ]);
 
+        $estimatedFinish = now()->copy()->addDays((int) $validated['estimated_days'])->startOfDay();
+
+        if ($estimatedFinish->gt($demand->deadline->copy()->startOfDay())) {
+            throw ValidationException::withMessages([
+                'estimated_days' => 'Estimasi selesai melewati deadline permintaan ('.$demand->deadline->translatedFormat('d M Y').'). Percepat produksi atau turunkan estimasi.',
+            ]);
+        }
+
         DemandOffer::query()->updateOrCreate(
             [
                 'demand_request_id' => $demand->id,
@@ -81,6 +91,13 @@ class DemandController extends Controller
                 'status' => DemandOffer::STATUS_OFFERED,
             ],
         );
+
+        $demand->customer->notify(new SystemNotification(
+            'Penawaran baru untuk '.$demand->title,
+            $business->name.' menawarkan '.rupiah($validated['price']).' dengan estimasi '.$validated['estimated_days'].' hari.',
+            route('demands.show', $demand),
+            'hand-coins',
+        ));
 
         return redirect()
             ->route('umkm.demands.show', $demand)

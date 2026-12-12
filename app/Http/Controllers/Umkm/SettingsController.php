@@ -31,11 +31,17 @@ class SettingsController extends Controller
             'city' => ['required', 'string', 'max:60'],
             'phone' => ['required', 'string', 'max:30'],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'saran_harga_aktif' => ['nullable', 'boolean'],
             'target_margin' => ['required', 'integer', 'min:1', 'max:100'],
         ], [
             'phone.required' => 'Nomor HP wajib diisi agar customer bisa menghubungi usaha.',
             'target_margin.max' => 'Target margin maksimal 100%.',
+            'latitude.between' => 'Latitude harus antara -90 dan 90.',
+            'longitude.between' => 'Longitude harus antara -180 dan 180.',
+            'latitude.required_with' => 'Lengkapi latitude dan longitude bersama-sama.',
+            'longitude.required_with' => 'Lengkapi latitude dan longitude bersama-sama.',
         ], [
             'name' => 'nama usaha',
             'category_id' => 'kategori usaha',
@@ -44,6 +50,8 @@ class SettingsController extends Controller
             'city' => 'kota',
             'phone' => 'nomor HP',
             'photo' => 'foto usaha',
+            'latitude' => 'latitude',
+            'longitude' => 'longitude',
             'target_margin' => 'target margin',
         ]);
 
@@ -54,6 +62,8 @@ class SettingsController extends Controller
             'address' => $validated['address'] ?? null,
             'city' => $validated['city'],
             'phone' => $validated['phone'],
+            'latitude' => $validated['latitude'] ?? null,
+            'longitude' => $validated['longitude'] ?? null,
             'saran_harga_aktif' => $request->boolean('saran_harga_aktif'),
             'target_margin' => $validated['target_margin'],
         ];

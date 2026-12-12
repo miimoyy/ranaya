@@ -3,33 +3,67 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Notifications\SystemNotification;
 use App\Services\OrderService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class OrderController extends Controller
 {
     public function index(Request $request): View
     {
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in([
+                Order::STATUS_PENDING,
+                Order::STATUS_PROCESSING,
+                Order::STATUS_SHIPPED,
+                Order::STATUS_COMPLETED,
+                Order::STATUS_CANCELLED,
+            ])],
+            'metode' => ['nullable', Rule::in(['transfer', 'cod'])],
+        ]);
+
         $orders = Order::query()
             ->with(['items', 'orderBusinesses.business'])
             ->where('user_id', $request->user()->id)
+            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($filters['metode'] ?? null, fn ($query, $method) => $query->where('payment_method', $method))
             ->latest()
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('orders.index', ['orders' => $orders]);
+        return view('orders.index', [
+            'orders' => $orders,
+            'status' => $filters['status'] ?? '',
+            'paymentMethod' => $filters['metode'] ?? '',
+        ]);
     }
 
     public function show(Order $order): View
     {
         Gate::authorize('view', $order);
 
-        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer']);
+        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews']);
 
         return view('orders.show', ['order' => $order]);
+    }
+
+    public function receipt(Request $request, Order $order): Response
+    {
+        Gate::authorize('view', $order);
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer']);
+
+        return Pdf::loadView('pdf.order-receipt', ['order' => $order])
+            ->setPaper('a4')
+            ->download('nota-'.$order->code.'.pdf');
     }
 
     public function uploadProof(Request $request, Order $order, OrderService $orders): RedirectResponse
@@ -53,6 +87,17 @@ class OrderController extends Controller
 
         $order->update(['payment_proof' => $path]);
         $orders->markPaid($order);
+
+        $order->load('orderBusinesses.business.user');
+
+        foreach ($order->orderBusinesses as $part) {
+            $part->business?->user?->notify(new SystemNotification(
+                'Bukti transfer diunggah',
+                'Customer mengunggah bukti transfer untuk pesanan '.$order->code.'. Periksa dan proses pesanan.',
+                route('umkm.orders.show', $order),
+                'upload',
+            ));
+        }
 
         return back()->with('success', 'Bukti transfer diunggah. Pesanan menunggu diproses UMKM.');
     }

@@ -131,4 +131,74 @@ class DemandMatchingTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_order_deadline_uses_demand_deadline_without_adding_estimate(): void
+    {
+        $customer = User::factory()->create();
+        $deadline = now()->addDays(10)->startOfDay();
+        $demand = DemandRequest::factory()->create([
+            'user_id' => $customer->id,
+            'deadline' => $deadline,
+        ]);
+        $offer = DemandOffer::factory()->create([
+            'demand_request_id' => $demand->id,
+            'business_id' => BusinessProfile::factory()->create(['category_id' => $demand->category_id])->id,
+            'estimated_days' => 5,
+        ]);
+
+        $this->actingAs($customer)
+            ->post(route('demands.select', [$demand, $offer]), [
+                'payment_method' => 'transfer',
+                'delivery_method' => 'pickup',
+            ])
+            ->assertRedirect();
+
+        $order = Order::query()->firstOrFail();
+
+        $this->assertSame($deadline->toDateString(), $order->deadline->toDateString());
+    }
+
+    public function test_offer_that_finishes_after_demand_deadline_is_rejected(): void
+    {
+        $customer = User::factory()->create();
+        $demand = DemandRequest::factory()->create([
+            'user_id' => $customer->id,
+            'deadline' => now()->addDays(3)->startOfDay(),
+        ]);
+        $offer = DemandOffer::factory()->create([
+            'demand_request_id' => $demand->id,
+            'business_id' => BusinessProfile::factory()->create(['category_id' => $demand->category_id])->id,
+            'estimated_days' => 7,
+        ]);
+
+        $this->actingAs($customer)
+            ->post(route('demands.select', [$demand, $offer]), [
+                'payment_method' => 'transfer',
+                'delivery_method' => 'pickup',
+            ])
+            ->assertSessionHasErrors('offer');
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(DemandOffer::STATUS_OFFERED, $offer->fresh()->status);
+    }
+
+    public function test_umkm_cannot_send_offer_with_estimate_beyond_deadline(): void
+    {
+        $demand = DemandRequest::factory()->create([
+            'deadline' => now()->addDays(3)->startOfDay(),
+        ]);
+        $business = BusinessProfile::factory()->create([
+            'category_id' => $demand->category_id,
+            'city' => $demand->city,
+        ]);
+
+        $this->actingAs($business->user)
+            ->post(route('umkm.demands.offer', $demand), [
+                'price' => 5000000,
+                'estimated_days' => 10,
+            ])
+            ->assertSessionHasErrors('estimated_days');
+
+        $this->assertDatabaseCount('demand_offers', 0);
+    }
 }

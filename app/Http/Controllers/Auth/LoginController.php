@@ -31,6 +31,20 @@ class LoginController extends Controller
                 ->withErrors(['email' => 'Email atau kata sandi salah.']);
         }
 
+        if ($request->user()->isSuspended()) {
+            $reason = $request->user()->suspension_reason;
+
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors([
+                    'email' => 'Akun Anda ditangguhkan.'.($reason ? ' Alasan: '.$reason : ' Hubungi admin RANAYA untuk informasi lebih lanjut.'),
+                ]);
+        }
+
         $request->session()->regenerate();
 
         return redirect()->intended($this->redirectPathFor($request->user()->role));

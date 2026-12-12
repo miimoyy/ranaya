@@ -9,7 +9,7 @@
 @endsection
 
 @section('content')
-    @if (! $business->isApproved())
+    @if (! $business->canSell())
         <div class="card flex items-start gap-3 p-5">
             <x-icon name="clock" class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div>

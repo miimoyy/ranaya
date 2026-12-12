@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\BusinessProfile;
+use App\Models\Order;
+use App\Models\Review;
+use App\Notifications\SystemNotification;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+class ReviewController extends Controller
+{
+    public function store(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'business_id' => ['required', 'exists:business_profiles,id'],
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'comment' => ['nullable', 'string', 'max:500'],
+        ], [
+            'rating.required' => 'Pilih rating bintang 1 sampai 5.',
+            'rating.min' => 'Rating minimal 1 bintang.',
+            'rating.max' => 'Rating maksimal 5 bintang.',
+            'comment.max' => 'Ulasan maksimal 500 karakter.',
+        ], [
+            'rating' => 'rating',
+            'comment' => 'ulasan',
+        ]);
+
+        $completedPart = $order->orderBusinesses()
+            ->where('business_id', $validated['business_id'])
+            ->where('status', Order::STATUS_COMPLETED)
+            ->exists();
+
+        if (! $completedPart) {
+            throw ValidationException::withMessages([
+                'rating' => 'Ulasan hanya bisa diberikan setelah bagian pesanan dari UMKM ini selesai.',
+            ]);
+        }
+
+        $alreadyReviewed = Review::query()
+            ->where('order_id', $order->id)
+            ->where('business_id', $validated['business_id'])
+            ->exists();
+
+        if ($alreadyReviewed) {
+            throw ValidationException::withMessages([
+                'rating' => 'Anda sudah memberi ulasan untuk UMKM ini pada pesanan ini.',
+            ]);
+        }
+
+        Review::create([
+            'order_id' => $order->id,
+            'business_id' => $validated['business_id'],
+            'user_id' => $request->user()->id,
+            'rating' => $validated['rating'],
+            'comment' => $validated['comment'] ?? null,
+        ]);
+
+        $business = BusinessProfile::query()->find($validated['business_id']);
+
+        $business?->user?->notify(new SystemNotification(
+            'Ulasan baru '.$validated['rating'].' bintang',
+            $request->user()->name.' memberi ulasan untuk pesanan '.$order->code.($validated['comment'] ? ': "'.str($validated['comment'])->limit(80).'"' : '.'),
+            route('businesses.show', $business),
+            'star',
+        ));
+
+        return back()->with('success', 'Terima kasih, ulasan Anda sudah tersimpan.');
+    }
+}

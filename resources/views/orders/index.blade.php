@@ -16,6 +16,21 @@
             </div>
         </div>
 
+        <form method="GET" action="{{ route('orders.index') }}" class="card mt-6 grid gap-3 p-4 sm:grid-cols-[12rem_12rem_auto]">
+            <select name="status" class="input" aria-label="Filter status pesanan">
+                <option value="">Semua status</option>
+                @foreach (['pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'] as $value => $label)
+                    <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <select name="metode" class="input" aria-label="Filter metode bayar">
+                <option value="">Semua metode bayar</option>
+                <option value="transfer" @selected($paymentMethod === 'transfer')>Transfer manual</option>
+                <option value="cod" @selected($paymentMethod === 'cod')>COD</option>
+            </select>
+            <button type="submit" class="btn-outline">Filter</button>
+        </form>
+
         @if ($orders->isEmpty())
             <div class="mt-8">
                 <x-empty-state icon="receipt" title="Belum ada pesanan" description="Pesanan dari katalog maupun permintaan akan muncul di sini.">
@@ -46,6 +61,12 @@
                             <div class="text-right">
                                 <p class="font-serif text-xl text-forest">{{ rupiah($order->total) }}</p>
                                 <p class="mt-1 text-xs text-muted">{{ $order->paymentLabel() }} · {{ $order->deliveryLabel() }}</p>
+                                <div class="mt-1 flex flex-wrap items-center justify-end gap-1.5">
+                                    <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'">{{ $order->isPaid() ? 'Lunas' : 'Belum dibayar' }}</x-badge>
+                                    @if ($order->payment_proof)
+                                        <span class="inline-flex items-center gap-1 text-[11px] text-forest"><x-icon name="paperclip" class="h-3 w-3" /> Bukti terunggah</span>
+                                    @endif
+                                </div>
                             </div>
                         </div>
 

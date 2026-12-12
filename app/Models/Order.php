@@ -79,6 +79,11 @@ class Order extends Model
         return $this->belongsTo(DemandOffer::class);
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
     public function statusLabel(): string
     {
         return match ($this->status) {

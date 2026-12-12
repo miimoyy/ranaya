@@ -15,6 +15,7 @@
             <option value="pending" @selected($status === 'pending')>Menunggu</option>
             <option value="approved" @selected($status === 'approved')>Terverifikasi</option>
             <option value="rejected" @selected($status === 'rejected')>Ditolak</option>
+            <option value="suspended" @selected($status === 'suspended')>Ditangguhkan</option>
         </select>
         <button type="submit" class="btn-outline">Filter</button>
     </form>
@@ -24,14 +25,20 @@
     @else
         <div class="space-y-4">
             @foreach ($businesses as $business)
-                <article class="card p-5" x-data="{ reject: false }">
+                <article class="card p-5" x-data="{ reject: false, suspend: false }">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="flex items-start gap-3">
                             <span class="flex h-12 w-12 items-center justify-center rounded-full bg-sage font-serif text-xl text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
                             <div>
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h2 class="font-serif text-xl text-forest">{{ $business->name }}</h2>
-                                    <x-badge :tone="match ($business->status) { 'approved' => 'forest', 'rejected' => 'red', default => 'amber' }">{{ $business->statusLabel() }}</x-badge>
+                                    <x-badge :tone="match ($business->status) { 'approved' => 'forest', 'rejected', 'suspended' => 'red', default => 'amber' }">{{ $business->statusLabel() }}</x-badge>
+                                    @if ($business->sanctions_count > 0)
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600"><x-icon name="shield-alert" class="h-3 w-3" /> {{ $business->sanctions_count }} sanksi</span>
+                                    @endif
+                                    @if ($business->reports_count > 0)
+                                        <a href="{{ route('admin.reports.index', ['q' => $business->name]) }}" class="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600"><x-icon name="flag" class="h-3 w-3" /> {{ $business->reports_count }} laporan</a>
+                                    @endif
                                 </div>
                                 <p class="mt-1 text-xs text-muted">{{ $business->category?->name }} · {{ $business->city }} · {{ $business->products_count }} produk</p>
                                 <p class="mt-1 text-xs text-muted">{{ $business->user->name }} · {{ $business->user->email }} · {{ $business->phone ?: 'Tanpa HP' }}</p>
@@ -44,18 +51,32 @@
                                 @if ($business->status === 'rejected' && $business->rejection_reason)
                                     <p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Alasan: {{ $business->rejection_reason }}</p>
                                 @endif
+                                @if ($business->status === 'suspended' && $business->suspension_reason)
+                                    <p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Ditangguhkan {{ $business->suspended_at?->translatedFormat('d M Y') }}: {{ $business->suspension_reason }}</p>
+                                @endif
                             </div>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
-                            @if ($business->status !== 'approved')
+                            <a href="{{ route('admin.businesses.show', $business) }}" class="btn-ghost px-3 py-2 text-xs">Detail</a>
+                            @if ($business->status === 'suspended')
+                                <form method="POST" action="{{ route('admin.businesses.reactivate', $business) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="rotate-ccw" class="h-3.5 w-3.5" /> Aktifkan</button>
+                                </form>
+                            @endif
+                            @if (in_array($business->status, ['pending', 'rejected'], true))
                                 <form method="POST" action="{{ route('admin.businesses.approve', $business) }}">
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Setujui</button>
                                 </form>
                             @endif
-                            @if ($business->status !== 'rejected')
+                            @if ($business->status === 'approved')
+                                <button type="button" @click="suspend = !suspend" class="btn-outline px-3.5 py-2 text-xs text-red-600"><x-icon name="shield-alert" class="h-3.5 w-3.5" /> Tangguhkan</button>
+                            @endif
+                            @if ($business->status === 'pending')
                                 <button type="button" @click="reject = !reject" class="btn-outline px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak</button>
                             @endif
                         </div>
@@ -73,6 +94,23 @@
                             <div class="flex gap-2">
                                 <button type="submit" class="btn-danger px-3.5 py-2 text-xs">Tolak usaha</button>
                                 <button type="button" @click="reject = false" class="btn-ghost px-3 py-2 text-xs">Batal</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div x-cloak x-show="suspend" x-transition class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+                        <form method="POST" action="{{ route('admin.businesses.suspend', $business) }}" class="space-y-3">
+                            @csrf
+                            @method('PATCH')
+                            <div>
+                                <label for="suspend-reason-{{ $business->id }}" class="label text-red-700">Alasan penangguhan</label>
+                                <textarea id="suspend-reason-{{ $business->id }}" name="suspension_reason" rows="2" class="input" placeholder="Jelaskan alasan usaha ini ditangguhkan." required></textarea>
+                                <p class="hint text-red-700/70">Usaha hilang dari katalog dan tidak bisa menambah produk atau mengirim penawaran. Pesanan berjalan tetap bisa diselesaikan.</p>
+                                @error('suspension_reason')<p class="error-text">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="submit" class="btn-danger px-3.5 py-2 text-xs">Tangguhkan usaha</button>
+                                <button type="button" @click="suspend = false" class="btn-ghost px-3 py-2 text-xs">Batal</button>
                             </div>
                         </form>
                     </div>

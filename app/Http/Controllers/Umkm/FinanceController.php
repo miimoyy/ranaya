@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Umkm;
 use App\Http\Controllers\Controller;
 use App\Models\FinancialTransaction;
 use App\Services\InsightService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -15,11 +16,7 @@ class FinanceController extends Controller
     {
         $business = $request->user()->businessProfile()->firstOrFail();
 
-        $transactions = FinancialTransaction::query()
-            ->where('business_id', $business->id)
-            ->when($request->filled('jenis'), fn ($query) => $query->where('type', $request->string('jenis')))
-            ->orderByDesc('date')
-            ->orderByDesc('id')
+        $transactions = $this->query($business->id, $request)
             ->paginate(12)
             ->withQueryString();
 
@@ -29,6 +26,27 @@ class FinanceController extends Controller
             'transactions' => $transactions,
             'type' => $request->string('jenis')->toString(),
         ]);
+    }
+
+    public function pdf(Request $request, InsightService $insights)
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+
+        return Pdf::loadView('pdf.umkm-finance', [
+            'business' => $business,
+            'summary' => $insights->financeSummary($business),
+            'transactions' => $this->query($business->id, $request)->get(),
+            'type' => $request->string('jenis')->toString(),
+        ])->setPaper('a4')->download('laporan-keuangan-'.$business->slug.'.pdf');
+    }
+
+    private function query(int $businessId, Request $request)
+    {
+        return FinancialTransaction::query()
+            ->where('business_id', $businessId)
+            ->when($request->filled('jenis'), fn ($query) => $query->where('type', $request->string('jenis')))
+            ->orderByDesc('date')
+            ->orderByDesc('id');
     }
 
     public function store(Request $request): RedirectResponse

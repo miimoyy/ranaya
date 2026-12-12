@@ -7,6 +7,7 @@ use App\Models\BusinessProfile;
 use App\Models\DemandRequest;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Report;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -21,6 +22,7 @@ class DashboardController extends Controller
                 'openDemands' => DemandRequest::query()->where('status', DemandRequest::STATUS_OPEN)->count(),
                 'orders' => Order::query()->count(),
                 'revenue' => (float) Order::query()->where('status', Order::STATUS_COMPLETED)->sum('total'),
+                'newReports' => Report::query()->where('status', Report::STATUS_NEW)->count(),
             ],
             'pendingBusinesses' => BusinessProfile::query()
                 ->with(['user', 'category'])

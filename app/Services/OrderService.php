@@ -141,7 +141,15 @@ class OrderService
                 ->lockForUpdate()
                 ->findOrFail($offer->id);
 
-            $deadline = $lockedRequest->deadline->copy()->addDays($lockedOffer->estimated_days);
+            $deadline = $lockedRequest->deadline->copy();
+
+            $estimatedFinish = now()->copy()->addDays((int) $lockedOffer->estimated_days)->startOfDay();
+
+            if ($estimatedFinish->gt($deadline->copy()->startOfDay())) {
+                throw ValidationException::withMessages([
+                    'offer' => 'Penawaran ini tidak bisa dipilih karena estimasi selesai melewati deadline permintaan ('.$deadline->translatedFormat('d M Y').').',
+                ]);
+            }
 
             $order = Order::create([
                 'user_id' => $customer->id,

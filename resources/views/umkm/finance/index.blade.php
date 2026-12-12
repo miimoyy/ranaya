@@ -85,6 +85,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
             <h2 class="font-serif text-xl text-forest">Riwayat transaksi manual</h2>
             <div class="flex gap-2">
+                <a href="{{ route('umkm.finance.pdf', array_filter(['jenis' => $type])) }}" class="btn-outline px-3 py-1 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> PDF</a>
                 <a href="{{ route('umkm.finance.index') }}" class="{{ $type === '' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Semua</a>
                 <a href="{{ route('umkm.finance.index', ['jenis' => 'income']) }}" class="{{ $type === 'income' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Pemasukan</a>
                 <a href="{{ route('umkm.finance.index', ['jenis' => 'expense']) }}" class="{{ $type === 'expense' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Pengeluaran</a>

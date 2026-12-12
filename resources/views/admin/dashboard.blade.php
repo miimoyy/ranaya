@@ -10,6 +10,7 @@
         <x-stat-card label="UMKM terverifikasi" :value="$stats['approvedBusinesses']" icon="store" tone="forest" />
         <x-stat-card label="Produk aktif" :value="$stats['activeProducts']" icon="package" tone="sage" />
         <x-stat-card label="Permintaan terbuka" :value="$stats['openDemands']" icon="clipboard-list" />
+        <x-stat-card label="Laporan baru" :value="$stats['newReports']" icon="flag" tone="amber" hint="Perlu ditinjau admin" />
         <x-stat-card label="Total pesanan" :value="$stats['orders']" icon="receipt" />
         <x-stat-card label="Omzet pesanan selesai" :value="rupiah($stats['revenue'])" icon="banknote" tone="forest" />
     </div>

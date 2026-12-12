@@ -16,6 +16,7 @@
             <div class="text-right">
                 <p class="text-xs text-muted">Total</p>
                 <p class="font-serif text-2xl text-forest">{{ rupiah($order->total) }}</p>
+                <a href="{{ route('orders.receipt', $order) }}" class="btn-outline mt-3 px-3 py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Unduh nota PDF</a>
             </div>
         </div>
 
@@ -96,6 +97,51 @@
                                 </li>
                             @endforeach
                         </ul>
+
+                        <div class="border-t border-line/70 px-5 py-3">
+                            <x-report-form :business="$part->business" :order="$order" :compact="true" />
+
+                            @php $existingReview = $order->reviews->firstWhere('business_id', $part->business_id); @endphp
+                            @if ($existingReview)
+                                <div class="mt-3 rounded-xl border border-line bg-ivory p-3">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-stars :rating="$existingReview->rating" class="h-3.5 w-3.5" />
+                                        <span class="text-xs font-semibold text-forest">Ulasan Anda</span>
+                                    </div>
+                                    @if ($existingReview->comment)
+                                        <p class="mt-1.5 text-xs leading-relaxed text-charcoal/75">{{ $existingReview->comment }}</p>
+                                    @endif
+                                </div>
+                            @elseif ($part->status === 'completed')
+                                <div x-data="{ open: false }" class="mt-3">
+                                    <button type="button" @click="open = !open" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline"><x-icon name="star" class="h-3.5 w-3.5" /> Beri ulasan</button>
+                                    <div x-cloak x-show="open" x-transition class="mt-2 rounded-xl border border-line bg-ivory p-4">
+                                        <form method="POST" action="{{ route('reviews.store', $order) }}" class="space-y-3">
+                                            @csrf
+                                            <input type="hidden" name="business_id" value="{{ $part->business_id }}">
+                                            <div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
+                                                <div>
+                                                    <label for="rating-{{ $part->business_id }}" class="label">Rating</label>
+                                                    <select id="rating-{{ $part->business_id }}" name="rating" class="input" required>
+                                                        <option value="">Pilih</option>
+                                                        @for ($star = 5; $star >= 1; $star--)
+                                                            <option value="{{ $star }}" @selected(old('rating') == $star)>{{ $star }} bintang</option>
+                                                        @endfor
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label for="comment-{{ $part->business_id }}" class="label">Ulasan <span class="font-normal text-muted">(opsional)</span></label>
+                                                    <input id="comment-{{ $part->business_id }}" name="comment" type="text" maxlength="500" value="{{ old('comment') }}" class="input" placeholder="Ceritakan pengalaman Anda.">
+                                                </div>
+                                            </div>
+                                            @error('rating')<p class="error-text">{{ $message }}</p>@enderror
+                                            @error('comment')<p class="error-text">{{ $message }}</p>@enderror
+                                            <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Kirim ulasan</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
                     </section>
                 @endforeach
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\Category;
 use App\Models\User;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -70,6 +71,21 @@ class RegisterController extends Controller
         });
 
         Auth::login($user);
+
+        if ($user->isUmkm()) {
+            $pendingBusiness = $user->businessProfile;
+
+            $admins = User::query()->where('role', User::ROLE_ADMIN)->get();
+
+            foreach ($admins as $admin) {
+                $admin->notify(new SystemNotification(
+                    'UMKM baru menunggu verifikasi',
+                    $pendingBusiness->name.' dari '.$pendingBusiness->city.' mendaftar dan menunggu verifikasi.',
+                    route('admin.businesses.show', $pendingBusiness),
+                    'store',
+                ));
+            }
+        }
 
         return redirect()
             ->route($user->isUmkm() ? 'umkm.dashboard' : 'home')
