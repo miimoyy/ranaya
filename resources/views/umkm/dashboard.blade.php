@@ -1,0 +1,240 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Ringkasan Usaha')
+@section('heading', 'Ringkasan usaha')
+@section('subheading', $business->name.' · '.$business->city)
+
+@section('actions')
+    @if ($business->isApproved())
+        <a href="{{ route('umkm.products.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> Tambah produk</a>
+    @else
+        <a href="{{ route('umkm.settings.edit') }}" class="btn-outline">Lengkapi profil</a>
+    @endif
+@endsection
+
+@section('content')
+    @php
+        $chart = [
+            'type' => 'line',
+            'data' => [
+                'labels' => $data['revenueSeries']['labels'],
+                'datasets' => [[
+                    'label' => 'Omzet',
+                    'data' => $data['revenueSeries']['values'],
+                    'borderColor' => '#183B36',
+                    'backgroundColor' => 'rgba(24, 59, 54, 0.08)',
+                    'fill' => true,
+                    'tension' => 0.35,
+                    'pointRadius' => 2,
+                    'pointBackgroundColor' => '#C58B55',
+                    'borderWidth' => 2,
+                ]],
+            ],
+            'options' => [
+                'plugins' => ['legend' => ['display' => false]],
+                'scales' => [
+                    'y' => ['beginAtZero' => true, 'grid' => ['color' => 'rgba(230, 224, 214, 0.7)'], 'ticks' => ['maxTicksLimit' => 5]],
+                    'x' => ['grid' => ['display' => false]],
+                ],
+            ],
+        ];
+    @endphp
+
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat-card label="Omzet hari ini" :value="rupiah($data['revenue']['today'])" icon="banknote" tone="forest" />
+        <x-stat-card label="Omzet minggu ini" :value="rupiah($data['revenue']['week'])" icon="chart-line" tone="sage" />
+        <x-stat-card label="Omzet bulan ini" :value="rupiah($data['revenue']['month'])" icon="trending-up" tone="amber" />
+        <x-stat-card label="Pesanan aktif" :value="$data['pendingOrders']" icon="package" hint="Menunggu atau diproses" />
+    </div>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+        <section class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Tren omzet</h2>
+                    <p class="mt-1 text-xs text-muted">14 hari terakhir dari pesanan yang selesai.</p>
+                </div>
+                <a href="{{ route('umkm.finance.index') }}" class="link text-xs">Catatan keuangan</a>
+            </div>
+            <div class="mt-4 h-64">
+                <canvas data-chart="{{ json_encode($chart) }}" aria-label="Grafik omzet 14 hari terakhir" role="img"></canvas>
+            </div>
+        </section>
+
+        <section class="card p-5">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="font-serif text-xl text-forest">Peringatan dini</h2>
+                <x-badge tone="amber">{{ count($data['warnings']) }}</x-badge>
+            </div>
+
+            @if (empty($data['warnings']))
+                <div class="mt-4 flex items-start gap-3 rounded-xl bg-sage/60 p-4 text-sm text-forest">
+                    <x-icon name="check-circle-2" class="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>Tidak ada peringatan. Stok dan penjualan dalam kondisi aman.</p>
+                </div>
+            @else
+                <ul class="mt-4 space-y-3">
+                    @foreach ($data['warnings'] as $warning)
+                        <li class="flex items-start gap-3 rounded-xl border border-line p-3.5">
+                            <span class="{{ $warning['level'] === 'danger' ? 'bg-red-50 text-red-600' : 'bg-amber/15 text-amber-600' }} flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                                <x-icon :name="$warning['level'] === 'danger' ? 'alert-triangle' : 'clock'" class="h-4 w-4" />
+                            </span>
+                            <div>
+                                <p class="text-sm font-semibold text-charcoal">{{ $warning['title'] }}</p>
+                                <p class="mt-0.5 text-xs leading-relaxed text-muted">{{ $warning['message'] }}</p>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-2">
+        <section class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl text-forest">Prediksi stok</h2>
+                <span class="text-xs text-muted">Rata-rata 7 hari</span>
+            </div>
+
+            @if (empty($data['stockPredictions']))
+                <p class="mt-4 text-sm text-muted">Belum ada produk aktif untuk diprediksi.</p>
+            @else
+                <div class="mt-3 overflow-x-auto">
+                    <table class="table-base">
+                        <thead>
+                            <tr><th>Produk</th><th>Terjual/hari</th><th>Habis dalam</th><th>Saran restock</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($data['stockPredictions'] as $row)
+                                <tr>
+                                    <td>
+                                        <p class="font-medium text-charcoal">{{ $row['product']->name }}</p>
+                                        <p class="text-xs text-muted">Stok {{ $row['product']->stock }}</p>
+                                    </td>
+                                    <td>{{ $row['avg_daily'] }}</td>
+                                    <td>
+                                        @if ($row['days_left'] === null)
+                                            <span class="text-xs text-muted">Belum ada penjualan</span>
+                                        @elseif ($row['days_left'] <= 3)
+                                            <x-badge tone="red">{{ $row['days_left'] }} hari</x-badge>
+                                        @elseif ($row['days_left'] < 7)
+                                            <x-badge tone="amber">{{ $row['days_left'] }} hari</x-badge>
+                                        @else
+                                            <span class="text-charcoal">{{ $row['days_left'] }} hari</span>
+                                        @endif
+                                    </td>
+                                    <td class="font-medium text-charcoal">{{ $row['restock'] > 0 ? $row['restock'].' unit' : '—' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </section>
+
+        <section class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl text-forest">Produk laku vs mati</h2>
+                <span class="text-xs text-muted">30 hari terakhir</span>
+            </div>
+
+            @if (empty($data['productPerformance']))
+                <p class="mt-4 text-sm text-muted">Belum ada produk untuk dianalisis.</p>
+            @else
+                <ul class="mt-3 space-y-3">
+                    @foreach (array_slice($data['productPerformance'], 0, 6) as $row)
+                        <li class="flex items-start justify-between gap-3 border-b border-line/70 pb-3 last:border-0 last:pb-0">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-medium text-charcoal">{{ $row['product']->name }}</p>
+                                <p class="mt-0.5 text-xs leading-relaxed text-muted">{{ $row['sold_30'] }} terjual · {{ $row['recommendation'] }}</p>
+                            </div>
+                            <x-badge :tone="match ($row['status']) { 'laris' => 'forest', 'mati' => 'red', default => 'neutral' }">{{ ucfirst($row['status']) }}</x-badge>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-3">
+        <section class="card p-5">
+            <h2 class="font-serif text-xl text-forest">Produk terlaris</h2>
+            @if ($data['topProducts']->isEmpty())
+                <p class="mt-4 text-sm text-muted">Belum ada penjualan selesai.</p>
+            @else
+                <ul class="mt-3 space-y-3">
+                    @foreach ($data['topProducts'] as $index => $row)
+                        <li class="flex items-center gap-3">
+                            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-sage text-xs font-bold text-forest">{{ $index + 1 }}</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium text-charcoal">{{ $row['name'] }}</p>
+                                <p class="text-xs text-muted">{{ $row['quantity'] }} terjual</p>
+                            </div>
+                            <p class="text-xs font-semibold text-forest">{{ rupiah($row['revenue']) }}</p>
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('umkm.products.index') }}" class="link mt-4 inline-flex text-xs">Kelola produk</a>
+            @endif
+        </section>
+
+        <section class="card p-5">
+            <h2 class="font-serif text-xl text-forest">Prediksi penjualan</h2>
+            <p class="mt-1 text-xs text-muted">Perkiraan permintaan berdasarkan pola penjualan.</p>
+            @if (empty($data['salesForecast']))
+                <p class="mt-4 text-sm text-muted">Butuh riwayat penjualan untuk membuat prediksi.</p>
+            @else
+                <ul class="mt-3 space-y-3">
+                    @foreach ($data['salesForecast'] as $row)
+                        <li class="flex items-center justify-between gap-3 border-b border-line/70 pb-2.5 last:border-0">
+                            <p class="min-w-0 truncate text-sm text-charcoal">{{ $row['product']->name }}</p>
+                            <p class="shrink-0 text-xs text-muted"><span class="font-semibold text-forest">{{ $row['next_7'] }}</span> / 7 hari · <span class="font-semibold text-forest">{{ $row['next_30'] }}</span> / 30 hari</p>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section class="card p-5">
+            <h2 class="font-serif text-xl text-forest">Saran bundling</h2>
+            <p class="mt-1 text-xs text-muted">Produk yang sering dibeli bersamaan.</p>
+            @if (empty($data['bundles']))
+                <p class="mt-4 text-sm text-muted">Belum ada pola pembelian yang cukup untuk saran bundling.</p>
+            @else
+                <ul class="mt-3 space-y-3">
+                    @foreach ($data['bundles'] as $bundle)
+                        <li class="rounded-xl border border-line p-3">
+                            <p class="text-sm font-medium text-charcoal">{{ implode(' + ', $bundle['items']) }}</p>
+                            <p class="mt-0.5 text-xs text-muted">Dibeli bersamaan dalam {{ $bundle['orders'] }} pesanan.</p>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
+
+    <div class="mt-6 grid gap-4 sm:grid-cols-3">
+        <a href="{{ route('umkm.demands.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+            <div>
+                <p class="text-sm font-semibold text-forest">Permintaan masuk</p>
+                <p class="mt-1 text-xs text-muted">{{ $data['openDemands'] }} permintaan cocok</p>
+            </div>
+            <x-icon name="clipboard-list" class="h-5 w-5 text-forest" />
+        </a>
+        <a href="{{ route('umkm.orders.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+            <div>
+                <p class="text-sm font-semibold text-forest">Pesanan</p>
+                <p class="mt-1 text-xs text-muted">{{ $data['pendingOrders'] }} perlu ditindaklanjuti</p>
+            </div>
+            <x-icon name="receipt" class="h-5 w-5 text-forest" />
+        </a>
+        <a href="{{ route('umkm.finance.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+            <div>
+                <p class="text-sm font-semibold text-forest">Keuangan</p>
+                <p class="mt-1 text-xs text-muted">Catat pemasukan & pengeluaran</p>
+            </div>
+            <x-icon name="wallet" class="h-5 w-5 text-forest" />
+        </a>
+    </div>
+@endsection

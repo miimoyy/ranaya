@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\BusinessProfile;
+use App\Models\DemandOffer;
+use App\Models\DemandRequest;
+use App\Models\InventoryMovement;
+use App\Models\Order;
+use App\Models\OrderBusiness;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class OrderService
+{
+    public function __construct(private CartService $cart) {}
+
+    /**
+     * @param  array{payment_method: string, delivery_method: string, shipping_address?: ?string, notes?: ?string}  $data
+     */
+    public function createFromCart(User $customer, array $data): Order
+    {
+        $items = $this->cart->items();
+
+        if ($items->isEmpty()) {
+            throw ValidationException::withMessages(['cart' => 'Keranjang masih kosong.']);
+        }
+
+        return DB::transaction(function () use ($customer, $data, $items): Order {
+            $lockedProducts = Product::query()
+                ->with('business')
+                ->whereIn('id', $items->pluck('product.id'))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $order = Order::create([
+                'user_id' => $customer->id,
+                'code' => $this->generateCode(),
+                'source' => Order::SOURCE_CATALOG,
+                'status' => Order::STATUS_PENDING,
+                'payment_method' => $data['payment_method'],
+                'payment_status' => 'unpaid',
+                'delivery_method' => $data['delivery_method'],
+                'shipping_address' => $data['delivery_method'] === 'delivery' ? ($data['shipping_address'] ?? null) : null,
+                'total' => 0,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $total = 0.0;
+            $businessIds = [];
+
+            foreach ($items as $item) {
+                /** @var Product|null $product */
+                $product = $lockedProducts->get($item['product']->id);
+
+                if (! $product || ! $product->isActive() || ! $product->business->isApproved()) {
+                    throw ValidationException::withMessages([
+                        'cart' => "Produk {$item['product']->name} sudah tidak tersedia.",
+                    ]);
+                }
+
+                if ($product->stock < $item['quantity']) {
+                    throw ValidationException::withMessages([
+                        'cart' => "Stok {$product->name} tinggal {$product->stock}.",
+                    ]);
+                }
+
+                $subtotal = (float) $product->price * $item['quantity'];
+                $total += $subtotal;
+                $businessIds[$product->business_id] = true;
+
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    'business_id' => $product->business_id,
+                    'product_id' => $product->id,
+                    'name' => $product->name,
+                    'quantity' => $item['quantity'],
+                    'price' => $product->price,
+                    'subtotal' => $subtotal,
+                ]);
+
+                $product->decrement('stock', $item['quantity']);
+
+                InventoryMovement::create([
+                    'product_id' => $product->id,
+                    'business_id' => $product->business_id,
+                    'order_id' => $order->id,
+                    'type' => InventoryMovement::TYPE_OUT,
+                    'quantity' => $item['quantity'],
+                    'note' => "Pesanan {$order->code}",
+                ]);
+            }
+
+            foreach (array_keys($businessIds) as $businessId) {
+                OrderBusiness::create([
+                    'order_id' => $order->id,
+                    'business_id' => $businessId,
+                    'status' => Order::STATUS_PENDING,
+                ]);
+            }
+
+            $order->update(['total' => $total]);
+
+            if ($data['payment_method'] === 'cod') {
+                $order->update(['payment_status' => 'unpaid']);
+            }
+
+            $this->cart->clear();
+
+            return $order;
+        });
+    }
+
+    /**
+     * @param  array{payment_method: string, delivery_method: string, shipping_address?: ?string, notes?: ?string}  $data
+     */
+    public function createFromOffer(User $customer, DemandRequest $demandRequest, DemandOffer $offer, array $data): Order
+    {
+        return DB::transaction(function () use ($customer, $demandRequest, $offer, $data): Order {
+            $lockedRequest = DemandRequest::query()->lockForUpdate()->findOrFail($demandRequest->id);
+
+            if (! $lockedRequest->isOpen()) {
+                throw ValidationException::withMessages([
+                    'offer' => 'Permintaan ini sudah tidak terbuka untuk penawaran.',
+                ]);
+            }
+
+            if ($lockedRequest->user_id !== $customer->id) {
+                throw ValidationException::withMessages([
+                    'offer' => 'Permintaan ini bukan milik Anda.',
+                ]);
+            }
+
+            $lockedOffer = DemandOffer::query()
+                ->where('demand_request_id', $lockedRequest->id)
+                ->lockForUpdate()
+                ->findOrFail($offer->id);
+
+            $deadline = $lockedRequest->deadline->copy()->addDays($lockedOffer->estimated_days);
+
+            $order = Order::create([
+                'user_id' => $customer->id,
+                'demand_request_id' => $lockedRequest->id,
+                'demand_offer_id' => $lockedOffer->id,
+                'code' => $this->generateCode(),
+                'source' => Order::SOURCE_DEMAND,
+                'status' => Order::STATUS_PENDING,
+                'payment_method' => $data['payment_method'],
+                'payment_status' => 'unpaid',
+                'delivery_method' => $data['delivery_method'],
+                'shipping_address' => $data['delivery_method'] === 'delivery' ? ($data['shipping_address'] ?? null) : null,
+                'total' => $lockedOffer->price,
+                'deadline' => $deadline,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            OrderItem::create([
+                'order_id' => $order->id,
+                'business_id' => $lockedOffer->business_id,
+                'product_id' => null,
+                'name' => $lockedRequest->title,
+                'quantity' => $lockedRequest->quantity,
+                'price' => round((float) $lockedOffer->price / max(1, $lockedRequest->quantity), 2),
+                'subtotal' => $lockedOffer->price,
+            ]);
+
+            OrderBusiness::create([
+                'order_id' => $order->id,
+                'business_id' => $lockedOffer->business_id,
+                'status' => Order::STATUS_PENDING,
+            ]);
+
+            $lockedOffer->update(['status' => DemandOffer::STATUS_ACCEPTED]);
+            DemandOffer::query()
+                ->where('demand_request_id', $lockedRequest->id)
+                ->whereKeyNot($lockedOffer->id)
+                ->update(['status' => DemandOffer::STATUS_REJECTED]);
+
+            $lockedRequest->update(['status' => DemandRequest::STATUS_SELECTED]);
+
+            return $order;
+        });
+    }
+
+    public function updatePartStatus(Order $order, BusinessProfile $business, string $status): void
+    {
+        $allowedTransitions = [
+            Order::STATUS_PENDING => [Order::STATUS_PROCESSING, Order::STATUS_CANCELLED],
+            Order::STATUS_PROCESSING => [Order::STATUS_SHIPPED, Order::STATUS_CANCELLED],
+            Order::STATUS_SHIPPED => [Order::STATUS_COMPLETED],
+        ];
+
+        $part = $order->orderBusinesses()->where('business_id', $business->id)->firstOrFail();
+
+        if (! in_array($status, $allowedTransitions[$part->status] ?? [], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Perubahan status tidak valid.',
+            ]);
+        }
+
+        $part->update(['status' => $status]);
+
+        $this->syncOrderStatus($order->fresh('orderBusinesses'));
+    }
+
+    public function markPaid(Order $order): void
+    {
+        $order->update(['payment_status' => 'paid']);
+
+        if ($order->source === Order::SOURCE_DEMAND) {
+            $order->demandRequest?->update(['status' => DemandRequest::STATUS_SELECTED]);
+        }
+    }
+
+    public function syncOrderStatus(Order $order): void
+    {
+        $statuses = $order->orderBusinesses()->pluck('status');
+
+        $orderStatus = match (true) {
+            $statuses->every(fn (string $status): bool => $status === Order::STATUS_CANCELLED) => Order::STATUS_CANCELLED,
+            $statuses->every(fn (string $status): bool => $status === Order::STATUS_COMPLETED) => Order::STATUS_COMPLETED,
+            $statuses->every(fn (string $status): bool => in_array($status, [Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_SHIPPED,
+            $statuses->contains(fn (string $status): bool => in_array($status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_PROCESSING,
+            default => Order::STATUS_PENDING,
+        };
+
+        $attributes = ['status' => $orderStatus];
+
+        if ($orderStatus === Order::STATUS_COMPLETED) {
+            $attributes['completed_at'] = $order->completed_at ?? now();
+            $attributes['payment_status'] = 'paid';
+        }
+
+        $order->update($attributes);
+
+        if ($orderStatus === Order::STATUS_COMPLETED && $order->source === Order::SOURCE_DEMAND) {
+            $order->demandRequest?->update(['status' => DemandRequest::STATUS_COMPLETED]);
+        }
+    }
+
+    private function generateCode(): string
+    {
+        do {
+            $code = 'RNY-'.now()->format('ymd').'-'.Str::upper(Str::random(4));
+        } while (Order::query()->where('code', $code)->exists());
+
+        return $code;
+    }
+}

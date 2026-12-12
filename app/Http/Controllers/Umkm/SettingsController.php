@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Http\Controllers\Umkm;
+
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+
+class SettingsController extends Controller
+{
+    public function edit(Request $request): View
+    {
+        return view('umkm.settings', [
+            'business' => $request->user()->businessProfile()->firstOrFail(),
+            'categories' => Category::query()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function update(Request $request): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'category_id' => ['required', 'exists:categories,id'],
+            'description' => ['nullable', 'string', 'max:1500'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['required', 'string', 'max:60'],
+            'phone' => ['required', 'string', 'max:30'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'saran_harga_aktif' => ['nullable', 'boolean'],
+            'target_margin' => ['required', 'integer', 'min:1', 'max:100'],
+        ], [
+            'phone.required' => 'Nomor HP wajib diisi agar customer bisa menghubungi usaha.',
+            'target_margin.max' => 'Target margin maksimal 100%.',
+        ], [
+            'name' => 'nama usaha',
+            'category_id' => 'kategori usaha',
+            'description' => 'deskripsi usaha',
+            'address' => 'alamat',
+            'city' => 'kota',
+            'phone' => 'nomor HP',
+            'photo' => 'foto usaha',
+            'target_margin' => 'target margin',
+        ]);
+
+        $attributes = [
+            'name' => $validated['name'],
+            'category_id' => $validated['category_id'],
+            'description' => $validated['description'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'city' => $validated['city'],
+            'phone' => $validated['phone'],
+            'saran_harga_aktif' => $request->boolean('saran_harga_aktif'),
+            'target_margin' => $validated['target_margin'],
+        ];
+
+        if ($request->hasFile('photo')) {
+            if ($business->photo) {
+                Storage::disk('public')->delete($business->photo);
+            }
+
+            $attributes['photo'] = $request->file('photo')->store('businesses', 'public');
+        }
+
+        if ($business->status === 'rejected') {
+            $attributes['status'] = 'pending';
+            $attributes['rejection_reason'] = null;
+        }
+
+        $business->update($attributes);
+
+        $request->user()->update([
+            'name' => $validated['name'],
+            'phone' => $validated['phone'],
+        ]);
+
+        return redirect()->route('umkm.settings.edit')->with('success', 'Profil usaha diperbarui.');
+    }
+}

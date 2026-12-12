@@ -1,0 +1,100 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Produk')
+@section('heading', 'Produk')
+@section('subheading', 'Kelola katalog, harga, dan stok usaha Anda.')
+
+@section('actions')
+    @if ($business->isApproved())
+        <a href="{{ route('umkm.products.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> Tambah produk</a>
+    @endif
+@endsection
+
+@section('content')
+    <form method="GET" action="{{ route('umkm.products.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]">
+        <div class="relative">
+            <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input type="search" name="q" value="{{ $search }}" placeholder="Cari produk..." class="input pl-11" aria-label="Cari produk">
+        </div>
+        <select name="status" class="input" aria-label="Filter status">
+            <option value="">Semua status</option>
+            <option value="active" @selected($status === 'active')>Aktif</option>
+            <option value="inactive" @selected($status === 'inactive')>Nonaktif</option>
+        </select>
+        <button type="submit" class="btn-outline">Filter</button>
+    </form>
+
+    @if ($products->isEmpty())
+        <x-empty-state icon="package" title="Belum ada produk" description="Tambahkan produk pertama Anda agar customer bisa menemukannya di katalog.">
+            <x-slot:action>
+                @if ($business->isApproved())
+                    <a href="{{ route('umkm.products.create') }}" class="btn-primary">Tambah produk</a>
+                @endif
+            </x-slot:action>
+        </x-empty-state>
+    @else
+        <div class="card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="table-base min-w-[760px]">
+                    <thead>
+                        <tr>
+                            <th>Produk</th>
+                            <th>Kategori</th>
+                            <th>Harga</th>
+                            <th>Stok</th>
+                            <th>Status</th>
+                            <th class="text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($products as $product)
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-12 w-14 shrink-0 overflow-hidden rounded-lg border border-line">
+                                            <x-product-image :product="$product" class="h-full w-full object-cover" />
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="max-w-[16rem] truncate font-medium text-charcoal">{{ $product->name }}</p>
+                                            <p class="text-xs text-muted">Ditambahkan {{ $product->created_at->translatedFormat('d M Y') }}</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-charcoal/75">{{ $product->category->name }}</td>
+                                <td class="font-medium text-charcoal">{{ rupiah($product->price) }}</td>
+                                <td>
+                                    @if ($product->stock === 0)
+                                        <x-badge tone="red">Habis</x-badge>
+                                    @elseif ($product->isLowStock())
+                                        <x-badge tone="amber">{{ $product->stock }} · rendah</x-badge>
+                                    @else
+                                        <span class="text-charcoal">{{ $product->stock }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <x-badge :tone="$product->isActive() ? 'forest' : 'neutral'">{{ $product->isActive() ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                                </td>
+                                <td>
+                                    <div class="flex items-center justify-end gap-1">
+                                        <a href="{{ route('umkm.products.edit', $product) }}" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-forest/5 hover:text-forest" aria-label="Edit {{ $product->name }}">
+                                            <x-icon name="pencil" class="h-4 w-4" />
+                                        </a>
+                                        <form method="POST" action="{{ route('umkm.products.destroy', $product) }}" onsubmit="return confirm('Hapus produk ini? Jika sudah pernah dipesan, produk hanya akan dinonaktifkan.')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-red-50 hover:text-red-600" aria-label="Hapus {{ $product->name }}">
+                                                <x-icon name="trash-2" class="h-4 w-4" />
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="mt-8">{{ $products->links() }}</div>
+    @endif
+@endsection

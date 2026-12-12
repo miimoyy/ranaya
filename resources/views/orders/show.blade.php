@@ -1,0 +1,178 @@
+@extends('layouts.app')
+
+@section('title', 'Pesanan '.$order->code.' — RANAYA')
+
+@section('content')
+    <div class="container-page py-10">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <a href="{{ route('orders.index') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-forest"><x-icon name="arrow-left" class="h-3.5 w-3.5" /> Semua pesanan</a>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <h1 class="font-serif text-3xl text-forest sm:text-4xl">{{ $order->code }}</h1>
+                    <x-badge :tone="$order->statusColor()">{{ $order->statusLabel() }}</x-badge>
+                </div>
+                <p class="mt-2 text-sm text-muted">Dibuat {{ $order->created_at->translatedFormat('d M Y, H:i') }} · {{ $order->items->sum('quantity') }} item</p>
+            </div>
+            <div class="text-right">
+                <p class="text-xs text-muted">Total</p>
+                <p class="font-serif text-2xl text-forest">{{ rupiah($order->total) }}</p>
+            </div>
+        </div>
+
+        @php
+            $steps = [
+                ['key' => 'pending', 'label' => 'Menunggu'],
+                ['key' => 'processing', 'label' => 'Diproses'],
+                ['key' => 'shipped', 'label' => 'Dikirim'],
+                ['key' => 'completed', 'label' => 'Selesai'],
+            ];
+            $currentIndex = collect($steps)->search(fn ($step) => $step['key'] === $order->status);
+        @endphp
+
+        <div class="mt-8 grid gap-6 lg:grid-cols-[1fr_21rem]">
+            <div class="space-y-5">
+                <section class="card p-5">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="font-serif text-xl text-forest">Status pesanan</h2>
+                        @if ($order->status === 'cancelled')
+                            <x-badge tone="red">Dibatalkan</x-badge>
+                        @endif
+                    </div>
+
+                    @if ($order->status !== 'cancelled')
+                        <ol class="mt-5 grid grid-cols-4 gap-2">
+                            @foreach ($steps as $index => $step)
+                                @php
+                                    $isDone = $currentIndex !== false && $index <= $currentIndex;
+                                    $isCurrent = $currentIndex === $index;
+                                @endphp
+                                <li class="flex flex-col items-center gap-2 text-center">
+                                    <span class="{{ $isDone ? 'bg-forest text-ivory' : 'bg-ivory text-muted' }} flex h-8 w-8 items-center justify-center rounded-full border {{ $isCurrent ? 'border-amber ring-4 ring-amber/20' : 'border-line' }}">
+                                        @if ($isDone)
+                                            <x-icon name="check" class="h-4 w-4" />
+                                        @else
+                                            <span class="text-xs font-semibold">{{ $index + 1 }}</span>
+                                        @endif
+                                    </span>
+                                    <span class="{{ $isCurrent ? 'font-semibold text-forest' : 'text-muted' }} text-[11px] sm:text-xs">{{ $step['label'] }}</span>
+                                </li>
+                            @endforeach
+                        </ol>
+                    @endif
+
+                    <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                        @if ($order->source === 'demand')
+                            Pesanan ini berasal dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest?->title }}</span>.
+                        @else
+                            Pesanan ini dibuat dari katalog. Setiap UMKM memperbarui status bagiannya sendiri.
+                        @endif
+                    </p>
+                </section>
+
+                @foreach ($order->orderBusinesses as $part)
+                    <section class="card overflow-hidden">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                            <a href="{{ route('businesses.show', $part->business) }}" class="flex items-center gap-2 text-sm font-semibold text-forest hover:underline">
+                                <x-icon name="store" class="h-4 w-4" /> {{ $part->business->name }}
+                            </a>
+                            <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                        </div>
+
+                        <ul class="divide-y divide-line/70">
+                            @foreach ($order->items->where('business_id', $part->business_id) as $item)
+                                <li class="flex items-center gap-4 px-5 py-4">
+                                    @if ($item->product)
+                                        <div class="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-line">
+                                            <x-product-image :product="$item->product" class="h-full w-full object-cover" />
+                                        </div>
+                                    @else
+                                        <div class="flex h-14 w-16 shrink-0 items-center justify-center rounded-lg bg-sage text-forest"><x-icon name="clipboard-list" class="h-5 w-5" /></div>
+                                    @endif
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-sm font-medium text-charcoal">{{ $item->name }}</p>
+                                        <p class="mt-0.5 text-xs text-muted">{{ rupiah($item->price) }} × {{ $item->quantity }}</p>
+                                    </div>
+                                    <p class="text-sm font-semibold text-charcoal">{{ rupiah($item->subtotal) }}</p>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </section>
+                @endforeach
+
+                <section class="card p-5">
+                    <h2 class="font-serif text-xl text-forest">Pembayaran</h2>
+                    <dl class="mt-4 grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <dt class="text-xs text-muted">Metode</dt>
+                            <dd class="mt-1 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-muted">Status bayar</dt>
+                            <dd class="mt-1">
+                                <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'">{{ $order->isPaid() ? 'Sudah dibayar' : 'Belum dibayar' }}</x-badge>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    @if ($order->payment_proof)
+                        <a href="{{ Storage::disk('public')->url($order->payment_proof) }}" target="_blank" rel="noopener" class="btn-outline mt-4 inline-flex">
+                            <x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer
+                        </a>
+                    @endif
+
+                    @if ($order->payment_method === 'transfer' && ! $order->isPaid())
+                        <form method="POST" action="{{ route('orders.proof', $order) }}" enctype="multipart/form-data" class="mt-5 rounded-xl border border-line bg-ivory p-4">
+                            @csrf
+                            <label for="payment_proof" class="label">Unggah bukti transfer</label>
+                            <input id="payment_proof" name="payment_proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                            <p class="hint">JPG, PNG, WebP, atau PDF. Maksimal 4 MB.</p>
+                            @error('payment_proof')<p class="error-text">{{ $message }}</p>@enderror
+                            <button type="submit" class="btn-primary mt-3"><x-icon name="upload" class="h-4 w-4" /> Kirim bukti</button>
+                        </form>
+                    @elseif ($order->payment_method === 'cod' && ! $order->isPaid())
+                        <p class="mt-4 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">Bayar tunai saat pesanan diambil atau diantar. Status lunas diperbarui UMKM setelah pesanan selesai.</p>
+                    @endif
+                </section>
+            </div>
+
+            <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <div class="card p-5">
+                    <h2 class="font-serif text-lg text-forest">Ringkasan</h2>
+                    <dl class="mt-3 space-y-2 text-sm">
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-muted">Subtotal</dt>
+                            <dd class="font-medium text-charcoal">{{ rupiah($order->total) }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-3 border-t border-line pt-2">
+                            <dt class="font-semibold text-charcoal">Total</dt>
+                            <dd class="font-semibold text-forest">{{ rupiah($order->total) }}</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="card p-5">
+                    <h2 class="font-serif text-lg text-forest">Pengiriman</h2>
+                    <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->deliveryLabel() }}</p>
+                    @if ($order->shipping_address)
+                        <p class="mt-1 text-xs leading-relaxed text-muted">{{ $order->shipping_address }}</p>
+                    @endif
+                    @if ($order->deadline)
+                        <p class="mt-3 flex items-center gap-1.5 text-xs text-charcoal/75"><x-icon name="calendar" class="h-3.5 w-3.5" /> Target selesai {{ $order->deadline->translatedFormat('d M Y') }}</p>
+                    @endif
+                </div>
+
+                <div class="card p-5">
+                    <h2 class="font-serif text-lg text-forest">Penerima</h2>
+                    <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->customer->name }}</p>
+                    <p class="mt-0.5 text-xs text-muted">{{ $order->customer->email }}</p>
+                    @if ($order->customer->phone)
+                        <p class="mt-0.5 text-xs text-muted">{{ $order->customer->phone }}</p>
+                    @endif
+                    @if ($order->notes)
+                        <p class="mt-3 rounded-lg bg-ivory px-3 py-2 text-xs leading-relaxed text-charcoal/75">{{ $order->notes }}</p>
+                    @endif
+                </div>
+            </aside>
+        </div>
+    </div>
+@endsection

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Dashboard') — RANAYA</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-full bg-ivory">
+    @php
+        $user = auth()->user();
+        $isAdmin = $user->isAdmin();
+        $business = $user->businessProfile;
+    @endphp
+
+    <div x-data="{ sidebar: false }" class="min-h-screen lg:flex">
+        <div x-cloak x-show="sidebar" @click="sidebar = false" x-transition.opacity class="fixed inset-0 z-40 bg-forest/40 lg:hidden"></div>
+
+        <aside x-cloak :class="sidebar ? 'translate-x-0' : '-translate-x-full'" class="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-white transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0" aria-label="Navigasi dashboard">
+            <div class="flex h-16 items-center justify-between border-b border-line px-5">
+                <a href="{{ route('home') }}" class="flex items-center gap-2.5">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
+                        <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                    </span>
+                    <span class="font-serif text-2xl text-forest">RANAYA</span>
+                </a>
+                <button type="button" @click="sidebar = false" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-forest/5 lg:hidden" aria-label="Tutup menu">
+                    <x-icon name="x" class="h-5 w-5" />
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-3 py-5">
+                <p class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">{{ $isAdmin ? 'Panel Admin' : 'Ruang Usaha' }}</p>
+
+                <nav class="flex flex-col gap-1">
+                    @if ($isAdmin)
+                        <x-sidebar-link route="admin.dashboard" icon="layout-dashboard" active="admin.dashboard">Ringkasan</x-sidebar-link>
+                        <x-sidebar-link route="admin.businesses.index" icon="store" active="admin.businesses.*">Verifikasi UMKM</x-sidebar-link>
+                        <x-sidebar-link route="admin.products.index" icon="package" active="admin.products.*">Moderasi Produk</x-sidebar-link>
+                        <x-sidebar-link route="admin.demands.index" icon="clipboard-list" active="admin.demands.*">Permintaan</x-sidebar-link>
+                        <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*">Transaksi</x-sidebar-link>
+                    @else
+                        <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.products.index" icon="package" active="umkm.products.*">Produk</x-sidebar-link>
+                        <x-sidebar-link route="umkm.orders.index" icon="receipt" active="umkm.orders.*">Pesanan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.demands.index" icon="clipboard-list" active="umkm.demands.*">Permintaan Masuk</x-sidebar-link>
+                        <x-sidebar-link route="umkm.finance.index" icon="wallet" active="umkm.finance.*">Keuangan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.settings.edit" icon="settings" active="umkm.settings.*">Pengaturan</x-sidebar-link>
+                    @endif
+                </nav>
+
+                <div class="mt-8 border-t border-line pt-4">
+                    <p class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Publik</p>
+                    <nav class="flex flex-col gap-1">
+                        <x-sidebar-link route="catalog.index" icon="shopping-bag">Lihat Katalog</x-sidebar-link>
+                        @if (! $isAdmin && $business?->isApproved())
+                            <x-sidebar-link route="businesses.show" :icon="'store'" :parameters="[$business]" active="businesses.*">Halaman Toko</x-sidebar-link>
+                        @endif
+                    </nav>
+                </div>
+            </div>
+
+            <div class="border-t border-line p-3">
+                <div class="mb-2 flex items-center gap-3 rounded-xl bg-ivory px-3 py-2.5">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-full bg-sage text-sm font-bold text-forest">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-charcoal">{{ $user->name }}</p>
+                        <p class="truncate text-xs text-muted">{{ $isAdmin ? 'Admin RANAYA' : ($business?->name ?? 'UMKM') }}</p>
+                    </div>
+                </div>
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit" class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50">
+                        <x-icon name="log-out" class="h-4 w-4" /> Keluar
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <div class="min-w-0 flex-1">
+            <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-ivory/90 px-5 backdrop-blur sm:px-8">
+                <button type="button" @click="sidebar = true" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest lg:hidden" aria-label="Buka menu">
+                    <x-icon name="menu" class="h-5 w-5" />
+                </button>
+                <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-semibold text-charcoal">@yield('heading', 'Dashboard')</p>
+                    <p class="hidden truncate text-xs text-muted sm:block">@yield('subheading', 'Kelola usaha Anda dalam satu tempat.')</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    @yield('actions')
+                </div>
+            </header>
+
+            <div class="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
+                @if (! $isAdmin && $business && ! $business->isApproved())
+                    <div class="mb-6 flex items-start gap-3 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-amber-600">
+                        <x-icon name="clock" class="mt-0.5 h-[18px] w-[18px] shrink-0" />
+                        <div>
+                            <p class="font-semibold">Akun usaha belum terverifikasi.</p>
+                            <p class="mt-0.5 leading-relaxed">Admin akan memeriksa profil usaha Anda. Setelah disetujui, Anda bisa menambah produk dan mengirim penawaran.</p>
+                        </div>
+                    </div>
+                @endif
+
+                @if (session('success') || session('error') || $errors->any())
+                    <div class="mb-6">
+                        @include('partials.flash')
+                    </div>
+                @endif
+
+                @yield('content')
+            </div>
+        </div>
+    </div>
+
+    @stack('scripts')
+</body>
+</html>

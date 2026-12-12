@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\DemandOffer;
+use App\Models\DemandRequest;
+use App\Services\OrderService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+class DemandController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $demands = DemandRequest::query()
+            ->with(['category'])
+            ->withCount('offers')
+            ->where('user_id', $request->user()->id)
+            ->latest()
+            ->paginate(10);
+
+        return view('demands.index', ['demands' => $demands]);
+    }
+
+    public function create(): View
+    {
+        return view('demands.create', [
+            'categories' => Category::query()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:150'],
+            'category_id' => ['required', 'exists:categories,id'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'max_budget' => ['required', 'numeric', 'min:1000'],
+            'deadline' => ['required', 'date', 'after:today'],
+            'city' => ['required', 'string', 'max:60'],
+        ], [
+            'deadline.after' => 'Deadline harus setelah hari ini.',
+            'max_budget.min' => 'Budget minimal Rp 1.000.',
+        ], [
+            'title' => 'judul permintaan',
+            'category_id' => 'kategori',
+            'quantity' => 'jumlah',
+            'max_budget' => 'budget maksimal',
+            'deadline' => 'deadline',
+            'city' => 'kota',
+        ]);
+
+        $demand = DemandRequest::create([
+            ...$validated,
+            'user_id' => $request->user()->id,
+            'status' => DemandRequest::STATUS_OPEN,
+        ]);
+
+        return redirect()
+            ->route('demands.show', $demand)
+            ->with('success', 'Permintaan dipublikasikan. UMKM yang sesuai akan mengirim penawaran.');
+    }
+
+    public function show(DemandRequest $demand): View
+    {
+        Gate::authorize('view', $demand);
+
+        $user = auth()->user();
+        $isOwner = $demand->user_id === $user->id;
+
+        if (! $isOwner && ! $user->isAdmin() && $user->isUmkm()) {
+            return redirect()->route('umkm.demands.show', $demand);
+        }
+
+        abort_unless($isOwner || $user->isAdmin(), 403);
+
+        $demand->load(['category', 'customer', 'offers.business.category']);
+
+        return view('demands.show', [
+            'demand' => $demand,
+            'offers' => $demand->offers->sortBy('price'),
+            'isOwner' => $isOwner,
+        ]);
+    }
+
+    public function selectOffer(Request $request, DemandRequest $demand, DemandOffer $offer, OrderService $orders): RedirectResponse
+    {
+        abort_unless($demand->user_id === $request->user()->id, 403);
+        abort_unless($offer->demand_request_id === $demand->id, 404);
+
+        $validated = $request->validate([
+            'payment_method' => ['required', 'in:transfer,cod'],
+            'delivery_method' => ['required', 'in:pickup,delivery'],
+            'shipping_address' => ['required_if:delivery_method,delivery', 'nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'shipping_address.required_if' => 'Alamat pengiriman wajib diisi jika memilih diantar UMKM.',
+        ]);
+
+        $order = $orders->createFromOffer($request->user(), $demand, $offer, $validated);
+
+        return redirect()
+            ->route('orders.show', $order)
+            ->with('success', 'Penawaran dipilih. Pesanan otomatis dibuat.');
+    }
+}

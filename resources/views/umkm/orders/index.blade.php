@@ -1,0 +1,50 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Pesanan Masuk')
+@section('heading', 'Pesanan masuk')
+@section('subheading', 'Pesanan untuk bagian usaha Anda, termasuk pesanan gabungan.')
+
+@section('content')
+    <div class="mb-5 flex flex-wrap gap-2">
+        @php
+            $tabs = ['' => 'Semua', 'pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'];
+        @endphp
+        @foreach ($tabs as $value => $label)
+            <a href="{{ route('umkm.orders.index', array_filter(['status' => $value])) }}" class="{{ $status === $value ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70 hover:border-forest/30' }} rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors">{{ $label }}</a>
+        @endforeach
+    </div>
+
+    @if ($orders->isEmpty())
+        <x-empty-state icon="receipt" title="Belum ada pesanan" description="Pesanan dari katalog dan permintaan yang relevan akan muncul di sini." />
+    @else
+        <div class="space-y-4">
+            @foreach ($orders as $order)
+                @php
+                    $part = $order->orderBusinesses->firstWhere('business_id', $business->id);
+                    $items = $order->items->where('business_id', $business->id);
+                @endphp
+                <a href="{{ route('umkm.orders.show', $order) }}" class="card block p-5 transition-colors hover:border-forest/25">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p class="font-semibold text-forest">{{ $order->code }}</p>
+                                <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                                @if ($order->source === 'demand')
+                                    <x-badge tone="neutral">Dari permintaan</x-badge>
+                                @endif
+                            </div>
+                            <p class="mt-1 text-xs text-muted">{{ $order->created_at->translatedFormat('d M Y, H:i') }} · {{ $order->customer->name }}</p>
+                            <p class="mt-2 text-sm text-charcoal/75">{{ $items->pluck('name')->join(', ') }}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-serif text-xl text-forest">{{ rupiah($items->sum('subtotal')) }}</p>
+                            <p class="mt-1 text-xs text-muted">{{ $items->sum('quantity') }} item · {{ $order->paymentLabel() }}</p>
+                        </div>
+                    </div>
+                </a>
+            @endforeach
+        </div>
+
+        <div class="mt-8">{{ $orders->links() }}</div>
+    @endif
+@endsection

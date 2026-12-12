@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Ilustrasi kemasan">
+  <rect width="1200" height="900" fill="#F3EEE4"/>
+  <rect x="0" y="600" width="1200" height="300" fill="#DDE8E1"/>
+  <g>
+    <rect x="420" y="360" width="300" height="300" rx="10" fill="#C58B55"/>
+    <rect x="450" y="330" width="240" height="40" rx="8" fill="#A9713F"/>
+    <rect x="470" y="470" width="200" height="90" rx="6" fill="#F7F5F0"/>
+    <path d="M500 500h140M500 524h90" stroke="#183B36" stroke-width="6" stroke-linecap="round"/>
+    <rect x="740" y="440" width="220" height="220" rx="10" fill="#183B36"/>
+    <path d="M780 500h140M780 528h100M780 556h120" stroke="#F7F5F0" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+    <path d="M740 440l-24-40h268l-24 40" fill="#102B27"/>
+    <circle cx="860" cy="660" r="26" fill="#C58B55"/>
+  </g>
+  <text x="100" y="150" fill="#183B36" font-family="Georgia, serif" font-size="46" letter-spacing="2">Kemasan</text>
+  <text x="100" y="200" fill="#6B7673" font-family="Helvetica, Arial, sans-serif" font-size="16" letter-spacing="7">CETAK &amp; CUSTOM</text>
+  <path d="M100 240h120" stroke="#C58B55" stroke-width="3"/>
+</svg>

@@ -1,0 +1,157 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --color-ivory: #f7f5f0;
+    --color-forest: #183b36;
+    --color-forest-600: #245049;
+    --color-forest-800: #102b27;
+    --color-amber: #c58b55;
+    --color-amber-600: #a9713f;
+    --color-sage: #dde8e1;
+    --color-charcoal: #303a39;
+    --color-line: #e6e0d6;
+    --color-muted: #6b7673;
+
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-serif: 'DM Serif Display', Georgia, 'Times New Roman', serif;
+
+    --shadow-soft: 0 1px 2px rgb(24 59 54 / 0.04), 0 18px 40px -24px rgb(24 59 54 / 0.28);
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        @apply bg-ivory font-sans text-charcoal antialiased;
+    }
+
+    ::selection {
+        @apply bg-forest text-ivory;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@layer components {
+    .container-page {
+        @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
+    }
+
+    .btn-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-forest px-5 py-3 text-sm font-semibold text-ivory transition-colors hover:bg-forest-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-amber {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-amber px-5 py-3 text-sm font-semibold text-forest-800 transition-colors hover:bg-amber-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-outline {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-forest/20 bg-transparent px-5 py-3 text-sm font-semibold text-forest transition-colors hover:border-forest/40 hover:bg-sage/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-ghost {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-forest transition-colors hover:bg-forest/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest;
+    }
+
+    .btn-danger {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600;
+    }
+
+    .card {
+        @apply rounded-2xl border border-line bg-white shadow-soft;
+    }
+
+    .input {
+        @apply w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-charcoal placeholder:text-muted/70 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/15;
+    }
+
+    .label {
+        @apply mb-1.5 block text-sm font-medium text-charcoal;
+    }
+
+    .hint {
+        @apply mt-1 text-xs leading-relaxed text-muted;
+    }
+
+    .error-text {
+        @apply mt-1.5 text-xs font-medium text-red-600;
+    }
+
+    .link {
+        @apply font-medium text-forest underline decoration-forest/30 underline-offset-4 hover:decoration-forest;
+    }
+
+    .table-base {
+        @apply w-full text-left text-sm;
+    }
+
+    .table-base th {
+        @apply border-b border-line px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted;
+    }
+
+    .table-base td {
+        @apply border-b border-line/70 px-4 py-3.5 align-middle;
+    }
+
+    .badge {
+        @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+    }
+
+    .badge-forest {
+        @apply inline-flex items-center gap-1 rounded-full bg-sage px-2.5 py-1 text-xs font-semibold text-forest;
+    }
+
+    .badge-amber {
+        @apply inline-flex items-center gap-1 rounded-full bg-amber/15 px-2.5 py-1 text-xs font-semibold text-amber-600;
+    }
+
+    .badge-neutral {
+        @apply inline-flex items-center gap-1 rounded-full bg-charcoal/10 px-2.5 py-1 text-xs font-semibold text-charcoal;
+    }
+
+    .badge-red {
+        @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700;
+    }
+
+    .section-title {
+        @apply font-serif text-3xl text-forest sm:text-4xl;
+    }
+
+    .eyebrow {
+        @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-muted;
+    }
+
+    .animate-rise {
+        animation: rise 0.6s ease-out both;
+    }
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-rise {
+        animation: none;
+    }
+
+    html {
+        scroll-behavior: auto;
+    }
+}

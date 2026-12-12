@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Ilustrasi kue">
+  <rect width="1200" height="900" fill="#F3EEE4"/>
+  <circle cx="300" cy="240" r="170" fill="#DDE8E1"/>
+  <rect x="240" y="700" width="720" height="26" rx="13" fill="#183B36"/>
+  <g>
+    <rect x="360" y="500" width="480" height="200" rx="14" fill="#C58B55"/>
+    <rect x="420" y="370" width="360" height="150" rx="14" fill="#E3C7A8"/>
+    <rect x="360" y="548" width="480" height="36" fill="#F7F5F0" opacity=".55"/>
+    <rect x="420" y="414" width="360" height="26" fill="#F7F5F0" opacity=".7"/>
+    <path d="M600 370v-58" stroke="#183B36" stroke-width="10" stroke-linecap="round"/>
+    <path d="M600 312c0-26 30-34 44-14-6 22-26 28-44 14Z" fill="#C58B55"/>
+    <circle cx="510" cy="650" r="14" fill="#F7F5F0" opacity=".85"/>
+    <circle cx="600" cy="650" r="14" fill="#F7F5F0" opacity=".85"/>
+    <circle cx="690" cy="650" r="14" fill="#F7F5F0" opacity=".85"/>
+  </g>
+  <text x="100" y="150" fill="#183B36" font-family="Georgia, serif" font-size="46" letter-spacing="2">Kue Rumahan</text>
+  <text x="100" y="200" fill="#6B7673" font-family="Helvetica, Arial, sans-serif" font-size="16" letter-spacing="7">DIPANGGANG TIAP HARI</text>
+  <path d="M100 240h120" stroke="#C58B55" stroke-width="3"/>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Ilustrasi kerajinan anyaman">
+  <rect width="1200" height="900" fill="#F3EEE4"/>
+  <circle cx="920" cy="660" r="220" fill="#DDE8E1"/>
+  <g>
+    <path d="M400 360h400l-42 380H442Z" fill="#C58B55"/>
+    <path d="M400 360c0-90 400-90 400 0" fill="none" stroke="#183B36" stroke-width="22"/>
+    <g stroke="#183B36" stroke-width="12" stroke-linecap="round" opacity=".75">
+      <path d="M452 400h296M442 460h316M432 520h336M422 580h356M412 640h376M402 700h396"/>
+      <path d="M500 370v360M560 370v360M620 370v360M680 370v360M740 370v360"/>
+    </g>
+    <rect x="760" y="290" width="120" height="70" rx="8" fill="#183B36"/>
+  </g>
+  <text x="100" y="150" fill="#183B36" font-family="Georgia, serif" font-size="46" letter-spacing="2">Anyaman</text>
+  <text x="100" y="200" fill="#6B7673" font-family="Helvetica, Arial, sans-serif" font-size="16" letter-spacing="7">TANGAN PENGRAJIN CIAWI</text>
+  <path d="M100 240h120" stroke="#C58B55" stroke-width="3"/>
+</svg>

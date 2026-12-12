@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'RANAYA — Local Roots. Greater Possibilities.')</title>
+    <meta name="description" content="@yield('description', 'RANAYA menghubungkan customer dengan UMKM lokal Bogor: belanja katalog, ajukan permintaan, dan tumbuh bersama.')">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="flex min-h-full flex-col">
+    <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-ivory/90 backdrop-blur">
+        <div class="container-page flex h-16 items-center justify-between gap-4">
+            <a href="{{ route('home') }}" class="group flex items-center gap-2.5" aria-label="RANAYA, kembali ke beranda">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory transition-colors group-hover:bg-forest-600">
+                    <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                </span>
+                <span class="font-serif text-2xl tracking-tight text-forest">RANAYA</span>
+            </a>
+
+            <nav class="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
+                <a href="{{ route('catalog.index') }}" class="{{ request()->routeIs('catalog.*', 'products.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Katalog</a>
+                @if (! auth()->check() || auth()->user()->isCustomer())
+                    <a href="{{ route('demands.index') }}" class="{{ request()->routeIs('demands.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Permintaan</a>
+                @endif
+                @auth
+                    @if (auth()->user()->isUmkm())
+                        <a href="{{ route('umkm.dashboard') }}" class="rounded-xl px-3.5 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Dashboard UMKM</a>
+                    @elseif (auth()->user()->isAdmin())
+                        <a href="{{ route('admin.dashboard') }}" class="rounded-xl px-3.5 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Admin</a>
+                    @else
+                        <a href="{{ route('orders.index') }}" class="{{ request()->routeIs('orders.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3.5 py-2 text-sm font-medium transition-colors">Pesanan</a>
+                    @endif
+                @else
+                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-xl px-3.5 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Jual di RANAYA</a>
+                @endauth
+            </nav>
+
+            <div class="hidden items-center gap-2 lg:flex">
+                @auth
+                    @if (auth()->user()->isCustomer())
+                        <a href="{{ route('cart.index') }}" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest transition-colors hover:border-forest/30" aria-label="Keranjang belanja">
+                            <x-icon name="shopping-bag" class="h-[18px] w-[18px]" />
+                            @php $cartCount = array_sum(session('cart', [])); @endphp
+                            @if ($cartCount > 0)
+                                <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-[10px] font-bold text-forest-800">{{ $cartCount }}</span>
+                            @endif
+                        </a>
+                    @endif
+
+                    <div x-data="{ open: false }" class="relative">
+                        <button type="button" @click="open = !open" class="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-charcoal transition-colors hover:border-forest/30" aria-haspopup="true" :aria-expanded="open">
+                            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[11px] font-bold text-forest">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+                            <span class="max-w-[9rem] truncate">{{ auth()->user()->name }}</span>
+                            <x-icon name="chevron-down" class="h-4 w-4 text-muted" />
+                        </button>
+                        <div x-cloak x-show="open" @click.outside="open = false" x-transition class="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-line bg-white p-1.5 shadow-soft">
+                            <p class="px-3 py-2 text-xs text-muted">{{ ucfirst(auth()->user()->role) }} · {{ auth()->user()->email }}</p>
+                            @if (auth()->user()->isCustomer())
+                                <a href="{{ route('orders.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="package" class="h-4 w-4" /> Pesanan saya</a>
+                                <a href="{{ route('demands.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="clipboard-list" class="h-4 w-4" /> Permintaan saya</a>
+                            @elseif (auth()->user()->isUmkm())
+                                <a href="{{ route('umkm.dashboard') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="layout-dashboard" class="h-4 w-4" /> Dashboard UMKM</a>
+                            @else
+                                <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="shield-check" class="h-4 w-4" /> Dashboard admin</a>
+                            @endif
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"><x-icon name="log-out" class="h-4 w-4" /> Keluar</button>
+                            </form>
+                        </div>
+                    </div>
+                @else
+                    <a href="{{ route('login') }}" class="btn-ghost">Masuk</a>
+                    <a href="{{ route('register') }}" class="btn-primary">Daftar</a>
+                @endauth
+            </div>
+
+            <button type="button" @click="open = !open" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest lg:hidden" :aria-expanded="open" aria-label="Buka menu">
+                <x-icon name="menu" class="h-5 w-5" x-show="!open" />
+                <x-icon name="x" class="h-5 w-5" x-show="open" x-cloak />
+            </button>
+        </div>
+
+        <div x-cloak x-show="open" x-transition class="border-t border-line bg-ivory px-5 pb-6 pt-3 lg:hidden">
+            <nav class="flex flex-col gap-1" aria-label="Navigasi seluler">
+                <a href="{{ route('catalog.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Katalog</a>
+                @if (! auth()->check() || auth()->user()->isCustomer())
+                    <a href="{{ route('demands.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Permintaan</a>
+                @endif
+                @auth
+                    @if (auth()->user()->isCustomer())
+                        <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ array_sum(session('cart', [])) }})</a>
+                        <a href="{{ route('orders.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesanan saya</a>
+                    @elseif (auth()->user()->isUmkm())
+                        <a href="{{ route('umkm.dashboard') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Dashboard UMKM</a>
+                    @else
+                        <a href="{{ route('admin.dashboard') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Dashboard admin</a>
+                    @endif
+                @else
+                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Jual di RANAYA</a>
+                @endauth
+            </nav>
+
+            <div class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+                @auth
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="btn-outline w-full">Keluar</button>
+                    </form>
+                @else
+                    <a href="{{ route('login') }}" class="btn-outline w-full">Masuk</a>
+                    <a href="{{ route('register') }}" class="btn-primary w-full">Daftar</a>
+                @endauth
+            </div>
+        </div>
+    </header>
+
+    @if (session('success') || session('error') || $errors->any())
+        <div class="container-page mt-5">
+            @include('partials.flash')
+        </div>
+    @endif
+
+    <main class="flex-1">
+        @yield('content')
+    </main>
+
+    <footer class="mt-20 border-t border-line bg-white">
+        <div class="container-page grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
+                        <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                    </span>
+                    <span class="font-serif text-2xl text-forest">RANAYA</span>
+                </div>
+                <p class="mt-4 max-w-xs text-sm leading-relaxed text-muted">Local Roots. Greater Possibilities. Menghubungkan UMKM Bogor dengan pelanggan dan peluang yang lebih besar.</p>
+            </div>
+
+            <div>
+                <p class="eyebrow">Jelajahi</p>
+                <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                    <li><a href="{{ route('catalog.index') }}" class="hover:text-forest">Katalog produk</a></li>
+                    <li><a href="{{ route('demands.create') }}" class="hover:text-forest">Ajukan permintaan</a></li>
+                    <li><a href="{{ route('register', ['role' => 'umkm']) }}" class="hover:text-forest">Gabung sebagai UMKM</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <p class="eyebrow">Untuk UMKM</p>
+                <ul class="mt-3 space-y-2 text-sm text-charcoal/70">
+                    <li><a href="{{ route('umkm.dashboard') }}" class="hover:text-forest">Dashboard usaha</a></li>
+                    <li><a href="{{ route('umkm.finance.index') }}" class="hover:text-forest">Catatan keuangan</a></li>
+                    <li><a href="{{ route('umkm.demands.index') }}" class="hover:text-forest">Permintaan pelanggan</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <p class="eyebrow">Area layanan</p>
+                <p class="mt-3 flex items-start gap-2 text-sm text-charcoal/70"><x-icon name="map-pin" class="mt-0.5 h-4 w-4 text-forest" /> Bogor, Jawa Barat</p>
+                <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan diambil sendiri atau diantar langsung oleh UMKM.</p>
+            </div>
+        </div>
+        <div class="border-t border-line">
+            <div class="container-page flex flex-col items-start justify-between gap-2 py-5 text-xs text-muted sm:flex-row sm:items-center">
+                <p>&copy; {{ date('Y') }} RANAYA. Dibangun untuk UMKM lokal.</p>
+                <p>Demand-to-Production Matching · Bogor</p>
+            </div>
+        </div>
+    </footer>
+
+    @stack('scripts')
+</body>
+</html>

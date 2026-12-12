@@ -1,0 +1,85 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Verifikasi UMKM')
+@section('heading', 'Verifikasi UMKM')
+@section('subheading', 'Setujui atau tolak pendaftaran usaha.')
+
+@section('content')
+    <form method="GET" action="{{ route('admin.businesses.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]">
+        <div class="relative">
+            <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama usaha..." class="input pl-11" aria-label="Cari usaha">
+        </div>
+        <select name="status" class="input" aria-label="Filter status">
+            <option value="">Semua status</option>
+            <option value="pending" @selected($status === 'pending')>Menunggu</option>
+            <option value="approved" @selected($status === 'approved')>Terverifikasi</option>
+            <option value="rejected" @selected($status === 'rejected')>Ditolak</option>
+        </select>
+        <button type="submit" class="btn-outline">Filter</button>
+    </form>
+
+    @if ($businesses->isEmpty())
+        <x-empty-state icon="store" title="Tidak ada data" description="Belum ada UMKM yang cocok dengan filter ini." />
+    @else
+        <div class="space-y-4">
+            @foreach ($businesses as $business)
+                <article class="card p-5" x-data="{ reject: false }">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div class="flex items-start gap-3">
+                            <span class="flex h-12 w-12 items-center justify-center rounded-full bg-sage font-serif text-xl text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="font-serif text-xl text-forest">{{ $business->name }}</h2>
+                                    <x-badge :tone="match ($business->status) { 'approved' => 'forest', 'rejected' => 'red', default => 'amber' }">{{ $business->statusLabel() }}</x-badge>
+                                </div>
+                                <p class="mt-1 text-xs text-muted">{{ $business->category?->name }} · {{ $business->city }} · {{ $business->products_count }} produk</p>
+                                <p class="mt-1 text-xs text-muted">{{ $business->user->name }} · {{ $business->user->email }} · {{ $business->phone ?: 'Tanpa HP' }}</p>
+                                @if ($business->description)
+                                    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-charcoal/70">{{ $business->description }}</p>
+                                @endif
+                                @if ($business->address)
+                                    <p class="mt-1 text-xs text-muted">{{ $business->address }}</p>
+                                @endif
+                                @if ($business->status === 'rejected' && $business->rejection_reason)
+                                    <p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Alasan: {{ $business->rejection_reason }}</p>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($business->status !== 'approved')
+                                <form method="POST" action="{{ route('admin.businesses.approve', $business) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Setujui</button>
+                                </form>
+                            @endif
+                            @if ($business->status !== 'rejected')
+                                <button type="button" @click="reject = !reject" class="btn-outline px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak</button>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div x-cloak x-show="reject" x-transition class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+                        <form method="POST" action="{{ route('admin.businesses.reject', $business) }}" class="space-y-3">
+                            @csrf
+                            @method('PATCH')
+                            <div>
+                                <label for="reason-{{ $business->id }}" class="label text-red-700">Alasan penolakan</label>
+                                <textarea id="reason-{{ $business->id }}" name="rejection_reason" rows="2" class="input" placeholder="Jelaskan apa yang perlu diperbaiki UMKM." required></textarea>
+                                @error('rejection_reason')<p class="error-text">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="submit" class="btn-danger px-3.5 py-2 text-xs">Tolak usaha</button>
+                                <button type="button" @click="reject = false" class="btn-ghost px-3 py-2 text-xs">Batal</button>
+                            </div>
+                        </form>
+                    </div>
+                </article>
+            @endforeach
+        </div>
+
+        <div class="mt-8">{{ $businesses->links() }}</div>
+    @endif
+@endsection
