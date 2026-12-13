@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\BusinessSanction;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,13 @@ class BusinessController extends Controller
             'approved_at' => now(),
         ]);
 
+        $business->user?->notify(new SystemNotification(
+            'Usaha Anda sudah diverifikasi',
+            $business->name.' kini tampil di katalog RANAYA. Anda sudah bisa menerima pesanan.',
+            route('umkm.dashboard'),
+            'badge-check',
+        ));
+
         return back()->with('success', "Usaha {$business->name} diverifikasi.");
     }
 
@@ -64,6 +72,13 @@ class BusinessController extends Controller
             'rejection_reason' => $validated['rejection_reason'],
             'approved_at' => null,
         ]);
+
+        $business->user?->notify(new SystemNotification(
+            'Pendaftaran usaha ditolak',
+            'Verifikasi '.$business->name.' ditolak: '.$validated['rejection_reason'].'. Perbarui profil usaha lalu simpan untuk mengirim ulang.',
+            route('umkm.settings.edit'),
+            'circle-alert',
+        ));
 
         return back()->with('success', "Usaha {$business->name} ditolak. Alasan sudah dicatat.");
     }
@@ -93,6 +108,13 @@ class BusinessController extends Controller
             ]);
         });
 
+        $business->user?->notify(new SystemNotification(
+            'Usaha Anda ditangguhkan',
+            $business->name.' ditangguhkan: '.$validated['suspension_reason'],
+            route('umkm.dashboard'),
+            'shield-alert',
+        ));
+
         return back()->with('success', "Usaha {$business->name} ditangguhkan.");
     }
 
@@ -114,6 +136,13 @@ class BusinessController extends Controller
                 'reason' => 'Penangguhan dicabut oleh admin.',
             ]);
         });
+
+        $business->user?->notify(new SystemNotification(
+            'Usaha Anda aktif kembali',
+            $business->name.' sudah aktif kembali dan siap menerima pesanan.',
+            route('umkm.dashboard'),
+            'badge-check',
+        ));
 
         return back()->with('success', "Usaha {$business->name} aktif kembali.");
     }

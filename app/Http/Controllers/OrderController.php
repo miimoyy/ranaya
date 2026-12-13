@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
@@ -66,11 +67,34 @@ class OrderController extends Controller
             ->download('nota-'.$order->code.'.pdf');
     }
 
+    public function showProof(Order $order): StreamedResponse
+    {
+        Gate::authorize('view', $order);
+
+        abort_unless(filled($order->payment_proof), 404);
+
+        $path = $order->payment_proof;
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($path) && Storage::disk('public')->exists($path)) {
+            $disk = Storage::disk('public');
+        }
+
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, [
+            'Content-Disposition' => 'inline; filename="bukti-transfer-'.$order->code.'.'.pathinfo($path, PATHINFO_EXTENSION).'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function uploadProof(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
         abort_unless($order->payment_method === 'transfer', 422, 'Bukti transfer hanya untuk metode transfer manual.');
+        abort_if(in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan ini sudah selesai atau dibatalkan.');
+        abort_if($order->payment_status === 'paid', 422, 'Pesanan ini sudah ditandai lunas.');
 
         $validated = $request->validate([
             'payment_proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
@@ -80,10 +104,11 @@ class OrderController extends Controller
         ], ['payment_proof' => 'bukti transfer']);
 
         if ($order->payment_proof) {
+            Storage::disk('local')->delete($order->payment_proof);
             Storage::disk('public')->delete($order->payment_proof);
         }
 
-        $path = $validated['payment_proof']->store('payment-proofs', 'public');
+        $path = $validated['payment_proof']->store('payment-proofs', 'local');
 
         $order->update(['payment_proof' => $path]);
         $orders->markPaid($order);

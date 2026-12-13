@@ -131,7 +131,7 @@
                 <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }}</p>
                 <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'" class="mt-2">{{ $order->isPaid() ? 'Sudah dibayar' : 'Belum dibayar' }}</x-badge>
                 @if ($order->payment_proof)
-                    <a href="{{ Storage::disk('public')->url($order->payment_proof) }}" target="_blank" rel="noopener" class="btn-outline mt-3 w-full"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
+                    <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-3 w-full"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
                 @endif
                 <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran customer dilakukan sekali untuk seluruh pesanan. Bagian Anda dihitung dari subtotal item di atas.</p>
             </div>

@@ -1,7 +1,14 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # InfinityFree tidak mendukung symlink. Layani file publik dari storage/app/public.
+    # Jangan pernah layani file dotfile (.env, .git, dll), kecuali validasi SSL.
+    RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,NC]
+
+    # Blokir akses langsung ke folder internal aplikasi.
+    RewriteRule ^(app|bootstrap|config|database|resources|routes|tests|vendor)(/|$) - [F,L]
+
+    # storage hanya boleh diakses lewat folder publiknya (tanpa symlink).
+    RewriteRule ^storage/app/public/ - [END]
     RewriteRule ^storage/(.*)$ /storage/app/public/$1 [END]
 
     # Semua request lain diarahkan ke folder public Laravel.
@@ -13,6 +20,6 @@
     AddType application/manifest+json .webmanifest
 </IfModule>
 
-<FilesMatch "^\.env$">
+<FilesMatch "^(\.env.*|composer\.(json|lock)|package(-lock)?\.json|artisan|phpunit\.xml|\.htaccess)$">
     Require all denied
 </FilesMatch>

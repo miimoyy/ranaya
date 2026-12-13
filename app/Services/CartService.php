@@ -33,7 +33,9 @@ class CartService
                 'quantity' => $quantity,
                 'subtotal' => (float) $product->price * $quantity,
             ];
-        })->filter(fn (array $item): bool => $item['quantity'] > 0);
+        })->filter(fn (array $item): bool => $item['quantity'] > 0
+            && $item['product']->isActive()
+            && $item['product']->business?->isApproved());
     }
 
     /**
@@ -79,7 +81,7 @@ class CartService
 
     public function count(): int
     {
-        return array_sum(session()->get(self::SESSION_KEY, []));
+        return (int) $this->items()->sum('quantity');
     }
 
     public function total(): float

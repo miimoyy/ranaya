@@ -161,7 +161,7 @@
                     </dl>
 
                     @if ($order->payment_proof)
-                        <a href="{{ Storage::disk('public')->url($order->payment_proof) }}" target="_blank" rel="noopener" class="btn-outline mt-4 inline-flex">
+                        <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-4 inline-flex">
                             <x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer
                         </a>
                     @endif

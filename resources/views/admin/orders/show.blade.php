@@ -39,7 +39,7 @@
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">Dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest->title }}</span> · {{ compact_number($order->demandRequest->quantity) }} unit.</p>
                 @endif
                 @if ($order->payment_proof)
-                    <a href="{{ Storage::disk('public')->url($order->payment_proof) }}" target="_blank" rel="noopener" class="btn-outline mt-4"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
+                    <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-4"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
                 @endif
             </section>
 

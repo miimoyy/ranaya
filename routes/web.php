@@ -45,13 +45,15 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/daftar', [RegisterController::class, 'store'])->middleware('throttle:10,1')->name('register.store');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/keluar', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifikasi/terbaru', [NotificationController::class, 'recent'])->name('notifications.recent');
     Route::post('/notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifikasi/{notification}/baca', [NotificationController::class, 'read'])->name('notifications.read');
+
+    Route::get('/pesanan/{order}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
 });
 
 Route::middleware(['auth', 'role:customer'])->group(function (): void {
@@ -66,13 +68,13 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::get('/pesanan', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/pesanan/{order}/nota', [OrderController::class, 'receipt'])->name('orders.receipt');
-    Route::post('/pesanan/{order}/bukti-transfer', [OrderController::class, 'uploadProof'])->name('orders.proof');
-    Route::post('/laporan', [ReportController::class, 'store'])->name('reports.store');
-    Route::post('/pesanan/{order}/ulasan', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/pesanan/{order}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
+    Route::post('/laporan', [ReportController::class, 'store'])->middleware('throttle:20,1')->name('reports.store');
+    Route::post('/pesanan/{order}/ulasan', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
 
     Route::get('/permintaan', [DemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/baru', [DemandController::class, 'create'])->name('demands.create');
-    Route::post('/permintaan', [DemandController::class, 'store'])->name('demands.store');
+    Route::post('/permintaan', [DemandController::class, 'store'])->middleware('throttle:20,1')->name('demands.store');
     Route::get('/permintaan/{demand}', [DemandController::class, 'show'])->name('demands.show');
     Route::post('/permintaan/{demand}/pilih/{offer}', [DemandController::class, 'selectOffer'])->name('demands.select');
 });
@@ -82,7 +84,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
 
     Route::get('/produk', [UmkmProductController::class, 'index'])->name('products.index');
     Route::get('/produk/baru', [UmkmProductController::class, 'create'])->name('products.create');
-    Route::post('/produk', [UmkmProductController::class, 'store'])->name('products.store');
+    Route::post('/produk', [UmkmProductController::class, 'store'])->middleware('throttle:30,1')->name('products.store');
     Route::get('/produk/{product}/edit', [UmkmProductController::class, 'edit'])->name('products.edit');
     Route::patch('/produk/{product}', [UmkmProductController::class, 'update'])->name('products.update');
     Route::delete('/produk/{product}', [UmkmProductController::class, 'destroy'])->name('products.destroy');
@@ -93,11 +95,11 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
 
     Route::get('/permintaan', [UmkmDemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/{demand}', [UmkmDemandController::class, 'show'])->name('demands.show');
-    Route::post('/permintaan/{demand}/penawaran', [UmkmDemandController::class, 'storeOffer'])->name('demands.offer');
+    Route::post('/permintaan/{demand}/penawaran', [UmkmDemandController::class, 'storeOffer'])->middleware('throttle:20,1')->name('demands.offer');
 
     Route::get('/keuangan', [UmkmFinanceController::class, 'index'])->name('finance.index');
     Route::get('/keuangan/pdf', [UmkmFinanceController::class, 'pdf'])->name('finance.pdf');
-    Route::post('/keuangan', [UmkmFinanceController::class, 'store'])->name('finance.store');
+    Route::post('/keuangan', [UmkmFinanceController::class, 'store'])->middleware('throttle:30,1')->name('finance.store');
     Route::delete('/keuangan/{transaction}', [UmkmFinanceController::class, 'destroy'])->name('finance.destroy');
 
     Route::get('/transaksi', [UmkmTransactionController::class, 'index'])->name('transactions.index');

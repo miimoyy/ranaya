@@ -61,7 +61,7 @@ class RegisterController extends Controller
                     'slug' => $this->uniqueSlug($data['business_name']),
                     'description' => $data['business_description'] ?? null,
                     'address' => $data['business_address'] ?? null,
-                    'city' => $data['business_city'] ?: 'Bogor',
+                    'city' => ($data['business_city'] ?? null) ?: 'Bogor',
                     'phone' => $data['phone'] ?? null,
                     'status' => BusinessProfile::STATUS_PENDING,
                 ]);

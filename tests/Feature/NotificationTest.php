@@ -141,7 +141,7 @@ class NotificationTest extends TestCase
 
     public function test_payment_proof_notifies_umkm(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
         [$customer, $business, $order] = $this->makeOrder(Order::STATUS_PENDING, ['payment_status' => 'unpaid']);
 
         $this->actingAs($customer)

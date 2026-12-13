@@ -141,6 +141,14 @@ class OrderService
                 ->lockForUpdate()
                 ->findOrFail($offer->id);
 
+            $offerBusiness = BusinessProfile::query()->find($lockedOffer->business_id);
+
+            if (! $offerBusiness?->canSell()) {
+                throw ValidationException::withMessages([
+                    'offer' => 'Usaha pada penawaran ini sedang tidak aktif menerima pesanan.',
+                ]);
+            }
+
             $deadline = $lockedRequest->deadline->copy();
 
             $estimatedFinish = now()->copy()->addDays((int) $lockedOffer->estimated_days)->startOfDay();
@@ -203,17 +211,53 @@ class OrderService
             Order::STATUS_SHIPPED => [Order::STATUS_COMPLETED],
         ];
 
-        $part = $order->orderBusinesses()->where('business_id', $business->id)->firstOrFail();
+        DB::transaction(function () use ($order, $business, $status, $allowedTransitions): void {
+            $part = $order->orderBusinesses()
+                ->where('business_id', $business->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (! in_array($status, $allowedTransitions[$part->status] ?? [], true)) {
-            throw ValidationException::withMessages([
-                'status' => 'Perubahan status tidak valid.',
+            if (! in_array($status, $allowedTransitions[$part->status] ?? [], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Perubahan status tidak valid.',
+                ]);
+            }
+
+            $part->update(['status' => $status]);
+
+            if ($status === Order::STATUS_CANCELLED) {
+                $this->restockCancelledPart($order, $part);
+            }
+
+            $this->syncOrderStatus($order->fresh('orderBusinesses'));
+        });
+    }
+
+    private function restockCancelledPart(Order $order, OrderBusiness $part): void
+    {
+        $items = $order->items()
+            ->where('business_id', $part->business_id)
+            ->whereNotNull('product_id')
+            ->get();
+
+        foreach ($items as $item) {
+            $product = Product::query()->lockForUpdate()->find($item->product_id);
+
+            if (! $product) {
+                continue;
+            }
+
+            $product->increment('stock', $item->quantity);
+
+            InventoryMovement::create([
+                'product_id' => $product->id,
+                'business_id' => $part->business_id,
+                'order_id' => $order->id,
+                'type' => InventoryMovement::TYPE_IN,
+                'quantity' => $item->quantity,
+                'note' => 'Pembatalan pesanan '.$order->code,
             ]);
         }
-
-        $part->update(['status' => $status]);
-
-        $this->syncOrderStatus($order->fresh('orderBusinesses'));
     }
 
     public function markPaid(Order $order): void
@@ -228,12 +272,13 @@ class OrderService
     public function syncOrderStatus(Order $order): void
     {
         $statuses = $order->orderBusinesses()->pluck('status');
+        $active = $statuses->reject(fn (string $status): bool => $status === Order::STATUS_CANCELLED)->values();
 
         $orderStatus = match (true) {
-            $statuses->every(fn (string $status): bool => $status === Order::STATUS_CANCELLED) => Order::STATUS_CANCELLED,
-            $statuses->every(fn (string $status): bool => $status === Order::STATUS_COMPLETED) => Order::STATUS_COMPLETED,
-            $statuses->every(fn (string $status): bool => in_array($status, [Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_SHIPPED,
-            $statuses->contains(fn (string $status): bool => in_array($status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_PROCESSING,
+            $active->isEmpty() => Order::STATUS_CANCELLED,
+            $active->every(fn (string $status): bool => $status === Order::STATUS_COMPLETED) => Order::STATUS_COMPLETED,
+            $active->every(fn (string $status): bool => in_array($status, [Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_SHIPPED,
+            $active->contains(fn (string $status): bool => in_array($status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true)) => Order::STATUS_PROCESSING,
             default => Order::STATUS_PENDING,
         };
 

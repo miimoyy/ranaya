@@ -37,6 +37,8 @@ class CartController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
+        abort_unless($product->isActive() && $product->business->isApproved(), 404);
+
         $validated = $request->validate([
             'quantity' => ['required', 'integer', 'min:0', 'max:'.$product->stock],
         ], [], ['quantity' => 'jumlah']);
