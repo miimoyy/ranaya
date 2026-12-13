@@ -25,10 +25,17 @@
 @layer base {
     html {
         scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
     }
 
     body {
         @apply bg-ivory font-sans text-charcoal antialiased;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    a,
+    button {
+        touch-action: manipulation;
     }
 
     ::selection {
@@ -36,6 +43,24 @@
     }
 
     [x-cloak] {
+        display: none !important;
+    }
+}
+
+@media (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+}
+
+@media (display-mode: standalone) {
+    body {
+        overscroll-behavior-y: contain;
+    }
+
+    .install-app {
         display: none !important;
     }
 }

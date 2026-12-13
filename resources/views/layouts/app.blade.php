@@ -2,8 +2,16 @@
 <html lang="id" class="h-full">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#183B36">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="RANAYA">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <title>@yield('title', 'RANAYA — Local Roots. Greater Possibilities.')</title>
     <meta name="description" content="@yield('description', 'RANAYA menghubungkan customer dengan UMKM lokal Bogor: belanja katalog, ajukan permintaan, dan tumbuh bersama.')">
 
@@ -47,13 +55,7 @@
                 @auth
                     <x-notification-bell />
                     @if (auth()->user()->isCustomer())
-                        <a href="{{ route('cart.index') }}" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest transition-colors hover:border-forest/30" aria-label="Keranjang belanja">
-                            <x-icon name="shopping-bag" class="h-[18px] w-[18px]" />
-                            @php $cartCount = array_sum(session('cart', [])); @endphp
-                            @if ($cartCount > 0)
-                                <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-[10px] font-bold text-forest-800">{{ $cartCount }}</span>
-                            @endif
-                        </a>
+                        <x-cart-button />
                     @endif
 
                     <div x-data="{ open: false }" class="relative">
@@ -84,9 +86,18 @@
                 @endauth
             </div>
 
+            @auth
+                <div class="flex items-center gap-2 lg:hidden">
+                    <x-notification-bell />
+                    @if (auth()->user()->isCustomer())
+                        <x-cart-button />
+                    @endif
+                </div>
+            @endauth
+
             <button type="button" @click="open = !open" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest lg:hidden" :aria-expanded="open" aria-label="Buka menu">
-                <x-icon name="menu" class="h-5 w-5" x-show="!open" />
-                <x-icon name="x" class="h-5 w-5" x-show="open" x-cloak />
+                <span x-show="!open"><x-icon name="menu" class="h-5 w-5" /></span>
+                <span x-show="open" x-cloak><x-icon name="x" class="h-5 w-5" /></span>
             </button>
         </div>
 
@@ -110,6 +121,10 @@
                 @else
                     <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Jual di RANAYA</a>
                 @endauth
+
+                <button type="button" onclick="installRanaya()" class="install-app mt-1 flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-forest hover:bg-forest/5">
+                    <x-icon name="download" class="h-4 w-4" /> Pasang aplikasi
+                </button>
             </nav>
 
             <div class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
@@ -132,12 +147,12 @@
         </div>
     @endif
 
-    <main class="flex-1">
+    <main class="flex-1 pb-16 lg:pb-0">
         @yield('content')
     </main>
 
     <footer class="mt-20 border-t border-line bg-white">
-        <div class="container-page grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div class="container-page grid gap-10 py-12 pb-28 md:grid-cols-[1.4fr_1fr_1fr_1fr] lg:pb-12">
             <div>
                 <div class="flex items-center gap-2.5">
                     <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
@@ -209,6 +224,8 @@
             </div>
         </div>
     </footer>
+
+    <x-mobile-tabbar />
 
     @stack('scripts')
 </body>

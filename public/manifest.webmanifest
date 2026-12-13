@@ -1,0 +1,56 @@
+{
+    "id": "/",
+    "name": "RANAYA — UMKM Bogor",
+    "short_name": "RANAYA",
+    "description": "Belanja produk lokal Bogor, ajukan permintaan jumlah besar, dan kelola usaha UMKM dalam satu aplikasi.",
+    "start_url": "/?source=pwa",
+    "scope": "/",
+    "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
+    "orientation": "portrait-primary",
+    "background_color": "#F7F5F0",
+    "theme_color": "#183B36",
+    "lang": "id",
+    "dir": "ltr",
+    "categories": ["shopping", "business", "food"],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Katalog produk",
+            "short_name": "Katalog",
+            "url": "/katalog",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+        },
+        {
+            "name": "Peta UMKM Bogor",
+            "short_name": "Peta",
+            "url": "/peta",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+        },
+        {
+            "name": "Notifikasi",
+            "short_name": "Notifikasi",
+            "url": "/notifikasi",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+        }
+    ]
+}

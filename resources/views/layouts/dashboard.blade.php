@@ -2,8 +2,16 @@
 <html lang="id" class="h-full">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#183B36">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="RANAYA">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <title>@yield('title', 'Dashboard') — RANAYA</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -100,11 +108,19 @@
                 </div>
                 <div class="flex items-center gap-2">
                     <x-notification-bell />
-                    @yield('actions')
+                    <div class="hidden items-center gap-2 sm:flex">
+                        @yield('actions')
+                    </div>
                 </div>
             </header>
 
-            <div class="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
+            <div class="mx-auto w-full max-w-6xl px-5 py-8 pb-28 sm:px-8 lg:pb-8">
+                @hasSection('actions')
+                    <div class="mb-4 flex flex-wrap justify-end gap-2 sm:hidden">
+                        @yield('actions')
+                    </div>
+                @endif
+
                 @if (! $isAdmin && $business && $business->isSuspended())
                     <div class="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                         <x-icon name="shield-alert" class="mt-0.5 h-[18px] w-[18px] shrink-0" />
@@ -133,6 +149,8 @@
                 @yield('content')
             </div>
         </div>
+
+        <x-dashboard-tabbar :admin="$isAdmin" />
     </div>
 
     @stack('scripts')

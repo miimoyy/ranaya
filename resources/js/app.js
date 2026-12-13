@@ -200,3 +200,50 @@ document.addEventListener('alpine:initialized', () => {
 });
 
 window.addEventListener('load', renderCharts);
+
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+});
+
+window.installRanaya = async () => {
+    if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+
+        try {
+            await deferredInstallPrompt.userChoice;
+        } catch (error) {
+            console.error('Gagal membuka dialog pemasangan', error);
+        }
+
+        deferredInstallPrompt = null;
+
+        return;
+    }
+
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+
+    window.alert(
+        isIos
+            ? 'Di iPhone: ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".'
+            : 'Di Chrome: buka menu titik tiga, lalu pilih "Tambahkan ke layar utama" atau "Instal aplikasi".',
+    );
+};
+
+if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+    document.documentElement.classList.add('pwa-standalone');
+}
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+            console.error('Service worker gagal didaftarkan', error);
+        });
+    });
+}
