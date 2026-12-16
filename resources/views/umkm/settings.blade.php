@@ -73,6 +73,41 @@
             </div>
 
             <div class="rounded-xl border border-line bg-ivory p-4">
+                <p class="text-sm font-semibold text-charcoal">Tujuan pembayaran</p>
+                <p class="mt-1 text-xs leading-relaxed text-muted">Ditampilkan ke customer saat memilih transfer manual. Kosongkan jika usaha Anda hanya menerima COD.</p>
+
+                <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                    <div>
+                        <label for="payment_provider" class="label">Bank / e-wallet</label>
+                        <input id="payment_provider" name="payment_provider" type="text" value="{{ old('payment_provider', $business->payment_provider) }}" class="input" placeholder="BCA / DANA">
+                        @error('payment_provider')<p class="error-text">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="payment_account_number" class="label">Nomor rekening</label>
+                        <input id="payment_account_number" name="payment_account_number" type="text" value="{{ old('payment_account_number', $business->payment_account_number) }}" class="input" placeholder="1234567890">
+                        @error('payment_account_number')<p class="error-text">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="payment_account_holder" class="label">Nama pemilik</label>
+                        <input id="payment_account_holder" name="payment_account_holder" type="text" value="{{ old('payment_account_holder', $business->payment_account_holder) }}" class="input" placeholder="Nama sesuai rekening">
+                        @error('payment_account_holder')<p class="error-text">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <label for="payment_qris_image" class="label">Gambar QRIS <span class="font-normal text-muted">(opsional)</span></label>
+                    <div class="flex items-center gap-4">
+                        @if ($business->payment_qris_image)
+                            <img src="{{ Storage::disk('public')->url($business->payment_qris_image) }}" alt="QRIS {{ $business->name }}" class="h-16 w-16 rounded-lg border border-line object-contain">
+                        @endif
+                        <input id="payment_qris_image" name="payment_qris_image" type="file" accept="image/jpeg,image/png,image/webp" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                    </div>
+                    <p class="hint">JPG, PNG, atau WebP. Maksimal 2 MB.</p>
+                    @error('payment_qris_image')<p class="error-text">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-line bg-ivory p-4">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <p class="text-sm font-semibold text-charcoal">Lokasi usaha di peta</p>

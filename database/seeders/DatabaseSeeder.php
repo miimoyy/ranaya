@@ -179,6 +179,25 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
+        $paymentDetails = [
+            'umkm@ranaya.id' => ['BCA', '1234567890', 'Rina Kartika'],
+            'ayu@ranaya.id' => ['BRI', '0987654321', 'Ayu Lestari'],
+            'bingkisan@ranaya.id' => ['Mandiri', '1122334455', 'Dewi Anggraini'],
+            'kue@ranaya.id' => ['DANA', '081311110004', 'Bunga Melati'],
+            'kopi@ranaya.id' => ['BCA', '5566778899', 'Arif Cipaku'],
+            'kemas@ranaya.id' => ['GoPay', '081311110006', 'Sinta Kemala'],
+            'anyaman@ranaya.id' => ['BRI', '3344556677', 'Ibu Ciawi'],
+            'balon@ranaya.id' => ['OVO', '081311110008', 'Ceria Wijaya'],
+        ];
+
+        foreach ($paymentDetails as $email => [$provider, $accountNumber, $accountHolder]) {
+            $businesses[$email]?->update([
+                'payment_provider' => $provider,
+                'payment_account_number' => $accountNumber,
+                'payment_account_holder' => $accountHolder,
+            ]);
+        }
+
         $suspendedOwner = User::create([
             'name' => 'Maya Sari',
             'email' => 'dapur@ranaya.id',
@@ -468,6 +487,7 @@ class DatabaseSeeder extends Seeder
             'order_id' => $demandOrder->id,
             'business_id' => $businesses['umkm@ranaya.id']->id,
             'status' => Order::STATUS_COMPLETED,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
         ]);
 
         $completedOrders = [
@@ -535,6 +555,7 @@ class DatabaseSeeder extends Seeder
                 'order_id' => $order->id,
                 'business_id' => $business->id,
                 'status' => Order::STATUS_COMPLETED,
+                'payment_status' => OrderBusiness::PAYMENT_PAID,
             ]);
         }
 
@@ -596,6 +617,7 @@ class DatabaseSeeder extends Seeder
                 'order_id' => $collabOrder->id,
                 'business_id' => $row['business']->id,
                 'status' => Order::STATUS_PENDING,
+                'payment_status' => OrderBusiness::PAYMENT_PAID,
             ]);
         }
 

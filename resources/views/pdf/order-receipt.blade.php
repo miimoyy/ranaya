@@ -14,7 +14,7 @@
             <td style="width: 30%;">
                 <p class="label">Status pesanan</p>
                 <p style="margin-top: 3px;"><span class="badge {{ $order->isPaid() ? 'badge-forest' : 'badge-amber' }}">{{ $order->statusLabel() }}</span></p>
-                <p class="small muted" style="margin-top: 3px;">{{ $order->paymentLabel() }} · {{ $order->isPaid() ? 'Lunas' : 'Belum dibayar' }}</p>
+                <p class="small muted" style="margin-top: 3px;">{{ $order->paymentLabel() }} · {{ $order->paymentStatusLabel() }}</p>
             </td>
             <td style="width: 30%;">
                 <p class="label">Customer</p>

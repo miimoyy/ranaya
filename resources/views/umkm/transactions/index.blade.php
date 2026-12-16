@@ -53,7 +53,7 @@
                                 <td class="font-semibold text-forest">{{ rupiah($items->sum('subtotal')) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
-                                    <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'" class="mt-1">{{ $order->isPaid() ? 'Lunas' : 'Belum' }}</x-badge>
+                                    <x-badge :tone="$part->paymentStatusColor()" class="mt-1">{{ $part->paymentStatusLabel() }}</x-badge>
                                 </td>
                                 <td><x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge></td>
                             </tr>

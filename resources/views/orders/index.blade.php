@@ -62,8 +62,8 @@
                                 <p class="font-serif text-xl text-forest">{{ rupiah($order->total) }}</p>
                                 <p class="mt-1 text-xs text-muted">{{ $order->paymentLabel() }} · {{ $order->deliveryLabel() }}</p>
                                 <div class="mt-1 flex flex-wrap items-center justify-end gap-1.5">
-                                    <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'">{{ $order->isPaid() ? 'Lunas' : 'Belum dibayar' }}</x-badge>
-                                    @if ($order->payment_proof)
+                                    <x-badge :tone="$order->paymentStatusColor()">{{ $order->paymentStatusLabel() }}</x-badge>
+                                    @if ($order->payment_proof || $order->orderBusinesses->contains(fn ($part) => filled($part->payment_proof)))
                                         <span class="inline-flex items-center gap-1 text-[11px] text-forest"><x-icon name="paperclip" class="h-3 w-3" /> Bukti terunggah</span>
                                     @endif
                                 </div>

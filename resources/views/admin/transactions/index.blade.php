@@ -27,6 +27,7 @@
         <select name="payment_status" class="input" aria-label="Filter status bayar">
             <option value="">Semua bayar</option>
             <option value="paid" @selected(($filters['payment_status'] ?? '') === 'paid')>Lunas</option>
+            <option value="waiting_verification" @selected(($filters['payment_status'] ?? '') === 'waiting_verification')>Menunggu verifikasi</option>
             <option value="unpaid" @selected(($filters['payment_status'] ?? '') === 'unpaid')>Belum bayar</option>
         </select>
         <select name="payment_method" class="input" aria-label="Filter metode bayar">
@@ -66,7 +67,7 @@
                                 <td class="font-semibold text-forest">{{ rupiah($order->total) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
-                                    <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'" class="mt-1">{{ $order->isPaid() ? 'Lunas' : 'Belum' }}</x-badge>
+                                    <x-badge :tone="$order->paymentStatusColor()" class="mt-1">{{ $order->paymentStatusLabel() }}</x-badge>
                                 </td>
                                 <td><x-badge :tone="$order->statusColor()">{{ $order->statusLabel() }}</x-badge></td>
                                 <td><a href="{{ route('admin.orders.show', $order) }}" class="link text-xs">Detail</a></td>

@@ -23,7 +23,7 @@
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Pembayaran</dt>
-                        <dd class="mt-1 font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ $order->isPaid() ? 'lunas' : 'belum' }}</dd>
+                        <dd class="mt-1 font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ $order->paymentStatusLabel() }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Pengiriman</dt>
@@ -38,16 +38,16 @@
                 @if ($order->demandRequest)
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">Dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest->title }}</span> · {{ compact_number($order->demandRequest->quantity) }} unit.</p>
                 @endif
-                @if ($order->payment_proof)
-                    <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-4"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
-                @endif
             </section>
 
             @foreach ($order->orderBusinesses as $part)
                 <section class="card overflow-hidden">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
                         <p class="flex items-center gap-2 text-sm font-semibold text-forest"><x-icon name="store" class="h-4 w-4" /> {{ $part->business->name }}</p>
-                        <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <x-badge :tone="$part->paymentStatusColor()">{{ $part->paymentStatusLabel() }}</x-badge>
+                            <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                        </div>
                     </div>
                     <ul class="divide-y divide-line/70">
                         @foreach ($order->items->where('business_id', $part->business_id) as $item)
@@ -57,6 +57,11 @@
                             </li>
                         @endforeach
                     </ul>
+                    @if ($part->payment_proof)
+                        <div class="border-t border-line/70 px-5 py-3">
+                            <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer {{ $part->business->name }}</a>
+                        </div>
+                    @endif
                 </section>
             @endforeach
         </div>

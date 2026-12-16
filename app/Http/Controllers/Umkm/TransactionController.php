@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Umkm;
 use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\Order;
+use App\Models\OrderBusiness;
 use App\Models\OrderItem;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -87,9 +88,10 @@ class TransactionController extends Controller
                 ->where('business_id', $business->id)
                 ->whereIn('order_id', $orderIds)
                 ->sum('subtotal'),
-            'paid' => Order::query()
-                ->whereIn('id', $orderIds)
-                ->where('payment_status', 'paid')
+            'paid' => OrderBusiness::query()
+                ->where('business_id', $business->id)
+                ->whereIn('order_id', $orderIds)
+                ->where('payment_status', OrderBusiness::PAYMENT_PAID)
                 ->count(),
         ];
     }

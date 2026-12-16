@@ -68,7 +68,7 @@
 
                 @if ($order->orderBusinesses->count() > 1)
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                        Ini pesanan gabungan dari {{ $order->orderBusinesses->count() }} UMKM. Anda hanya memenuhi dan memperbarui bagian usaha Anda; pembayaran customer dilakukan satu kali.
+                        Ini pesanan gabungan dari {{ $order->orderBusinesses->count() }} UMKM. Anda hanya memenuhi dan memperbarui bagian usaha Anda; customer membayar dan mengunggah bukti per UMKM.
                     </p>
                 @endif
             </section>
@@ -127,13 +127,33 @@
             </div>
 
             <div class="card p-5">
-                <h2 class="font-serif text-lg text-forest">Pembayaran</h2>
-                <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }}</p>
-                <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'" class="mt-2">{{ $order->isPaid() ? 'Sudah dibayar' : 'Belum dibayar' }}</x-badge>
-                @if ($order->payment_proof)
-                    <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-3 w-full"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
+                <h2 class="font-serif text-lg text-forest">Pembayaran bagian Anda</h2>
+                <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ rupiah($part->subtotal()) }}</p>
+                <x-badge :tone="$part->paymentStatusColor()" class="mt-2">{{ $part->paymentStatusLabel() }}</x-badge>
+                @if ($part->payment_proof)
+                    <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline mt-3 w-full"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
                 @endif
-                <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran customer dilakukan sekali untuk seluruh pesanan. Bagian Anda dihitung dari subtotal item di atas.</p>
+                @if ($order->payment_method === 'transfer' && $part->payment_status === 'waiting_verification')
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <form method="POST" action="{{ route('umkm.orders.payment.confirm', $order) }}">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Konfirmasi pembayaran</button>
+                        </form>
+                        <form method="POST" action="{{ route('umkm.orders.payment.reject', $order) }}" onsubmit="return confirm('Tolak bukti transfer ini? Customer harus mengunggah ulang.')">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak bukti</button>
+                        </form>
+                    </div>
+                @endif
+                <p class="mt-3 text-xs leading-relaxed text-muted">
+                    @if ($order->payment_method === 'transfer')
+                        Customer mengunggah bukti transfer untuk bagian tiap UMKM. Konfirmasi setelah dana bagian Anda diterima.
+                    @else
+                        Pembayaran COD ditandai lunas otomatis saat bagian pesanan selesai.
+                    @endif
+                </p>
             </div>
         </aside>
     </div>

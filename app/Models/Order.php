@@ -121,6 +121,23 @@ class Order extends Model
         return $this->payment_status === 'paid';
     }
 
+    public function paymentStatusLabel(): string
+    {
+        return match ($this->payment_status) {
+            'paid' => 'Lunas',
+            'waiting_verification' => 'Menunggu verifikasi',
+            default => 'Belum dibayar',
+        };
+    }
+
+    public function paymentStatusColor(): string
+    {
+        return match ($this->payment_status) {
+            'paid' => 'forest',
+            default => 'amber',
+        };
+    }
+
     public function totalInRupiah(): string
     {
         return 'Rp '.number_format((float) $this->total, 0, ',', '.');

@@ -31,6 +31,10 @@ class SettingsController extends Controller
             'city' => ['required', 'string', 'max:60'],
             'phone' => ['required', 'string', 'max:30'],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'payment_provider' => ['nullable', 'string', 'max:100'],
+            'payment_account_number' => ['nullable', 'string', 'max:50'],
+            'payment_account_holder' => ['nullable', 'string', 'max:100'],
+            'payment_qris_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'saran_harga_aktif' => ['nullable', 'boolean'],
@@ -50,6 +54,10 @@ class SettingsController extends Controller
             'city' => 'kota',
             'phone' => 'nomor HP',
             'photo' => 'foto usaha',
+            'payment_provider' => 'bank atau e-wallet',
+            'payment_account_number' => 'nomor rekening',
+            'payment_account_holder' => 'nama pemilik rekening',
+            'payment_qris_image' => 'gambar QRIS',
             'latitude' => 'latitude',
             'longitude' => 'longitude',
             'target_margin' => 'target margin',
@@ -62,6 +70,9 @@ class SettingsController extends Controller
             'address' => $validated['address'] ?? null,
             'city' => $validated['city'],
             'phone' => $validated['phone'],
+            'payment_provider' => $validated['payment_provider'] ?? null,
+            'payment_account_number' => $validated['payment_account_number'] ?? null,
+            'payment_account_holder' => $validated['payment_account_holder'] ?? null,
             'latitude' => $validated['latitude'] ?? null,
             'longitude' => $validated['longitude'] ?? null,
             'saran_harga_aktif' => $request->boolean('saran_harga_aktif'),
@@ -74,6 +85,14 @@ class SettingsController extends Controller
             }
 
             $attributes['photo'] = $request->file('photo')->store('businesses', 'public');
+        }
+
+        if ($request->hasFile('payment_qris_image')) {
+            if ($business->payment_qris_image) {
+                Storage::disk('public')->delete($business->payment_qris_image);
+            }
+
+            $attributes['payment_qris_image'] = $request->file('payment_qris_image')->store('payment-qris', 'public');
         }
 
         if ($business->status === 'rejected') {

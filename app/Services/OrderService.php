@@ -12,6 +12,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -223,13 +224,20 @@ class OrderService
                 ]);
             }
 
-            $part->update(['status' => $status]);
+            $attributes = ['status' => $status];
+
+            if ($status === Order::STATUS_COMPLETED && $order->payment_method === 'cod') {
+                $attributes['payment_status'] = OrderBusiness::PAYMENT_PAID;
+            }
+
+            $part->update($attributes);
 
             if ($status === Order::STATUS_CANCELLED) {
                 $this->restockCancelledPart($order, $part);
             }
 
             $this->syncOrderStatus($order->fresh('orderBusinesses'));
+            $this->syncPaymentStatus($order->fresh('orderBusinesses'));
         });
     }
 
@@ -260,13 +268,62 @@ class OrderService
         }
     }
 
-    public function markPaid(Order $order): void
+    public function confirmPartPayment(Order $order, BusinessProfile $business): void
     {
-        $order->update(['payment_status' => 'paid']);
+        $this->updatePartPayment($order, $business, OrderBusiness::PAYMENT_PAID);
+    }
 
-        if ($order->source === Order::SOURCE_DEMAND) {
-            $order->demandRequest?->update(['status' => DemandRequest::STATUS_SELECTED]);
-        }
+    public function rejectPartPayment(Order $order, BusinessProfile $business): void
+    {
+        $this->updatePartPayment($order, $business, OrderBusiness::PAYMENT_REJECTED);
+    }
+
+    private function updatePartPayment(Order $order, BusinessProfile $business, string $status): void
+    {
+        DB::transaction(function () use ($order, $business, $status): void {
+            $part = $order->orderBusinesses()
+                ->where('business_id', $business->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($part->payment_status !== OrderBusiness::PAYMENT_WAITING) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Status pembayaran bagian ini tidak bisa diubah.',
+                ]);
+            }
+
+            if ($status === OrderBusiness::PAYMENT_REJECTED && $part->payment_proof) {
+                Storage::disk('local')->delete($part->payment_proof);
+                Storage::disk('public')->delete($part->payment_proof);
+            }
+
+            $attributes = ['payment_status' => $status];
+
+            if ($status === OrderBusiness::PAYMENT_REJECTED) {
+                $attributes['payment_proof'] = null;
+            }
+
+            $part->update($attributes);
+
+            $this->syncPaymentStatus($order->fresh('orderBusinesses'));
+        });
+    }
+
+    public function syncPaymentStatus(Order $order): void
+    {
+        $parts = $order->orderBusinesses()
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->get(['payment_status']);
+
+        $paymentStatus = match (true) {
+            $parts->isEmpty() => OrderBusiness::PAYMENT_UNPAID,
+            $parts->every(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID) => OrderBusiness::PAYMENT_PAID,
+            $parts->contains(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_WAITING)
+                && ! $parts->contains(fn (OrderBusiness $part): bool => in_array($part->payment_status, [OrderBusiness::PAYMENT_UNPAID, OrderBusiness::PAYMENT_REJECTED], true)) => OrderBusiness::PAYMENT_WAITING,
+            default => OrderBusiness::PAYMENT_UNPAID,
+        };
+
+        $order->update(['payment_status' => $paymentStatus]);
     }
 
     public function syncOrderStatus(Order $order): void
@@ -286,7 +343,6 @@ class OrderService
 
         if ($orderStatus === Order::STATUS_COMPLETED) {
             $attributes['completed_at'] = $order->completed_at ?? now();
-            $attributes['payment_status'] = 'paid';
         }
 
         $order->update($attributes);

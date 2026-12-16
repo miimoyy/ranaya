@@ -106,7 +106,7 @@ class TransactionController extends Controller
                 Order::STATUS_COMPLETED,
                 Order::STATUS_CANCELLED,
             ])],
-            'payment_status' => ['nullable', Rule::in(['paid', 'unpaid'])],
+            'payment_status' => ['nullable', Rule::in(['paid', 'waiting_verification', 'unpaid'])],
             'payment_method' => ['nullable', Rule::in(['transfer', 'cod'])],
             'business_id' => ['nullable', 'exists:business_profiles,id'],
             'dari' => ['nullable', 'date'],

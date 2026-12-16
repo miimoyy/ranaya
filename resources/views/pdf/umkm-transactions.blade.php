@@ -59,7 +59,7 @@
                     <td>{{ $order->customer->name }}</td>
                     <td class="small">{{ $items->pluck('name')->join(', ') }}</td>
                     <td class="right" style="font-weight: bold;">{{ rupiah($items->sum('subtotal')) }}</td>
-                    <td class="small">{{ $part?->statusLabel() ?? '—' }}<br><span class="muted">{{ $order->isPaid() ? 'Lunas' : 'Belum dibayar' }}</span></td>
+                    <td class="small">{{ $part?->statusLabel() ?? '—' }}<br><span class="muted">{{ $part?->paymentStatusLabel() ?? 'Belum dibayar' }}</span></td>
                 </tr>
             @empty
                 <tr>

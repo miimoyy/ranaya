@@ -12,10 +12,20 @@ class OrderBusiness extends Model
     /** @use HasFactory<OrderBusinessFactory> */
     use HasFactory;
 
+    public const PAYMENT_UNPAID = 'unpaid';
+
+    public const PAYMENT_WAITING = 'waiting_verification';
+
+    public const PAYMENT_PAID = 'paid';
+
+    public const PAYMENT_REJECTED = 'rejected';
+
     protected $fillable = [
         'order_id',
         'business_id',
         'status',
+        'payment_status',
+        'payment_proof',
     ];
 
     public function order(): BelongsTo
@@ -28,6 +38,14 @@ class OrderBusiness extends Model
         return $this->belongsTo(BusinessProfile::class, 'business_id');
     }
 
+    public function subtotal(): float
+    {
+        return (float) OrderItem::query()
+            ->where('order_id', $this->order_id)
+            ->where('business_id', $this->business_id)
+            ->sum('subtotal');
+    }
+
     public function statusLabel(): string
     {
         return match ($this->status) {
@@ -36,6 +54,25 @@ class OrderBusiness extends Model
             Order::STATUS_COMPLETED => 'Selesai',
             Order::STATUS_CANCELLED => 'Dibatalkan',
             default => 'Menunggu',
+        };
+    }
+
+    public function paymentStatusLabel(): string
+    {
+        return match ($this->payment_status) {
+            self::PAYMENT_WAITING => 'Menunggu verifikasi UMKM',
+            self::PAYMENT_PAID => 'Sudah dibayar',
+            self::PAYMENT_REJECTED => 'Bukti ditolak — unggah ulang',
+            default => 'Belum dibayar',
+        };
+    }
+
+    public function paymentStatusColor(): string
+    {
+        return match ($this->payment_status) {
+            self::PAYMENT_PAID => 'forest',
+            self::PAYMENT_REJECTED => 'red',
+            default => 'amber',
         };
     }
 }

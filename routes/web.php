@@ -53,7 +53,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifikasi/{notification}/baca', [NotificationController::class, 'read'])->name('notifications.read');
 
-    Route::get('/pesanan/{order}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
+    Route::get('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
 });
 
 Route::middleware(['auth', 'role:customer'])->group(function (): void {
@@ -68,7 +68,7 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::get('/pesanan', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/pesanan/{order}/nota', [OrderController::class, 'receipt'])->name('orders.receipt');
-    Route::post('/pesanan/{order}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
+    Route::post('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
     Route::post('/laporan', [ReportController::class, 'store'])->middleware('throttle:20,1')->name('reports.store');
     Route::post('/pesanan/{order}/ulasan', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
 
@@ -92,6 +92,8 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::get('/pesanan', [UmkmOrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [UmkmOrderController::class, 'show'])->name('orders.show');
     Route::patch('/pesanan/{order}/status', [UmkmOrderController::class, 'updateStatus'])->name('orders.status');
+    Route::patch('/pesanan/{order}/pembayaran/konfirmasi', [UmkmOrderController::class, 'confirmPayment'])->name('orders.payment.confirm');
+    Route::patch('/pesanan/{order}/pembayaran/tolak', [UmkmOrderController::class, 'rejectPayment'])->name('orders.payment.reject');
 
     Route::get('/permintaan', [UmkmDemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/{demand}', [UmkmDemandController::class, 'show'])->name('demands.show');

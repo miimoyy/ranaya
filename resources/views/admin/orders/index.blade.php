@@ -43,7 +43,7 @@
                                 <td class="font-semibold text-forest">{{ rupiah($order->total) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
-                                    <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'" class="mt-1">{{ $order->isPaid() ? 'Lunas' : 'Belum' }}</x-badge>
+                                    <x-badge :tone="$order->paymentStatusColor()" class="mt-1">{{ $order->paymentStatusLabel() }}</x-badge>
                                 </td>
                                 <td><x-badge :tone="$order->statusColor()">{{ $order->statusLabel() }}</x-badge></td>
                                 <td><a href="{{ route('admin.orders.show', $order) }}" class="link text-xs">Detail</a></td>

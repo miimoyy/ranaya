@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderBusiness;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -67,13 +68,21 @@ class OrderController extends Controller
             ->download('nota-'.$order->code.'.pdf');
     }
 
-    public function showProof(Order $order): StreamedResponse
+    public function showProof(Order $order, OrderBusiness $part): StreamedResponse
     {
         Gate::authorize('view', $order);
 
-        abort_unless(filled($order->payment_proof), 404);
+        $user = request()->user();
 
-        $path = $order->payment_proof;
+        if (! $user->isAdmin() && $order->user_id !== $user->id) {
+            $business = $user->businessProfile;
+            abort_unless($business !== null && $part->business_id === $business->id, 403);
+        }
+
+        abort_unless($part->order_id === $order->id, 404);
+        abort_unless(filled($part->payment_proof), 404);
+
+        $path = $part->payment_proof;
         $disk = Storage::disk('local');
 
         if (! $disk->exists($path) && Storage::disk('public')->exists($path)) {
@@ -83,18 +92,19 @@ class OrderController extends Controller
         abort_unless($disk->exists($path), 404);
 
         return $disk->response($path, null, [
-            'Content-Disposition' => 'inline; filename="bukti-transfer-'.$order->code.'.'.pathinfo($path, PATHINFO_EXTENSION).'"',
+            'Content-Disposition' => 'inline; filename="bukti-transfer-'.$order->code.'-'.$part->id.'.'.pathinfo($path, PATHINFO_EXTENSION).'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
-    public function uploadProof(Request $request, Order $order, OrderService $orders): RedirectResponse
+    public function uploadProof(Request $request, Order $order, OrderBusiness $part, OrderService $orders): RedirectResponse
     {
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
+        abort_unless($part->order_id === $order->id, 404);
         abort_unless($order->payment_method === 'transfer', 422, 'Bukti transfer hanya untuk metode transfer manual.');
         abort_if(in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan ini sudah selesai atau dibatalkan.');
-        abort_if($order->payment_status === 'paid', 422, 'Pesanan ini sudah ditandai lunas.');
+        abort_if($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Bagian pesanan ini sudah ditandai lunas.');
 
         $validated = $request->validate([
             'payment_proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
@@ -103,27 +113,27 @@ class OrderController extends Controller
             'payment_proof.mimes' => 'File harus berupa gambar JPG/PNG/WebP atau PDF.',
         ], ['payment_proof' => 'bukti transfer']);
 
-        if ($order->payment_proof) {
-            Storage::disk('local')->delete($order->payment_proof);
-            Storage::disk('public')->delete($order->payment_proof);
+        if ($part->payment_proof) {
+            Storage::disk('local')->delete($part->payment_proof);
+            Storage::disk('public')->delete($part->payment_proof);
         }
 
         $path = $validated['payment_proof']->store('payment-proofs', 'local');
 
-        $order->update(['payment_proof' => $path]);
-        $orders->markPaid($order);
+        $part->update([
+            'payment_proof' => $path,
+            'payment_status' => OrderBusiness::PAYMENT_WAITING,
+        ]);
 
-        $order->load('orderBusinesses.business.user');
+        $orders->syncPaymentStatus($order->fresh('orderBusinesses'));
 
-        foreach ($order->orderBusinesses as $part) {
-            $part->business?->user?->notify(new SystemNotification(
-                'Bukti transfer diunggah',
-                'Customer mengunggah bukti transfer untuk pesanan '.$order->code.'. Periksa dan proses pesanan.',
-                route('umkm.orders.show', $order),
-                'upload',
-            ));
-        }
+        $part->business?->user?->notify(new SystemNotification(
+            'Bukti transfer diunggah',
+            'Customer mengunggah bukti transfer untuk bagian pesanan '.$order->code.'. Periksa dan konfirmasi pembayaran.',
+            route('umkm.orders.show', $order),
+            'upload',
+        ));
 
-        return back()->with('success', 'Bukti transfer diunggah. Pesanan menunggu diproses UMKM.');
+        return back()->with('success', 'Bukti transfer diunggah. Menunggu verifikasi UMKM.');
     }
 }

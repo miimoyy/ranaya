@@ -31,6 +31,10 @@ class BusinessProfile extends Model
         'city',
         'phone',
         'photo',
+        'payment_provider',
+        'payment_account_number',
+        'payment_account_holder',
+        'payment_qris_image',
         'latitude',
         'longitude',
         'status',
@@ -129,6 +133,13 @@ class BusinessProfile extends Model
     public function canSell(): bool
     {
         return $this->isApproved();
+    }
+
+    public function hasPaymentDetails(): bool
+    {
+        return filled($this->payment_provider)
+            || filled($this->payment_account_number)
+            || filled($this->payment_qris_image);
     }
 
     public function statusLabel(): string

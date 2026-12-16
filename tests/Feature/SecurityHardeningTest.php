@@ -58,23 +58,26 @@ class SecurityHardeningTest extends TestCase
 
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $order = $this->makeOrderFor($owner);
+        $business = BusinessProfile::factory()->create();
+        $order = $this->makeOrderFor($owner, [], [$business]);
+        $part = $order->orderBusinesses()->firstOrFail();
 
         $this->actingAs($owner)
-            ->post(route('orders.proof', $order), [
+            ->post(route('orders.proof', [$order, $part]), [
                 'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
             ])
             ->assertRedirect();
 
-        $order->refresh();
+        $part->refresh();
 
-        $this->assertNotNull($order->payment_proof);
-        $this->assertStringStartsWith('payment-proofs/', $order->payment_proof);
-        Storage::disk('local')->assertExists($order->payment_proof);
-        Storage::disk('public')->assertMissing($order->payment_proof);
+        $this->assertNotNull($part->payment_proof);
+        $this->assertStringStartsWith('payment-proofs/', $part->payment_proof);
+        Storage::disk('local')->assertExists($part->payment_proof);
+        Storage::disk('public')->assertMissing($part->payment_proof);
+        $this->assertNull($order->fresh()->payment_proof);
 
-        $this->actingAs($owner)->get(route('orders.proof.show', $order))->assertOk();
-        $this->actingAs($other)->get(route('orders.proof.show', $order))->assertForbidden();
+        $this->actingAs($owner)->get(route('orders.proof.show', [$order, $part]))->assertOk();
+        $this->actingAs($other)->get(route('orders.proof.show', [$order, $part]))->assertForbidden();
     }
 
     public function test_guest_cannot_download_payment_proof(): void
@@ -82,9 +85,12 @@ class SecurityHardeningTest extends TestCase
         Storage::fake('local');
 
         $owner = User::factory()->create();
-        $order = $this->makeOrderFor($owner, ['payment_proof' => 'payment-proofs/bukti.jpg']);
+        $business = BusinessProfile::factory()->create();
+        $order = $this->makeOrderFor($owner, [], [$business]);
+        $part = $order->orderBusinesses()->firstOrFail();
+        $part->update(['payment_proof' => 'payment-proofs/bukti.jpg']);
 
-        $this->get(route('orders.proof.show', $order))->assertRedirect(route('login'));
+        $this->get(route('orders.proof.show', [$order, $part]))->assertRedirect(route('login'));
     }
 
     public function test_payment_proof_cannot_be_uploaded_for_cancelled_or_completed_orders(): void
@@ -92,18 +98,20 @@ class SecurityHardeningTest extends TestCase
         Storage::fake('local');
 
         $owner = User::factory()->create();
+        $business = BusinessProfile::factory()->create();
 
         foreach ([Order::STATUS_CANCELLED, Order::STATUS_COMPLETED] as $status) {
-            $order = $this->makeOrderFor($owner, ['status' => $status]);
+            $order = $this->makeOrderFor($owner, ['status' => $status], [$business]);
+            $part = $order->orderBusinesses()->firstOrFail();
 
             $this->actingAs($owner)
-                ->post(route('orders.proof', $order), [
+                ->post(route('orders.proof', [$order, $part]), [
                     'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
                 ])
                 ->assertStatus(422);
 
-            $this->assertNull($order->fresh()->payment_proof);
-            $this->assertSame('unpaid', $order->fresh()->payment_status);
+            $this->assertNull($part->fresh()->payment_proof);
+            $this->assertSame('unpaid', $part->fresh()->payment_status);
         }
     }
 

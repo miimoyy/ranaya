@@ -51,7 +51,7 @@ class UmkmOrderFlowTest extends TestCase
     public function test_umkm_can_move_their_part_through_status_flow(): void
     {
         $business = BusinessProfile::factory()->create();
-        $order = $this->makeOrderFor($business);
+        $order = $this->makeOrderFor($business, ['payment_method' => 'cod']);
 
         $this->actingAs($business->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING])

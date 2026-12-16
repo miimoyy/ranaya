@@ -63,7 +63,7 @@
                     <td>{{ $order->customer->name }}</td>
                     <td class="small">{{ $order->orderBusinesses->map(fn ($part) => $part->business->name)->unique()->join(', ') }}</td>
                     <td class="right" style="font-weight: bold;">{{ rupiah($order->total) }}</td>
-                    <td class="small">{{ $order->isPaid() ? 'Lunas' : 'Belum' }}<br><span class="muted">{{ $order->paymentLabel() }}</span></td>
+                    <td class="small">{{ $order->paymentStatusLabel() }}<br><span class="muted">{{ $order->paymentLabel() }}</span></td>
                     <td class="small">{{ $order->statusLabel() }}</td>
                 </tr>
             @empty

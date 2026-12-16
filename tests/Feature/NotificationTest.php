@@ -145,7 +145,7 @@ class NotificationTest extends TestCase
         [$customer, $business, $order] = $this->makeOrder(Order::STATUS_PENDING, ['payment_status' => 'unpaid']);
 
         $this->actingAs($customer)
-            ->post(route('orders.proof', $order), [
+            ->post(route('orders.proof', [$order, $order->orderBusinesses()->firstOrFail()]), [
                 'payment_proof' => UploadedFile::fake()->image('bukti.png'),
             ])
             ->assertRedirect();

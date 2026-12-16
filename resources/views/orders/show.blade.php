@@ -146,36 +146,86 @@
                 @endforeach
 
                 <section class="card p-5">
-                    <h2 class="font-serif text-xl text-forest">Pembayaran</h2>
-                    <dl class="mt-4 grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <dt class="text-xs text-muted">Metode</dt>
-                            <dd class="mt-1 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">Status bayar</dt>
-                            <dd class="mt-1">
-                                <x-badge :tone="$order->isPaid() ? 'forest' : 'amber'">{{ $order->isPaid() ? 'Sudah dibayar' : 'Belum dibayar' }}</x-badge>
-                            </dd>
-                        </div>
-                    </dl>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 class="font-serif text-xl text-forest">Pembayaran</h2>
+                        <x-badge :tone="$order->paymentStatusColor()">{{ $order->paymentStatusLabel() }}</x-badge>
+                    </div>
+                    <p class="mt-2 text-xs text-muted">Metode: {{ $order->paymentLabel() }}</p>
 
-                    @if ($order->payment_proof)
-                        <a href="{{ route('orders.proof.show', $order) }}" target="_blank" rel="noopener" class="btn-outline mt-4 inline-flex">
-                            <x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer
-                        </a>
-                    @endif
+                    @if ($order->payment_method === 'transfer')
+                        <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan ini dibayar per UMKM. Transfer sesuai nominal bagian masing-masing, lalu unggah bukti untuk bagian tersebut.</p>
 
-                    @if ($order->payment_method === 'transfer' && ! $order->isPaid())
-                        <form method="POST" action="{{ route('orders.proof', $order) }}" enctype="multipart/form-data" class="mt-5 rounded-xl border border-line bg-ivory p-4">
-                            @csrf
-                            <label for="payment_proof" class="label">Unggah bukti transfer</label>
-                            <input id="payment_proof" name="payment_proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
-                            <p class="hint">JPG, PNG, WebP, atau PDF. Maksimal 4 MB.</p>
-                            @error('payment_proof')<p class="error-text">{{ $message }}</p>@enderror
-                            <button type="submit" class="btn-primary mt-3"><x-icon name="upload" class="h-4 w-4" /> Kirim bukti</button>
-                        </form>
-                    @elseif ($order->payment_method === 'cod' && ! $order->isPaid())
+                        @foreach ($order->orderBusinesses as $part)
+                            @continue($part->status === 'cancelled')
+
+                            <div class="mt-4 rounded-xl border border-line p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-sm font-semibold text-forest">{{ $part->business->name }}</p>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-sm font-semibold text-charcoal">{{ rupiah($part->subtotal()) }}</span>
+                                        <x-badge :tone="$part->paymentStatusColor()">{{ $part->paymentStatusLabel() }}</x-badge>
+                                    </div>
+                                </div>
+
+                                @if ($part->business->hasPaymentDetails())
+                                    <dl class="mt-3 grid gap-1.5 rounded-lg bg-ivory px-3 py-2.5 text-xs">
+                                        @if ($part->business->payment_provider)
+                                            <div class="flex justify-between gap-3">
+                                                <dt class="text-muted">Bank / e-wallet</dt>
+                                                <dd class="font-medium text-charcoal">{{ $part->business->payment_provider }}</dd>
+                                            </div>
+                                        @endif
+                                        @if ($part->business->payment_account_number)
+                                            <div class="flex justify-between gap-3">
+                                                <dt class="text-muted">Nomor rekening</dt>
+                                                <dd class="font-semibold text-charcoal">{{ $part->business->payment_account_number }}</dd>
+                                            </div>
+                                        @endif
+                                        @if ($part->business->payment_account_holder)
+                                            <div class="flex justify-between gap-3">
+                                                <dt class="text-muted">Nama pemilik</dt>
+                                                <dd class="font-medium text-charcoal">{{ $part->business->payment_account_holder }}</dd>
+                                            </div>
+                                        @endif
+                                    </dl>
+
+                                    @if ($part->business->payment_qris_image)
+                                        <div class="mt-3">
+                                            <p class="text-xs text-muted">QRIS {{ $part->business->name }}</p>
+                                            <img src="{{ Storage::disk('public')->url($part->business->payment_qris_image) }}" alt="QRIS {{ $part->business->name }}" class="mt-1.5 h-40 w-40 rounded-lg border border-line object-contain">
+                                        </div>
+                                    @endif
+                                @else
+                                    <p class="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-xs leading-relaxed text-amber-600">UMKM belum mengisi tujuan pembayaran. Hubungi UMKM melalui kontak di halaman tokonya.</p>
+                                @endif
+
+                                @if ($part->payment_status === 'rejected')
+                                    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-600">Bukti transfer sebelumnya ditolak UMKM. Silakan unggah ulang bukti yang benar.</p>
+                                @endif
+
+                                @if ($part->payment_proof)
+                                    <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline mt-3 inline-flex">
+                                        <x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer
+                                    </a>
+                                @endif
+
+                                @if (in_array($part->payment_status, ['unpaid', 'rejected'], true))
+                                    <form method="POST" action="{{ route('orders.proof', [$order, $part]) }}" enctype="multipart/form-data" class="mt-3 rounded-lg border border-line bg-ivory p-3.5">
+                                        @csrf
+                                        <label for="payment_proof-{{ $part->id }}" class="label">Unggah bukti transfer {{ $part->business->name }}</label>
+                                        <input id="payment_proof-{{ $part->id }}" name="payment_proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                                        <p class="hint">JPG, PNG, WebP, atau PDF. Maksimal 4 MB.</p>
+                                        @error('payment_proof')<p class="error-text">{{ $message }}</p>@enderror
+                                        <button type="submit" class="btn-primary mt-3"><x-icon name="upload" class="h-4 w-4" /> Kirim bukti</button>
+                                    </form>
+                                @elseif ($part->payment_status === 'waiting_verification')
+                                    <p class="mt-3 text-xs leading-relaxed text-amber-600">Bukti transfer sudah dikirim. Menunggu verifikasi {{ $part->business->name }}.</p>
+                                @elseif ($part->payment_status === 'paid')
+                                    <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-forest"><x-icon name="check-circle-2" class="h-3.5 w-3.5" /> Pembayaran bagian ini sudah dikonfirmasi UMKM.</p>
+                                @endif
+                            </div>
+                        @endforeach
+                    @elseif (! $order->isPaid())
                         <p class="mt-4 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">Bayar tunai saat pesanan diambil atau diantar. Status lunas diperbarui UMKM setelah pesanan selesai.</p>
                     @endif
                 </section>
