@@ -67,6 +67,8 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
 
     Route::get('/pesanan', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/pesanan/{order}/status-pembayaran', [OrderController::class, 'paymentStatus'])->name('orders.payment-status');
+    Route::post('/pesanan/{order}/batal', [OrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
     Route::get('/pesanan/{order}/nota', [OrderController::class, 'receipt'])->name('orders.receipt');
     Route::post('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
     Route::post('/laporan', [ReportController::class, 'store'])->middleware('throttle:20,1')->name('reports.store');

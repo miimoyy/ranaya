@@ -11,6 +11,7 @@ use App\Models\OrderBusiness;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\SystemNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -19,6 +20,18 @@ use Illuminate\Validation\ValidationException;
 class OrderService
 {
     public function __construct(private CartService $cart) {}
+
+    public function shippingFeeFor(string $paymentMethod, string $deliveryMethod): float
+    {
+        if ($deliveryMethod !== 'delivery') {
+            return 0.0;
+        }
+
+        return (float) config(
+            'payment.shipping_fee.'.($paymentMethod === 'cod' ? 'cod' : 'transfer'),
+            $paymentMethod === 'cod' ? 10000 : 15000,
+        );
+    }
 
     /**
      * @param  array{payment_method: string, delivery_method: string, shipping_address?: ?string, notes?: ?string}  $data
@@ -39,6 +52,10 @@ class OrderService
                 ->get()
                 ->keyBy('id');
 
+            $paymentDeadlineAt = $data['payment_method'] === 'transfer'
+                ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
+                : null;
+
             $order = Order::create([
                 'user_id' => $customer->id,
                 'code' => $this->generateCode(),
@@ -46,6 +63,7 @@ class OrderService
                 'status' => Order::STATUS_PENDING,
                 'payment_method' => $data['payment_method'],
                 'payment_status' => 'unpaid',
+                'payment_deadline_at' => $paymentDeadlineAt,
                 'delivery_method' => $data['delivery_method'],
                 'shipping_address' => $data['delivery_method'] === 'delivery' ? ($data['shipping_address'] ?? null) : null,
                 'total' => 0,
@@ -97,12 +115,17 @@ class OrderService
                 ]);
             }
 
+            $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method']);
+
             foreach (array_keys($businessIds) as $businessId) {
                 OrderBusiness::create([
                     'order_id' => $order->id,
                     'business_id' => $businessId,
                     'status' => Order::STATUS_PENDING,
+                    'shipping_fee' => $shippingFee,
                 ]);
+
+                $total += $shippingFee;
             }
 
             $order->update(['total' => $total]);
@@ -160,6 +183,8 @@ class OrderService
                 ]);
             }
 
+            $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method']);
+
             $order = Order::create([
                 'user_id' => $customer->id,
                 'demand_request_id' => $lockedRequest->id,
@@ -169,9 +194,12 @@ class OrderService
                 'status' => Order::STATUS_PENDING,
                 'payment_method' => $data['payment_method'],
                 'payment_status' => 'unpaid',
+                'payment_deadline_at' => $data['payment_method'] === 'transfer'
+                    ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
+                    : null,
                 'delivery_method' => $data['delivery_method'],
                 'shipping_address' => $data['delivery_method'] === 'delivery' ? ($data['shipping_address'] ?? null) : null,
-                'total' => $lockedOffer->price,
+                'total' => (float) $lockedOffer->price + $shippingFee,
                 'deadline' => $deadline,
                 'notes' => $data['notes'] ?? null,
             ]);
@@ -190,6 +218,7 @@ class OrderService
                 'order_id' => $order->id,
                 'business_id' => $lockedOffer->business_id,
                 'status' => Order::STATUS_PENDING,
+                'shipping_fee' => $shippingFee,
             ]);
 
             $lockedOffer->update(['status' => DemandOffer::STATUS_ACCEPTED]);
@@ -221,6 +250,14 @@ class OrderService
             if (! in_array($status, $allowedTransitions[$part->status] ?? [], true)) {
                 throw ValidationException::withMessages([
                     'status' => 'Perubahan status tidak valid.',
+                ]);
+            }
+
+            if ($status === Order::STATUS_PROCESSING
+                && $order->payment_method === 'transfer'
+                && $part->payment_status !== OrderBusiness::PAYMENT_PAID) {
+                throw ValidationException::withMessages([
+                    'status' => 'Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.',
                 ]);
             }
 
@@ -316,11 +353,13 @@ class OrderService
             ->get(['payment_status']);
 
         $paymentStatus = match (true) {
-            $parts->isEmpty() => OrderBusiness::PAYMENT_UNPAID,
-            $parts->every(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID) => OrderBusiness::PAYMENT_PAID,
+            $parts->isEmpty() => Order::PAYMENT_UNPAID,
+            $parts->every(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID) => Order::PAYMENT_PAID,
+            $parts->contains(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID)
+                && $parts->contains(fn (OrderBusiness $part): bool => $part->payment_status !== OrderBusiness::PAYMENT_PAID) => Order::PAYMENT_PARTIAL,
             $parts->contains(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_WAITING)
-                && ! $parts->contains(fn (OrderBusiness $part): bool => in_array($part->payment_status, [OrderBusiness::PAYMENT_UNPAID, OrderBusiness::PAYMENT_REJECTED], true)) => OrderBusiness::PAYMENT_WAITING,
-            default => OrderBusiness::PAYMENT_UNPAID,
+                && ! $parts->contains(fn (OrderBusiness $part): bool => in_array($part->payment_status, [OrderBusiness::PAYMENT_UNPAID, OrderBusiness::PAYMENT_REJECTED], true)) => Order::PAYMENT_WAITING,
+            default => Order::PAYMENT_UNPAID,
         };
 
         $order->update(['payment_status' => $paymentStatus]);
@@ -350,6 +389,123 @@ class OrderService
         if ($orderStatus === Order::STATUS_COMPLETED && $order->source === Order::SOURCE_DEMAND) {
             $order->demandRequest?->update(['status' => DemandRequest::STATUS_COMPLETED]);
         }
+    }
+
+    public function cancelByBuyer(Order $order, User $buyer): void
+    {
+        DB::transaction(function () use ($order, $buyer): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            if ($lockedOrder->user_id !== $buyer->id) {
+                abort(403);
+            }
+
+            $parts = $lockedOrder->orderBusinesses()->lockForUpdate()->get();
+            $lockedOrder->setRelation('orderBusinesses', $parts);
+
+            if (! $lockedOrder->canBeCancelledByBuyer()) {
+                abort(422, 'Pesanan tidak dapat dibatalkan karena sudah diproses atau pembayaran sedang/sudah dikonfirmasi.');
+            }
+
+            foreach ($parts as $part) {
+                $part->update(['status' => Order::STATUS_CANCELLED]);
+                $this->restockCancelledPart($lockedOrder, $part);
+            }
+
+            $freshOrder = $lockedOrder->fresh(['orderBusinesses.business.user']);
+
+            $this->syncOrderStatus($freshOrder);
+            $this->syncPaymentStatus($freshOrder->fresh('orderBusinesses'));
+
+            foreach ($freshOrder->orderBusinesses as $part) {
+                $part->business?->user?->notify(new SystemNotification(
+                    'Pesanan '.$lockedOrder->code.' dibatalkan',
+                    'Customer membatalkan pesanan '.$lockedOrder->code.'. Stok produk sudah dikembalikan.',
+                    route('umkm.orders.show', $lockedOrder),
+                    'x-circle',
+                ));
+            }
+        });
+    }
+
+    public function expireOverdueOrders(?Order $target = null): int
+    {
+        $query = Order::query()
+            ->where('payment_method', 'transfer')
+            ->whereNotIn('status', [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED])
+            ->whereNotNull('payment_deadline_at')
+            ->where('payment_deadline_at', '<=', now());
+
+        if ($target !== null) {
+            $query->whereKey($target->id);
+        }
+
+        $expired = 0;
+
+        foreach ($query->pluck('id') as $orderId) {
+            if ($this->expireOrder((int) $orderId)) {
+                $expired++;
+            }
+        }
+
+        return $expired;
+    }
+
+    private function expireOrder(int $orderId): bool
+    {
+        return DB::transaction(function () use ($orderId): bool {
+            $order = Order::query()->lockForUpdate()->find($orderId);
+
+            if (! $order
+                || $order->payment_method !== 'transfer'
+                || $order->payment_deadline_at === null
+                || ! $order->payment_deadline_at->isPast()
+                || in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true)) {
+                return false;
+            }
+
+            $parts = $order->orderBusinesses()->lockForUpdate()->get();
+            $activeParts = $parts->reject(fn (OrderBusiness $part): bool => $part->status === Order::STATUS_CANCELLED);
+
+            if ($activeParts->isEmpty()) {
+                return false;
+            }
+
+            $eligible = $activeParts->every(fn (OrderBusiness $part): bool => $part->status === Order::STATUS_PENDING
+                && in_array($part->payment_status, [OrderBusiness::PAYMENT_UNPAID, OrderBusiness::PAYMENT_REJECTED], true));
+
+            if (! $eligible) {
+                return false;
+            }
+
+            foreach ($activeParts as $part) {
+                $part->update(['status' => Order::STATUS_CANCELLED]);
+                $this->restockCancelledPart($order, $part);
+            }
+
+            $freshOrder = $order->fresh(['orderBusinesses.business.user', 'customer']);
+
+            $this->syncOrderStatus($freshOrder);
+            $this->syncPaymentStatus($freshOrder->fresh('orderBusinesses'));
+
+            $freshOrder->customer?->notify(new SystemNotification(
+                'Pesanan '.$order->code.' kedaluwarsa',
+                'Batas waktu pembayaran transfer sudah lewat. Pesanan otomatis dibatalkan dan stok produk dikembalikan.',
+                route('orders.show', $order),
+                'clock',
+            ));
+
+            foreach ($freshOrder->orderBusinesses as $part) {
+                $part->business?->user?->notify(new SystemNotification(
+                    'Pesanan '.$order->code.' kedaluwarsa',
+                    'Customer tidak menyelesaikan pembayaran dalam batas waktu. Pesanan otomatis dibatalkan.',
+                    route('umkm.orders.show', $order),
+                    'clock',
+                ));
+            }
+
+            return true;
+        });
     }
 
     private function generateCode(): string

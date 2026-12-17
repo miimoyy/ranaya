@@ -14,8 +14,10 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, OrderService $orders): View
     {
+        $orders->expireOverdueOrders();
+
         $business = $request->user()->businessProfile()->firstOrFail();
         $filters = $this->filters($request);
 
@@ -60,9 +62,12 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Request $request, Order $order): View
+    public function show(Request $request, Order $order, OrderService $orders): View
     {
         Gate::authorize('update', $order);
+
+        $orders->expireOverdueOrders($order);
+        $order->refresh();
 
         $business = $request->user()->businessProfile;
         $order->load(['customer', 'items.product', 'orderBusinesses.business']);
@@ -85,7 +90,8 @@ class OrderController extends Controller
             'status' => ['required', 'in:processing,shipped,completed,cancelled'],
         ], [], ['status' => 'status pesanan']);
 
-        $orders->updatePartStatus($order, $business, $validated['status']);
+        $orders->expireOverdueOrders($order);
+        $orders->updatePartStatus($order->fresh(), $business, $validated['status']);
 
         $part = $order->orderBusinesses()
             ->where('business_id', $business->id)

@@ -25,6 +25,7 @@ class CheckoutController extends Controller
         return view('checkout.index', [
             'grouped' => $this->cart->groupedByBusiness(),
             'total' => $this->cart->total(),
+            'shippingFees' => config('payment.shipping_fee'),
         ]);
     }
 
@@ -53,7 +54,7 @@ class CheckoutController extends Controller
         foreach ($order->orderBusinesses as $part) {
             $part->business?->user?->notify(new SystemNotification(
                 'Pesanan baru '.$order->code,
-                'Pesanan baru dari '.$request->user()->name.' senilai '.rupiah($order->total).'. Segera periksa detail dan proses pesanan.',
+                'Pesanan baru dari '.$request->user()->name.' untuk bagian usaha Anda senilai '.rupiah($part->subtotal()).'. Segera periksa detail dan proses pesanan.',
                 route('umkm.orders.show', $order),
                 'receipt',
             ));

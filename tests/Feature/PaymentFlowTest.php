@@ -201,7 +201,7 @@ class PaymentFlowTest extends TestCase
             ->patch(route('umkm.orders.payment.confirm', $order))
             ->assertRedirect();
 
-        $this->assertSame('waiting_verification', $order->fresh()->payment_status);
+        $this->assertSame('partial', $order->fresh()->payment_status);
         $this->assertNotSame('paid', $order->fresh()->payment_status);
 
         $this->actingAs($businessB->user)

@@ -40,11 +40,18 @@
                             @endif
                         </div>
 
-                        <form method="POST" action="{{ route('admin.reviews.destroy', $review) }}" onsubmit="return confirm('Hapus ulasan ini?')">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn-outline px-3.5 py-2 text-xs text-red-600"><x-icon name="trash-2" class="h-3.5 w-3.5" /> Hapus</button>
-                        </form>
+                        <x-confirm-action
+                            :action="route('admin.reviews.destroy', $review)"
+                            method="DELETE"
+                            title="Hapus ulasan ini?"
+                            description="Ulasan akan dihapus permanen dari halaman usaha."
+                            confirm-label="Ya, hapus ulasan"
+                            cancel-label="Batal"
+                            tone="danger"
+                            class="btn-outline px-3.5 py-2 text-xs text-red-600"
+                        >
+                            <x-icon name="trash-2" class="h-3.5 w-3.5" /> Hapus
+                        </x-confirm-action>
                     </div>
                 </article>
             @endforeach

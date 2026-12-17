@@ -40,7 +40,7 @@
         ];
     @endphp
 
-    <div class="mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+    <div class="reveal mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-start gap-3">
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-forest">
                 <x-icon name="sparkles" class="h-5 w-5" />

@@ -460,7 +460,7 @@ class DatabaseSeeder extends Seeder
             'payment_status' => 'paid',
             'delivery_method' => 'delivery',
             'shipping_address' => 'Jl. Pajajaran No. 20, Bogor Tengah',
-            'total' => 4200000,
+            'total' => 4215000,
             'deadline' => now()->subDays(10),
             'notes' => 'Titip di resepsionis.',
             'completed_at' => now()->subDays(12),
@@ -488,6 +488,7 @@ class DatabaseSeeder extends Seeder
             'business_id' => $businesses['umkm@ranaya.id']->id,
             'status' => Order::STATUS_COMPLETED,
             'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'shipping_fee' => 15000,
         ]);
 
         $completedOrders = [
@@ -595,7 +596,8 @@ class DatabaseSeeder extends Seeder
             'payment_status' => 'paid',
             'delivery_method' => 'delivery',
             'shipping_address' => 'Jl. Merdeka No. 88, Bogor Tengah. Patokan: seberang taman.',
-            'total' => 450000,
+            'total' => 480000,
+            'payment_deadline_at' => now()->addDay(),
             'notes' => 'Mohon diantar pagi sebelum jam 10.',
         ]);
 
@@ -618,6 +620,7 @@ class DatabaseSeeder extends Seeder
                 'business_id' => $row['business']->id,
                 'status' => Order::STATUS_PENDING,
                 'payment_status' => OrderBusiness::PAYMENT_PAID,
+                'shipping_fee' => 15000,
             ]);
         }
 

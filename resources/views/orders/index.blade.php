@@ -45,7 +45,7 @@
                     @php
                         $businessNames = $order->orderBusinesses->map(fn ($part) => $part->business->name)->unique();
                     @endphp
-                    <a href="{{ route('orders.show', $order) }}" class="card block p-5 transition-colors hover:border-forest/25">
+                    <a href="{{ route('orders.show', $order) }}" class="card reveal block p-5 transition-colors hover:border-forest/25">
                         <div class="flex flex-wrap items-start justify-between gap-4">
                             <div>
                                 <div class="flex flex-wrap items-center gap-2">

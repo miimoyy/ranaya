@@ -31,15 +31,15 @@
                 <dl class="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-line pt-6">
                     <div>
                         <dt class="text-xs text-muted">UMKM terverifikasi</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest">{{ $approvedBusinessCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $approvedBusinessCount }}">{{ $approvedBusinessCount }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Produk aktif</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest">{{ $activeProductCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $activeProductCount }}">{{ $activeProductCount }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Permintaan terbuka</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest">{{ $openDemandCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $openDemandCount }}">{{ $openDemandCount }}</dd>
                     </div>
                 </dl>
             </div>
@@ -88,15 +88,15 @@
                 </div>
 
                 <div class="relative mt-4 hidden max-w-sm rounded-2xl border border-line bg-white p-4 shadow-soft sm:block">
-                    <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Satu checkout</p>
+                    <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Satu pesanan</p>
                     <p class="mt-1 text-sm font-semibold text-forest">Balon + kue + konsumsi</p>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">Pesanan gabungan dari beberapa UMKM, satu pembayaran.</p>
+                    <p class="mt-1 text-xs leading-relaxed text-muted">Pesanan gabungan dari beberapa UMKM: satu pesanan, pembayaran per UMKM.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <section class="container-page py-14 sm:py-16">
+    <section class="container-page reveal py-14 sm:py-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
                 <p class="eyebrow">Kategori lokal</p>
@@ -120,7 +120,7 @@
         </div>
     </section>
 
-    <section class="container-page pb-14 sm:pb-16">
+    <section class="container-page reveal pb-14 sm:pb-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
                 <p class="eyebrow">Pilihan minggu ini</p>
@@ -142,7 +142,7 @@
         @endif
     </section>
 
-    <section class="border-y border-line bg-white">
+    <section class="reveal border-y border-line bg-white">
         <div class="container-page grid gap-10 py-14 md:grid-cols-3">
             <div>
                 <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="search" class="h-5 w-5" /></span>
@@ -162,7 +162,7 @@
         </div>
     </section>
 
-    <section class="container-page py-14 sm:py-16">
+    <section class="container-page reveal py-14 sm:py-16">
         <div class="rounded-3xl border border-line bg-white p-6 sm:p-10">
             <div class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
                 <div class="max-w-2xl">
@@ -204,7 +204,7 @@
         </div>
     </section>
 
-    <section class="container-page py-14 sm:py-16">
+    <section class="container-page reveal py-14 sm:py-16">
         <div class="overflow-hidden rounded-3xl bg-forest px-6 py-10 text-ivory sm:px-10 lg:flex lg:items-center lg:justify-between lg:gap-12">
             <div class="max-w-2xl">
                 <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Pembeda RANAYA</p>

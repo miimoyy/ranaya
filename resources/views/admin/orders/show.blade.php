@@ -57,6 +57,22 @@
                             </li>
                         @endforeach
                     </ul>
+                    <div class="border-t border-line/70 px-5 py-3">
+                        <dl class="space-y-1.5 text-sm">
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-muted">Subtotal produk</dt>
+                                <dd class="font-medium text-charcoal">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</dd>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-muted">Ongkos kirim</dt>
+                                <dd class="font-medium text-charcoal">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</dd>
+                            </div>
+                            <div class="flex justify-between gap-3 border-t border-line/70 pt-1.5">
+                                <dt class="font-semibold text-charcoal">Total bagian</dt>
+                                <dd class="font-semibold text-forest">{{ rupiah($part->subtotal()) }}</dd>
+                            </div>
+                        </dl>
+                    </div>
                     @if ($part->payment_proof)
                         <div class="border-t border-line/70 px-5 py-3">
                             <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer {{ $part->business->name }}</a>

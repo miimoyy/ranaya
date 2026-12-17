@@ -37,7 +37,7 @@
                         <div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <p class="font-semibold text-forest">{{ $order->code }}</p>
-                                <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                                <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->status === 'shipped' && $order->delivery_method === 'pickup' ? 'Siap diambil' : $part->statusLabel() }}</x-badge>
                                 @if ($order->source === 'demand')
                                     <x-badge tone="neutral">Dari permintaan</x-badge>
                                 @endif
@@ -46,8 +46,9 @@
                             <p class="mt-2 text-sm text-charcoal/75">{{ $items->pluck('name')->join(', ') }}</p>
                         </div>
                         <div class="text-right">
-                            <p class="font-serif text-xl text-forest">{{ rupiah($items->sum('subtotal')) }}</p>
+                            <p class="font-serif text-xl text-forest">{{ rupiah($part->subtotal()) }}</p>
                             <p class="mt-1 text-xs text-muted">{{ $items->sum('quantity') }} item · {{ $order->paymentLabel() }}</p>
+                            <x-badge :tone="$part->paymentStatusColor()" class="mt-1.5">{{ $part->paymentStatusLabel() }}</x-badge>
                         </div>
                     </div>
                 </a>

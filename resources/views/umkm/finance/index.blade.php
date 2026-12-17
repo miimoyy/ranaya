@@ -114,13 +114,19 @@
                                     {{ $transaction->type === 'income' ? '+' : '−' }} {{ rupiah($transaction->amount) }}
                                 </td>
                                 <td>
-                                    <form method="POST" action="{{ route('umkm.finance.destroy', $transaction) }}" onsubmit="return confirm('Hapus transaksi ini?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600" aria-label="Hapus transaksi">
-                                            <x-icon name="trash-2" class="h-4 w-4" />
-                                        </button>
-                                    </form>
+                                    <x-confirm-action
+                                        :action="route('umkm.finance.destroy', $transaction)"
+                                        method="DELETE"
+                                        title="Hapus transaksi ini?"
+                                        description="Catatan keuangan manual ini akan dihapus permanen."
+                                        confirm-label="Ya, hapus transaksi"
+                                        cancel-label="Batal"
+                                        tone="danger"
+                                        class="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600"
+                                    >
+                                        <x-icon name="trash-2" class="h-4 w-4" />
+                                        <span class="sr-only">Hapus transaksi</span>
+                                    </x-confirm-action>
                                 </td>
                             </tr>
                         @endforeach

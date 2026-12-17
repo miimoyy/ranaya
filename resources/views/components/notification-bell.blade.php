@@ -41,7 +41,7 @@
         >
             <x-icon name="bell" class="h-[18px] w-[18px]" />
             <template x-if="unread > 0">
-                <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white" x-text="unread > 99 ? '99+' : unread"></span>
+                <span class="pulse-dot absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white" x-text="unread > 99 ? '99+' : unread"></span>
             </template>
         </button>
 

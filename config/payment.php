@@ -1,0 +1,33 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Batas waktu pembayaran transfer
+    |--------------------------------------------------------------------------
+    |
+    | Pesanan dengan metode transfer manual harus dibayar dalam batas waktu
+    | ini. Pesanan yang belum dibayar setelah batas waktu akan dibatalkan
+    | otomatis saat halaman dibuka atau lewat perintah orders:expire-unpaid.
+    |
+    */
+
+    'transfer_deadline_hours' => 24,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ongkos kirim flat per UMKM
+    |--------------------------------------------------------------------------
+    |
+    | Dikenakan untuk setiap bagian UMKM saat pengiriman diantar. Ambil
+    | sendiri selalu gratis.
+    |
+    */
+
+    'shipping_fee' => [
+        'transfer' => 15000,
+        'cod' => 10000,
+    ],
+
+];

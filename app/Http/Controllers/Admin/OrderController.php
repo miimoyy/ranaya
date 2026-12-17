@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class OrderController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, OrderService $orders): View
     {
+        $orders->expireOverdueOrders();
+
         $orders = Order::query()
             ->with(['customer', 'orderBusinesses.business'])
             ->withCount('items')
@@ -30,8 +33,11 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Order $order): View
+    public function show(Order $order, OrderService $orders): View
     {
+        $orders->expireOverdueOrders($order);
+        $order->refresh();
+
         $order->load(['customer', 'items.business', 'orderBusinesses.business', 'demandRequest']);
 
         return view('admin.orders.show', ['order' => $order]);

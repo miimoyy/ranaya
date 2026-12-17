@@ -114,7 +114,7 @@ class BusinessSuspensionTest extends TestCase
             'source' => Order::SOURCE_CATALOG,
             'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
-            'payment_status' => 'unpaid',
+            'payment_status' => 'paid',
             'delivery_method' => 'pickup',
             'total' => 100000,
         ]);
@@ -131,6 +131,7 @@ class BusinessSuspensionTest extends TestCase
             'order_id' => $order->id,
             'business_id' => $business->id,
             'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
         ]);
 
         $this->actingAs($business->user)

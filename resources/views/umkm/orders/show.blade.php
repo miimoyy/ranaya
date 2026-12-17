@@ -10,26 +10,29 @@
 
 @section('content')
     @php
+        $isPickup = $order->delivery_method === 'pickup';
         $steps = [
             ['key' => 'pending', 'label' => 'Menunggu'],
             ['key' => 'processing', 'label' => 'Diproses'],
-            ['key' => 'shipped', 'label' => 'Dikirim'],
+            ['key' => 'shipped', 'label' => $isPickup ? 'Siap diambil' : 'Dikirim'],
             ['key' => 'completed', 'label' => 'Selesai'],
         ];
         $currentIndex = collect($steps)->search(fn ($step) => $step['key'] === $part->status);
+        $progress = $currentIndex === false ? 0 : $currentIndex / max(1, count($steps) - 1);
         $transitions = [
-            'pending' => [['status' => 'processing', 'label' => 'Proses pesanan', 'style' => 'btn-primary'], ['status' => 'cancelled', 'label' => 'Batalkan', 'style' => 'btn-danger']],
-            'processing' => [['status' => 'shipped', 'label' => 'Tandai dikirim', 'style' => 'btn-primary'], ['status' => 'cancelled', 'label' => 'Batalkan', 'style' => 'btn-danger']],
-            'shipped' => [['status' => 'completed', 'label' => 'Selesaikan pesanan', 'style' => 'btn-primary']],
+            'pending' => [['status' => 'processing', 'label' => 'Proses pesanan', 'style' => 'btn-primary px-3.5 py-2 text-xs'], ['status' => 'cancelled', 'label' => 'Batalkan', 'style' => 'btn-danger px-3.5 py-2 text-xs']],
+            'processing' => [['status' => 'shipped', 'label' => $isPickup ? 'Tandai siap diambil' : 'Tandai dikirim', 'style' => 'btn-primary px-3.5 py-2 text-xs'], ['status' => 'cancelled', 'label' => 'Batalkan', 'style' => 'btn-danger px-3.5 py-2 text-xs']],
+            'shipped' => [['status' => 'completed', 'label' => 'Selesaikan pesanan', 'style' => 'btn-primary px-3.5 py-2 text-xs']],
         ];
+        $paymentBlocksProcessing = $order->payment_method === 'transfer' && $part->payment_status !== 'paid';
     @endphp
 
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-5">
-            <section class="card p-5">
+            <section class="card reveal p-5">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <h2 class="font-serif text-xl text-forest">Status bagian Anda</h2>
-                    <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                    <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->status === 'shipped' && $isPickup ? 'Siap diambil' : $part->statusLabel() }}</x-badge>
                 </div>
 
                 @if ($part->status !== 'cancelled')
@@ -51,19 +54,48 @@
                             </li>
                         @endforeach
                     </ol>
+                    <div class="progress-track mt-4">
+                        <div class="progress-bar" data-progress="{{ $progress }}"></div>
+                    </div>
                 @endif
 
                 @if (isset($transitions[$part->status]))
                     <div class="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
                         @foreach ($transitions[$part->status] as $transition)
-                            <form method="POST" action="{{ route('umkm.orders.status', $order) }}" @if ($transition['status'] === 'cancelled') onsubmit="return confirm('Batalkan bagian pesanan ini?')" @endif>
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="status" value="{{ $transition['status'] }}">
-                                <button type="submit" class="{{ $transition['style'] }}">{{ $transition['label'] }}</button>
-                            </form>
+                            @if ($transition['status'] === 'processing' && $paymentBlocksProcessing)
+                                <button type="button" disabled aria-disabled="true" title="Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses." class="{{ $transition['style'] }} cursor-not-allowed opacity-50">
+                                    {{ $transition['label'] }}
+                                </button>
+                            @elseif ($transition['status'] === 'cancelled')
+                                <x-confirm-action
+                                    :action="route('umkm.orders.status', $order)"
+                                    method="PATCH"
+                                    title="Batalkan bagian pesanan ini?"
+                                    description="Bagian pesanan ini akan dibatalkan dan stok produk dikembalikan. Customer dan bagian UMKM lain diberi tahu."
+                                    confirm-label="Ya, batalkan bagian"
+                                    cancel-label="Kembali"
+                                    tone="danger"
+                                    class="{{ $transition['style'] }}"
+                                >
+                                    <x-slot:fields><input type="hidden" name="status" value="cancelled"></x-slot:fields>
+                                    {{ $transition['label'] }}
+                                </x-confirm-action>
+                            @else
+                                <form method="POST" action="{{ route('umkm.orders.status', $order) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="status" value="{{ $transition['status'] }}">
+                                    <button type="submit" class="{{ $transition['style'] }}">{{ $transition['label'] }}</button>
+                                </form>
+                            @endif
                         @endforeach
                     </div>
+                @endif
+
+                @if ($part->status === 'pending' && $paymentBlocksProcessing)
+                    <p class="mt-3 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">
+                        Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.
+                    </p>
                 @endif
 
                 @if ($order->orderBusinesses->count() > 1)
@@ -73,7 +105,7 @@
                 @endif
             </section>
 
-            <section class="card overflow-hidden">
+            <section class="card reveal overflow-hidden">
                 <div class="border-b border-line px-5 py-4">
                     <h2 class="font-serif text-xl text-forest">Item bagian Anda</h2>
                 </div>
@@ -95,9 +127,21 @@
                         </li>
                     @endforeach
                 </ul>
-                <div class="flex items-center justify-between border-t border-line px-5 py-4 text-sm">
-                    <span class="font-semibold text-charcoal">Total bagian Anda</span>
-                    <span class="font-serif text-xl text-forest">{{ rupiah($businessItems->sum('subtotal')) }}</span>
+                <div class="border-t border-line px-5 py-4">
+                    <dl class="space-y-1.5 text-sm">
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-muted">Subtotal produk</dt>
+                            <dd class="font-medium text-charcoal">{{ rupiah($businessItems->sum('subtotal')) }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-muted">Ongkos kirim</dt>
+                            <dd class="font-medium text-charcoal">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</dd>
+                        </div>
+                    </dl>
+                    <div class="mt-3 flex items-center justify-between border-t border-line/70 pt-3 text-sm">
+                        <span class="font-semibold text-charcoal">Total bagian Anda</span>
+                        <span class="font-serif text-xl text-forest">{{ rupiah($part->subtotal()) }}</span>
+                    </div>
                 </div>
             </section>
         </div>
@@ -130,6 +174,16 @@
                 <h2 class="font-serif text-lg text-forest">Pembayaran bagian Anda</h2>
                 <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ rupiah($part->subtotal()) }}</p>
                 <x-badge :tone="$part->paymentStatusColor()" class="mt-2">{{ $part->paymentStatusLabel() }}</x-badge>
+                @if ($order->payment_method === 'transfer' && $order->payment_deadline_at && $part->status === 'pending' && ! in_array($part->payment_status, ['paid', 'waiting_verification'], true))
+                    <p class="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-xs leading-relaxed text-amber-600">
+                        @if ($order->payment_deadline_at->isFuture())
+                            Batas pembayaran: {{ $order->payment_deadline_at->translatedFormat('d M Y, H:i') }} WIB · sisa
+                            <span data-countdown="{{ $order->payment_deadline_at->toIso8601String() }}" class="font-semibold tabular-nums">{{ $order->payment_deadline_at->diffForHumans(null, true) }}</span>
+                        @else
+                            Batas pembayaran sudah lewat. Pesanan akan otomatis dibatalkan.
+                        @endif
+                    </p>
+                @endif
                 @if ($part->payment_proof)
                     <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline mt-3 w-full"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer</a>
                 @endif
@@ -140,11 +194,18 @@
                             @method('PATCH')
                             <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Konfirmasi pembayaran</button>
                         </form>
-                        <form method="POST" action="{{ route('umkm.orders.payment.reject', $order) }}" onsubmit="return confirm('Tolak bukti transfer ini? Customer harus mengunggah ulang.')">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak bukti</button>
-                        </form>
+                        <x-confirm-action
+                            :action="route('umkm.orders.payment.reject', $order)"
+                            method="PATCH"
+                            title="Tolak bukti transfer ini?"
+                            description="Bukti transfer bagian ini akan dihapus dan customer harus mengunggah ulang bukti yang benar."
+                            confirm-label="Ya, tolak bukti"
+                            cancel-label="Kembali"
+                            tone="danger"
+                            class="btn-danger px-3.5 py-2 text-xs"
+                        >
+                            <x-icon name="x" class="h-3.5 w-3.5" /> Tolak bukti
+                        </x-confirm-action>
                     </div>
                 @endif
                 <p class="mt-3 text-xs leading-relaxed text-muted">

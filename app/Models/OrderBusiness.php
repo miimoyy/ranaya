@@ -26,7 +26,15 @@ class OrderBusiness extends Model
         'status',
         'payment_status',
         'payment_proof',
+        'shipping_fee',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'shipping_fee' => 'integer',
+        ];
+    }
 
     public function order(): BelongsTo
     {
@@ -38,12 +46,17 @@ class OrderBusiness extends Model
         return $this->belongsTo(BusinessProfile::class, 'business_id');
     }
 
-    public function subtotal(): float
+    public function productSubtotal(): float
     {
         return (float) OrderItem::query()
             ->where('order_id', $this->order_id)
             ->where('business_id', $this->business_id)
             ->sum('subtotal');
+    }
+
+    public function subtotal(): float
+    {
+        return $this->productSubtotal() + (float) $this->shipping_fee;
     }
 
     public function statusLabel(): string

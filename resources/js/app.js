@@ -184,6 +184,196 @@ function renderCharts() {
     });
 }
 
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function initScrollReveal() {
+    const elements = document.querySelectorAll('.reveal');
+
+    if (elements.length === 0) {
+        return;
+    }
+
+    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+        elements.forEach((element) => element.classList.add('is-visible'));
+
+        return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) {
+                return;
+            }
+
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+        });
+    }, {
+        threshold: 0.12,
+        rootMargin: '0px 0px -36px 0px',
+    });
+
+    elements.forEach((element) => observer.observe(element));
+}
+
+function initCountUps() {
+    const elements = document.querySelectorAll('[data-count-up]');
+
+    if (elements.length === 0) {
+        return;
+    }
+
+    const animate = (element) => {
+        const target = Number(element.dataset.countUp ?? 0);
+
+        if (!Number.isFinite(target) || target <= 0 || prefersReducedMotion) {
+            return;
+        }
+
+        const duration = 900;
+        const start = performance.now();
+
+        const tick = (now) => {
+            const progress = Math.min((now - start) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            element.textContent = Math.round(target * eased).toLocaleString('id-ID');
+
+            if (progress < 1) {
+                requestAnimationFrame(tick);
+            }
+        };
+
+        requestAnimationFrame(tick);
+    };
+
+    if (!('IntersectionObserver' in window)) {
+        return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) {
+                return;
+            }
+
+            animate(entry.target);
+            observer.unobserve(entry.target);
+        });
+    }, { threshold: 0.4 });
+
+    elements.forEach((element) => observer.observe(element));
+}
+
+function initProgressBars() {
+    document.querySelectorAll('[data-progress]').forEach((bar) => {
+        const progress = Math.min(Math.max(Number(bar.dataset.progress ?? 0), 0), 1);
+        bar.style.setProperty('--progress', String(progress));
+
+        if (prefersReducedMotion) {
+            bar.classList.add('is-filled');
+
+            return;
+        }
+
+        requestAnimationFrame(() => bar.classList.add('is-filled'));
+    });
+}
+
+function initCountdowns() {
+    const counters = document.querySelectorAll('[data-countdown]');
+
+    if (counters.length === 0) {
+        return;
+    }
+
+    const pad = (value) => String(value).padStart(2, '0');
+
+    const update = (element) => {
+        const deadline = new Date(element.dataset.countdown);
+
+        if (Number.isNaN(deadline.getTime())) {
+            return;
+        }
+
+        const remaining = deadline.getTime() - Date.now();
+
+        if (remaining <= 0) {
+            element.textContent = 'Waktu habis';
+
+            if (element.dataset.expired !== '1') {
+                element.dataset.expired = '1';
+                window.setTimeout(() => window.location.reload(), 1200);
+            }
+
+            return;
+        }
+
+        const totalSeconds = Math.floor(remaining / 1000);
+        const days = Math.floor(totalSeconds / 86400);
+        const hours = Math.floor((totalSeconds % 86400) / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        element.textContent = days > 0
+            ? `${days} hari ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+            : `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    };
+
+    counters.forEach((element) => {
+        update(element);
+        window.setInterval(() => update(element), 1000);
+    });
+}
+
+function initPaymentPolling() {
+    const container = document.querySelector('[data-payment-status-url]');
+
+    if (!container || container.dataset.pollActive !== '1') {
+        return;
+    }
+
+    const snapshot = () => JSON.stringify({
+        status: container.dataset.currentStatus,
+        paymentStatus: container.dataset.currentPaymentStatus,
+        canCancel: container.dataset.currentCanCancel,
+        canDownloadReceipt: container.dataset.currentCanDownloadReceipt,
+    });
+
+    const initial = snapshot();
+
+    window.setInterval(async () => {
+        if (document.hidden) {
+            return;
+        }
+
+        try {
+            const response = await fetch(container.dataset.paymentStatusUrl, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+
+            container.dataset.currentStatus = data.status;
+            container.dataset.currentPaymentStatus = data.payment_status;
+            container.dataset.currentCanCancel = String(Boolean(data.can_cancel));
+            container.dataset.currentCanDownloadReceipt = String(Boolean(data.can_download_receipt));
+
+            if (snapshot() !== initial) {
+                window.location.reload();
+            }
+        } catch (error) {
+            console.error('Gagal memeriksa status pembayaran', error);
+        }
+    }, 10000);
+}
+
 window.Chart = Chart;
 window.Alpine = Alpine;
 window.renderIcons = renderIcons;
@@ -193,6 +383,11 @@ Alpine.start();
 document.addEventListener('DOMContentLoaded', () => {
     renderIcons();
     renderCharts();
+    initScrollReveal();
+    initCountUps();
+    initProgressBars();
+    initCountdowns();
+    initPaymentPolling();
 });
 
 document.addEventListener('alpine:initialized', () => {

@@ -60,7 +60,7 @@
     @yield('content')
 
     <div class="footer">
-        Dokumen ini dibuat otomatis oleh RANAYA · Platform UMKM Bogor · Tanpa payment gateway, pembayaran manual atau COD.
+        Dokumen ini dibuat otomatis oleh RANAYA · Platform UMKM Bogor · Pembayaran manual per UMKM atau COD.
     </div>
 </body>
 </html>

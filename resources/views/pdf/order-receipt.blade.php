@@ -13,7 +13,7 @@
             </td>
             <td style="width: 30%;">
                 <p class="label">Status pesanan</p>
-                <p style="margin-top: 3px;"><span class="badge {{ $order->isPaid() ? 'badge-forest' : 'badge-amber' }}">{{ $order->statusLabel() }}</span></p>
+                <p style="margin-top: 3px;"><span class="badge {{ $order->isFullyPaid() ? 'badge-forest' : 'badge-amber' }}">{{ $order->statusLabel() }}</span></p>
                 <p class="small muted" style="margin-top: 3px;">{{ $order->paymentLabel() }} · {{ $order->paymentStatusLabel() }}</p>
             </td>
             <td style="width: 30%;">
@@ -77,8 +77,16 @@
 
             <table class="totals">
                 <tr>
-                    <td class="muted">Subtotal UMKM</td>
-                    <td class="right" style="font-weight: bold;">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</td>
+                    <td class="muted">Subtotal produk</td>
+                    <td class="right">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</td>
+                </tr>
+                <tr>
+                    <td class="muted">Ongkos kirim</td>
+                    <td class="right">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</td>
+                </tr>
+                <tr>
+                    <td class="muted" style="font-weight: bold;">Total UMKM</td>
+                    <td class="right" style="font-weight: bold;">{{ rupiah($part->subtotal()) }}</td>
                 </tr>
             </table>
         </div>
@@ -88,6 +96,14 @@
         <tr>
             <td class="muted">Total item</td>
             <td class="right">{{ $order->items->sum('quantity') }} item</td>
+        </tr>
+        <tr>
+            <td class="muted">Subtotal produk</td>
+            <td class="right">{{ rupiah($order->items->sum('subtotal')) }}</td>
+        </tr>
+        <tr>
+            <td class="muted">Ongkos kirim</td>
+            <td class="right">{{ $order->shippingTotal() > 0 ? rupiah($order->shippingTotal()) : 'Gratis' }}</td>
         </tr>
         <tr class="grand">
             <td>Total pesanan</td>

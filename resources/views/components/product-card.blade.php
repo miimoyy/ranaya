@@ -1,6 +1,6 @@
 @props(['product'])
 
-<article class="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-forest/20">
+<article class="reveal group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-forest/20">
     <a href="{{ route('products.show', $product) }}" class="relative block aspect-[4/3] overflow-hidden bg-sage/40">
         <x-product-image :product="$product" class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
 

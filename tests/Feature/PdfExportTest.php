@@ -159,6 +159,7 @@ class PdfExportTest extends TestCase
             'order_id' => $order->id,
             'business_id' => $business->id,
             'status' => Order::STATUS_COMPLETED,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
         ]);
 
         return [$customer, $order];

@@ -8,7 +8,7 @@
     ];
 @endphp
 
-<div class="card p-5">
+<div class="card reveal p-5">
     <div class="flex items-start justify-between gap-3">
         <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{{ $label }}</p>
         <span class="flex h-9 w-9 items-center justify-center rounded-xl {{ $tones[$tone] ?? $tones['forest'] }}">

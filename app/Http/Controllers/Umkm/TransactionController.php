@@ -82,12 +82,19 @@ class TransactionController extends Controller
      */
     private function summary(BusinessProfile $business, array $orderIds): array
     {
+        $productGross = (float) OrderItem::query()
+            ->where('business_id', $business->id)
+            ->whereIn('order_id', $orderIds)
+            ->sum('subtotal');
+
+        $shippingGross = (float) OrderBusiness::query()
+            ->where('business_id', $business->id)
+            ->whereIn('order_id', $orderIds)
+            ->sum('shipping_fee');
+
         return [
             'count' => count($orderIds),
-            'gross' => (float) OrderItem::query()
-                ->where('business_id', $business->id)
-                ->whereIn('order_id', $orderIds)
-                ->sum('subtotal'),
+            'gross' => $productGross + $shippingGross,
             'paid' => OrderBusiness::query()
                 ->where('business_id', $business->id)
                 ->whereIn('order_id', $orderIds)

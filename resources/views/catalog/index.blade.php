@@ -14,7 +14,7 @@
                 <x-demand-link class="btn-outline self-start lg:self-auto" />
             </div>
 
-            <form method="GET" action="{{ route('catalog.index') }}" class="mt-8 grid gap-3 lg:grid-cols-[1fr_14rem_12rem_auto]">
+            <form method="GET" action="{{ route('catalog.index') }}" class="mt-8 grid gap-3 lg:grid-cols-[1fr_14rem_12rem_auto] animate-fade-in">
                 <div class="relative">
                     <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                     <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama produk atau deskripsi..." class="input pl-11" aria-label="Cari produk">

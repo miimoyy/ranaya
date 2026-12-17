@@ -27,6 +27,14 @@ class Order extends Model
 
     public const SOURCE_DEMAND = 'demand';
 
+    public const PAYMENT_UNPAID = 'unpaid';
+
+    public const PAYMENT_WAITING = 'waiting_verification';
+
+    public const PAYMENT_PARTIAL = 'partial';
+
+    public const PAYMENT_PAID = 'paid';
+
     protected $fillable = [
         'user_id',
         'demand_request_id',
@@ -36,6 +44,7 @@ class Order extends Model
         'status',
         'payment_method',
         'payment_status',
+        'payment_deadline_at',
         'payment_proof',
         'delivery_method',
         'shipping_address',
@@ -50,6 +59,7 @@ class Order extends Model
         return [
             'total' => 'decimal:2',
             'deadline' => 'date',
+            'payment_deadline_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }
@@ -118,14 +128,71 @@ class Order extends Model
 
     public function isPaid(): bool
     {
-        return $this->payment_status === 'paid';
+        return $this->payment_status === self::PAYMENT_PAID;
+    }
+
+    public function isFullyPaid(): bool
+    {
+        if ($this->payment_method === 'cod') {
+            return $this->status === self::STATUS_COMPLETED;
+        }
+
+        $parts = $this->relationLoaded('orderBusinesses')
+            ? $this->orderBusinesses
+            : $this->orderBusinesses()->get();
+
+        $activeParts = $parts->reject(fn (OrderBusiness $part): bool => $part->status === self::STATUS_CANCELLED);
+
+        return $activeParts->isNotEmpty()
+            && $activeParts->every(fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID);
+    }
+
+    public function isPaymentDeadlinePassed(): bool
+    {
+        return $this->payment_method === 'transfer'
+            && $this->payment_deadline_at !== null
+            && $this->payment_deadline_at->isPast();
+    }
+
+    public function canBeCancelledByBuyer(): bool
+    {
+        if (in_array($this->status, [self::STATUS_CANCELLED, self::STATUS_COMPLETED], true)) {
+            return false;
+        }
+
+        $parts = $this->relationLoaded('orderBusinesses')
+            ? $this->orderBusinesses
+            : $this->orderBusinesses()->get();
+
+        if ($parts->isEmpty() || ! $parts->every(fn (OrderBusiness $part): bool => $part->status === self::STATUS_PENDING)) {
+            return false;
+        }
+
+        if ($this->payment_method === 'cod') {
+            return true;
+        }
+
+        return $parts->every(fn (OrderBusiness $part): bool => in_array($part->payment_status, [
+            OrderBusiness::PAYMENT_UNPAID,
+            OrderBusiness::PAYMENT_REJECTED,
+        ], true));
+    }
+
+    public function shippingTotal(): float
+    {
+        $parts = $this->relationLoaded('orderBusinesses')
+            ? $this->orderBusinesses
+            : $this->orderBusinesses()->get();
+
+        return (float) $parts->sum('shipping_fee');
     }
 
     public function paymentStatusLabel(): string
     {
         return match ($this->payment_status) {
-            'paid' => 'Lunas',
-            'waiting_verification' => 'Menunggu verifikasi',
+            self::PAYMENT_PAID => 'Lunas',
+            self::PAYMENT_PARTIAL => 'Dibayar sebagian',
+            self::PAYMENT_WAITING => 'Menunggu verifikasi',
             default => 'Belum dibayar',
         };
     }
@@ -133,7 +200,8 @@ class Order extends Model
     public function paymentStatusColor(): string
     {
         return match ($this->payment_status) {
-            'paid' => 'forest',
+            self::PAYMENT_PAID => 'forest',
+            self::PAYMENT_PARTIAL => 'amber',
             default => 'amber',
         };
     }

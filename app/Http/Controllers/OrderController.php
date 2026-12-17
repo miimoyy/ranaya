@@ -7,6 +7,7 @@ use App\Models\OrderBusiness;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,8 +19,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, OrderService $orders): View
     {
+        $orders->expireOverdueOrders();
+
         $filters = $request->validate([
             'status' => ['nullable', Rule::in([
                 Order::STATUS_PENDING,
@@ -47,9 +50,12 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Order $order): View
+    public function show(Order $order, OrderService $orders): View
     {
         Gate::authorize('view', $order);
+
+        $orders->expireOverdueOrders($order);
+        $order->refresh();
 
         $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews']);
 
@@ -62,6 +68,8 @@ class OrderController extends Controller
         abort_unless($order->user_id === $request->user()->id, 403);
 
         $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer']);
+
+        abort_unless($order->isFullyPaid(), 403, 'Nota tersedia setelah pembayaran lunas.');
 
         return Pdf::loadView('pdf.order-receipt', ['order' => $order])
             ->setPaper('a4')
@@ -103,6 +111,15 @@ class OrderController extends Controller
         abort_unless($order->user_id === $request->user()->id, 403);
         abort_unless($part->order_id === $order->id, 404);
         abort_unless($order->payment_method === 'transfer', 422, 'Bukti transfer hanya untuk metode transfer manual.');
+
+        $orders->expireOverdueOrders($order);
+        $order->refresh();
+
+        abort_if(
+            $order->payment_deadline_at !== null && $order->payment_deadline_at->isPast(),
+            422,
+            'Batas waktu pembayaran transfer sudah lewat. Pesanan tidak dapat dibayar.',
+        );
         abort_if(in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan ini sudah selesai atau dibatalkan.');
         abort_if($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Bagian pesanan ini sudah ditandai lunas.');
 
@@ -135,5 +152,50 @@ class OrderController extends Controller
         ));
 
         return back()->with('success', 'Bukti transfer diunggah. Menunggu verifikasi UMKM.');
+    }
+
+    public function cancel(Request $request, Order $order, OrderService $orders): RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $orders->cancelByBuyer($order, $request->user());
+
+        return redirect()
+            ->route('orders.show', $order)
+            ->with('success', 'Pesanan berhasil dibatalkan. Stok produk telah dikembalikan.');
+    }
+
+    public function paymentStatus(Request $request, Order $order, OrderService $orders): JsonResponse
+    {
+        Gate::authorize('view', $order);
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $orders->expireOverdueOrders($order);
+        $order->refresh();
+        $order->load('orderBusinesses.business');
+
+        return response()->json([
+            'code' => $order->code,
+            'status' => $order->status,
+            'status_label' => $order->statusLabel(),
+            'status_color' => $order->statusColor(),
+            'payment_status' => $order->payment_status,
+            'payment_status_label' => $order->paymentStatusLabel(),
+            'payment_status_color' => $order->paymentStatusColor(),
+            'payment_deadline_at' => $order->payment_deadline_at?->toIso8601String(),
+            'payment_deadline_passed' => $order->isPaymentDeadlinePassed(),
+            'can_cancel' => $order->canBeCancelledByBuyer(),
+            'can_download_receipt' => $order->isFullyPaid(),
+            'parts' => $order->orderBusinesses->map(fn (OrderBusiness $part): array => [
+                'id' => $part->id,
+                'business' => $part->business?->name,
+                'status' => $part->status,
+                'status_label' => $part->statusLabel(),
+                'payment_status' => $part->payment_status,
+                'payment_status_label' => $part->paymentStatusLabel(),
+                'subtotal' => $part->subtotal(),
+                'shipping_fee' => (float) $part->shipping_fee,
+            ])->values(),
+        ]);
     }
 }

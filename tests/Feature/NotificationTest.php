@@ -43,6 +43,7 @@ class NotificationTest extends TestCase
     public function test_status_change_notifies_customer(): void
     {
         [$customer, $business, $order] = $this->makeOrder();
+        $order->orderBusinesses()->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
 
         $this->actingAs($business->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING])

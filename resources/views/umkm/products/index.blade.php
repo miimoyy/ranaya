@@ -79,13 +79,19 @@
                                         <a href="{{ route('umkm.products.edit', $product) }}" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-forest/5 hover:text-forest" aria-label="Edit {{ $product->name }}">
                                             <x-icon name="pencil" class="h-4 w-4" />
                                         </a>
-                                        <form method="POST" action="{{ route('umkm.products.destroy', $product) }}" onsubmit="return confirm('Hapus produk ini? Jika sudah pernah dipesan, produk hanya akan dinonaktifkan.')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-red-50 hover:text-red-600" aria-label="Hapus {{ $product->name }}">
-                                                <x-icon name="trash-2" class="h-4 w-4" />
-                                            </button>
-                                        </form>
+                                        <x-confirm-action
+                                            :action="route('umkm.products.destroy', $product)"
+                                            method="DELETE"
+                                            title="Hapus produk ini?"
+                                            description="Jika produk sudah pernah dipesan, produk hanya akan dinonaktifkan agar riwayat pesanan tetap aman."
+                                            confirm-label="Ya, hapus produk"
+                                            cancel-label="Batal"
+                                            tone="danger"
+                                            class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-red-50 hover:text-red-600"
+                                        >
+                                            <x-icon name="trash-2" class="h-4 w-4" />
+                                            <span class="sr-only">Hapus {{ $product->name }}</span>
+                                        </x-confirm-action>
                                     </div>
                                 </td>
                             </tr>

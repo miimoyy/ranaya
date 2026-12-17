@@ -2,7 +2,7 @@
 
 @section('title', 'Riwayat Transaksi')
 @section('heading', 'Riwayat transaksi')
-@section('subheading', $business->name.' · semua pesanan yang memuat produk usaha Anda.')
+@section('subheading', $business->name.' · semua pesanan yang memuat produk usaha Anda, termasuk ongkos kirim bagian UMKM.')
 
 @section('content')
     <div class="grid gap-4 sm:grid-cols-3">
@@ -50,7 +50,7 @@
                                 <td class="text-xs text-muted">{{ $order->created_at->translatedFormat('d M Y, H:i') }}</td>
                                 <td class="text-charcoal/75">{{ $order->customer->name }}</td>
                                 <td class="max-w-[16rem] truncate text-xs text-charcoal/75">{{ $items->pluck('name')->join(', ') }}</td>
-                                <td class="font-semibold text-forest">{{ rupiah($items->sum('subtotal')) }}</td>
+                                <td class="font-semibold text-forest">{{ rupiah($part?->subtotal() ?? $items->sum('subtotal')) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
                                     <x-badge :tone="$part->paymentStatusColor()" class="mt-1">{{ $part->paymentStatusLabel() }}</x-badge>

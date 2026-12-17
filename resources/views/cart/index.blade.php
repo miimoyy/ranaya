@@ -26,7 +26,7 @@
                 <div class="space-y-4">
                     @foreach ($grouped as $businessId => $group)
                         @php $business = $group->first()['product']->business; @endphp
-                        <section class="card overflow-hidden">
+                        <section class="card reveal overflow-hidden">
                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
                                 <a href="{{ route('businesses.show', $business) }}" class="flex items-center gap-2 text-sm font-semibold text-forest hover:underline">
                                     <x-icon name="store" class="h-4 w-4" /> {{ $business->name }}
@@ -76,7 +76,7 @@
                 </div>
 
                 <aside class="lg:sticky lg:top-24 lg:self-start">
-                    <div class="card p-5">
+                    <div class="card reveal p-5">
                         <h2 class="font-serif text-xl text-forest">Ringkasan</h2>
                         <dl class="mt-4 space-y-2 text-sm">
                             <div class="flex justify-between gap-4">
@@ -85,10 +85,10 @@
                             </div>
                             <div class="flex justify-between gap-4">
                                 <dt class="text-muted">Pengiriman</dt>
-                                <dd class="text-right text-xs text-muted">Dipilih saat checkout</dd>
+                                <dd class="text-right text-xs text-muted">Ongkos kirim flat per UMKM dihitung saat checkout</dd>
                             </div>
                             <div class="flex justify-between gap-4 border-t border-line pt-3 text-base">
-                                <dt class="font-semibold text-charcoal">Total</dt>
+                                <dt class="font-semibold text-charcoal">Subtotal produk</dt>
                                 <dd class="font-semibold text-forest">{{ rupiah($total) }}</dd>
                             </div>
                         </dl>
@@ -96,7 +96,7 @@
                         <a href="{{ route('checkout.index') }}" class="btn-primary mt-5 w-full">Lanjut ke checkout <x-icon name="arrow-right" class="h-4 w-4" /></a>
                         <p class="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                             <x-icon name="info" class="mt-0.5 h-4 w-4 shrink-0" />
-                            Keranjang bisa berisi produk dari beberapa UMKM. Pembayaran tetap satu kali.
+                            Satu pesanan bisa berisi beberapa UMKM. Pembayaran dilakukan per UMKM: transfer dan unggah bukti untuk tiap bagian.
                         </p>
                     </div>
                 </aside>
