@@ -40,6 +40,12 @@
                 }
                 return this.shippingPerBusiness() * this.businesses;
             },
+            selectedDistanceKm() {
+                if (this.delivery !== 'delivery' || !this.selectedAddressId || !this.addressShippingMap[this.selectedAddressId]) {
+                    return null;
+                }
+                return this.addressShippingMap[this.selectedAddressId].distance_km ?? null;
+            },
             grandTotal() {
                 return Math.max(0, (this.subtotal - this.discount) + this.shippingTotal());
             },
@@ -128,12 +134,12 @@
                     @error('delivery_method')<p class="error-text">{{ $message }}</p>@enderror
 
                     <div x-cloak x-show="delivery === 'delivery'" x-transition class="mt-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="address_id" class="label mb-0">Buku alamat tersimpan</label>
+                            <a href="{{ route('profile.edit', ['redirect' => 'checkout']) }}" class="link text-xs">Kelola / tambah alamat</a>
+                        </div>
                         @if ($addresses->isNotEmpty())
                             <div>
-                                <div class="flex items-center justify-between gap-2">
-                                    <label for="address_id" class="label">Pilih dari buku alamat</label>
-                                    <a href="{{ route('profile.edit') }}" class="link text-xs">Kelola alamat</a>
-                                </div>
                                 <select id="address_id" name="address_id" x-model="selectedAddressId" class="input">
                                     <option value="">Ketik alamat manual di bawah</option>
                                     @foreach ($addresses as $address)
@@ -141,6 +147,8 @@
                                     @endforeach
                                 </select>
                             </div>
+                        @else
+                            <p class="rounded-xl bg-ivory px-3 py-2 text-xs text-muted">Belum ada alamat tersimpan. Anda dapat mengetik alamat di bawah atau menambahkan pin peta lewat tautan di atas.</p>
                         @endif
 
                         <div>
@@ -188,7 +196,9 @@
                             <dt class="text-muted">Ongkos kirim</dt>
                             <dd class="text-right font-medium text-charcoal">
                                 <span x-text="money(shippingTotal())"></span>
-                                <span class="block text-[11px] font-normal text-muted" x-show="delivery === 'delivery'" x-cloak>{{ $grouped->count() }} UMKM</span>
+                                <span class="block text-[11px] font-normal text-muted" x-show="delivery === 'delivery'" x-cloak>
+                                    {{ $grouped->count() }} UMKM<span x-show="selectedDistanceKm() !== null" x-text="' · ~' + selectedDistanceKm() + ' km'"></span>
+                                </span>
                                 <span class="block text-[11px] font-normal text-muted" x-show="delivery === 'pickup'" x-cloak>Gratis</span>
                             </dd>
                         </div>

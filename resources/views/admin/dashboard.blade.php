@@ -1,19 +1,124 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Admin RANAYA')
-@section('heading', 'Ringkasan platform')
-@section('subheading', 'Verifikasi, moderasi, dan monitoring RANAYA.')
+@section('title', 'Control Tower Admin — RANAYA')
+@section('heading', 'Control Tower E-Commerce')
+@section('subheading', 'Antrean prioritas, kesehatan escrow, celah pasokan, dan moderasi ekosistem RANAYA.')
+
+@section('actions')
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ route('admin.transactions.index') }}" class="btn-outline text-xs"><x-icon name="banknote" class="h-4 w-4" /> Transaksi &amp; PDF</a>
+        <a href="{{ route('admin.settings.edit') }}" class="btn-outline text-xs"><x-icon name="sliders-horizontal" class="h-4 w-4" /> Pengaturan</a>
+    </div>
+@endsection
 
 @section('content')
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <x-stat-card label="UMKM menunggu verifikasi" :value="$stats['pendingBusinesses']" icon="clock" tone="amber" hint="Perlu tindakan admin" />
-        <x-stat-card label="UMKM terverifikasi" :value="$stats['approvedBusinesses']" icon="store" tone="forest" />
-        <x-stat-card label="Produk aktif" :value="$stats['activeProducts']" icon="package" tone="sage" />
-        <x-stat-card label="Permintaan terbuka" :value="$stats['openDemands']" icon="clipboard-list" />
-        <x-stat-card label="Laporan baru" :value="$stats['newReports']" icon="flag" tone="amber" hint="Perlu ditinjau admin" />
-        <x-stat-card label="Sengketa &amp; pencairan" :value="$stats['openDisputes'] + $stats['pendingPayouts']" icon="shield-alert" tone="amber" :hint="$stats['openDisputes'].' sengketa · '.$stats['pendingPayouts'].' pencairan'" />
-        <x-stat-card label="Total pesanan" :value="$stats['orders']" icon="receipt" />
+    @php
+        $triageQueues = [
+            ['label' => 'UMKM menunggu verifikasi', 'count' => $stats['pendingBusinesses'], 'route' => route('admin.businesses.index', ['status' => 'pending']), 'icon' => 'store', 'tone' => 'amber', 'hint' => 'Review kelayakan toko'],
+            ['label' => 'Refund tertunda', 'count' => $stats['pendingRefunds'], 'route' => route('admin.orders.index', ['refund' => 'pending']), 'icon' => 'rotate-ccw', 'tone' => 'red', 'hint' => 'Kembalikan dana batal/komplain'],
+            ['label' => 'Sengketa terbuka', 'count' => $stats['openDisputes'], 'route' => route('admin.disputes.index', ['status' => 'open']), 'icon' => 'shield-alert', 'tone' => 'red', 'hint' => 'Putuskan refund atau tolak'],
+            ['label' => 'Pencairan menunggu', 'count' => $stats['pendingPayouts'], 'route' => route('admin.payouts.index', ['status' => 'pending']), 'icon' => 'wallet', 'tone' => 'amber', 'hint' => 'Transfer ke rekening UMKM'],
+            ['label' => 'Laporan baru', 'count' => $stats['newReports'], 'route' => route('admin.reports.index', ['status' => 'new']), 'icon' => 'flag', 'tone' => 'amber', 'hint' => 'Tindak lanjuti aduan'],
+        ];
+
+        $gmvChart = [
+            'type' => 'line',
+            'data' => [
+                'labels' => $gmvSeries['labels'],
+                'datasets' => [
+                    [
+                        'label' => 'GMV Harian (Rp)',
+                        'data' => $gmvSeries['revenue'],
+                        'borderColor' => '#183B36',
+                        'backgroundColor' => 'rgba(24, 59, 54, 0.08)',
+                        'fill' => true,
+                        'tension' => 0.35,
+                        'pointRadius' => 2,
+                        'borderWidth' => 2,
+                    ],
+                ],
+            ],
+            'options' => [
+                'plugins' => ['legend' => ['display' => false]],
+                'scales' => [
+                    'y' => ['beginAtZero' => true, 'grid' => ['color' => 'rgba(230, 224, 214, 0.7)'], 'ticks' => ['maxTicksLimit' => 5]],
+                    'x' => ['grid' => ['display' => false]],
+                ],
+            ],
+        ];
+
+        $mixChart = [
+            'type' => 'doughnut',
+            'data' => [
+                'labels' => ['RANAYA Pay (Sandbox)', 'Transfer Manual', 'COD'],
+                'datasets' => [[
+                    'data' => [$paymentMix['sandbox'], $paymentMix['transfer'], $paymentMix['cod']],
+                    'backgroundColor' => ['#183B36', '#C58B55', '#DDE7DF'],
+                    'borderWidth' => 0,
+                ]],
+            ],
+            'options' => [
+                'plugins' => ['legend' => ['position' => 'bottom']],
+                'cutout' => '64%',
+            ],
+        ];
+    @endphp
+
+    <section class="card mb-6 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="font-serif text-xl text-forest">Antrean tindakan admin (Triage)</h2>
+                <p class="text-xs text-muted">Klik kartu untuk langsung membuka antrean yang menunggu keputusan.</p>
+            </div>
+            <span class="badge-sage">{{ collect($triageQueues)->sum('count') }} item perlu ditinjau</span>
+        </div>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            @foreach ($triageQueues as $queue)
+                <a href="{{ $queue['route'] }}" class="flex flex-col justify-between rounded-xl border p-3.5 transition hover:border-forest/35 {{ $queue['count'] > 0 ? ($queue['tone'] === 'red' ? 'border-red-200 bg-red-50/40' : 'border-amber/40 bg-amber/5') : 'border-line bg-ivory/40' }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg {{ $queue['count'] > 0 ? ($queue['tone'] === 'red' ? 'bg-red-100 text-red-600' : 'bg-amber/20 text-amber-600') : 'bg-sage text-forest' }}">
+                            <x-icon :name="$queue['icon']" class="h-4 w-4" />
+                        </span>
+                        <span class="font-serif text-2xl {{ $queue['count'] > 0 ? 'text-charcoal' : 'text-muted' }}">{{ $queue['count'] }}</span>
+                    </div>
+                    <div class="mt-3">
+                        <p class="text-xs font-semibold text-charcoal">{{ $queue['label'] }}</p>
+                        <p class="mt-0.5 text-[11px] text-muted">{{ $queue['hint'] }}</p>
+                    </div>
+                </a>
+            @endforeach
+        </div>
+    </section>
+
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="Omzet pesanan lunas" :value="rupiah($stats['revenue'])" icon="banknote" tone="forest" hint="Item bagian selesai & lunas" />
+        <x-stat-card label="Dana escrow ditahan" :value="rupiah($stats['escrowHeld'])" icon="shield-check" tone="amber" hint="Pending di dompet UMKM" />
+        <x-stat-card label="Pendapatan fee platform" :value="rupiah($stats['platformFeeTotal'])" icon="percent" tone="sage" hint="Dari transaksi selesai & lunas" />
+        <x-stat-card label="Total pesanan" :value="$stats['orders']" icon="receipt" :hint="$stats['approvedBusinesses'].' UMKM · '.$stats['activeProducts'].' produk aktif'" />
+    </div>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <section class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Tren nilai transaksi (GMV)</h2>
+                    <p class="text-xs text-muted">14 hari terakhir (pesanan non-dibatalkan).</p>
+                </div>
+                <a href="{{ route('admin.transactions.index') }}" class="link text-xs">Rincian transaksi</a>
+            </div>
+            <div class="mt-4 h-64">
+                <canvas data-chart="{{ json_encode($gmvChart) }}" aria-label="Grafik GMV 14 hari" role="img"></canvas>
+            </div>
+        </section>
+
+        <section class="card p-5">
+            <h2 class="font-serif text-xl text-forest">Komposisi metode bayar</h2>
+            <p class="text-xs text-muted">Proporsi RANAYA Pay (Sandbox), Transfer, dan COD.</p>
+            <div class="mt-4 h-64">
+                <canvas data-chart="{{ json_encode($mixChart) }}" aria-label="Grafik metode pembayaran" role="img"></canvas>
+            </div>
+        </section>
     </div>
 
     @if ($supplyGaps->isNotEmpty())
@@ -51,14 +156,17 @@
                     @foreach ($pendingBusinesses as $business)
                         <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                             <div class="min-w-0">
-                                <p class="truncate font-medium text-charcoal">{{ $business->name }}</p>
+                                <a href="{{ route('admin.businesses.show', $business) }}" class="truncate font-medium text-charcoal hover:text-forest hover:underline">{{ $business->name }}</a>
                                 <p class="mt-0.5 text-xs text-muted">{{ $business->category?->name }} · {{ $business->city }} · {{ $business->user->email }}</p>
                             </div>
-                            <form method="POST" action="{{ route('admin.businesses.approve', $business) }}">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Setujui</button>
-                            </form>
+                            <div class="flex items-center gap-2">
+                                <a href="{{ route('admin.businesses.show', $business) }}" class="btn-outline px-3 py-2 text-xs">Tinjau</a>
+                                <form method="POST" action="{{ route('admin.businesses.approve', $business) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Setujui</button>
+                                </form>
+                            </div>
                         </li>
                     @endforeach
                 </ul>
@@ -109,7 +217,9 @@
                     <tbody>
                         @foreach ($latestDemands as $demand)
                             <tr>
-                                <td class="font-medium text-charcoal">{{ $demand->title }}</td>
+                                <td class="font-medium text-charcoal">
+                                    <a href="{{ route('admin.demands.show', $demand) }}" class="hover:text-forest hover:underline">{{ $demand->title }}</a>
+                                </td>
                                 <td class="text-charcoal/75">{{ $demand->customer->name }}</td>
                                 <td class="text-charcoal/75">{{ $demand->category->name }}</td>
                                 <td class="text-charcoal/75">{{ rupiah($demand->max_budget) }}</td>

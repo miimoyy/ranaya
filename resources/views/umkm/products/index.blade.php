@@ -48,6 +48,11 @@
                     </thead>
                     <tbody>
                         @foreach ($products as $product)
+                            @php
+                                $effectiveStock = $product->totalStock();
+                                $activeVariantsCount = $product->variants->where('is_active', true)->count();
+                                $discountPercent = $product->discountPercent();
+                            @endphp
                             <tr>
                                 <td>
                                     <div class="flex items-center gap-3">
@@ -56,19 +61,38 @@
                                         </div>
                                         <div class="min-w-0">
                                             <p class="max-w-[16rem] truncate font-medium text-charcoal">{{ $product->name }}</p>
-                                            <p class="text-xs text-muted">Ditambahkan {{ $product->created_at->translatedFormat('d M Y') }}</p>
+                                            <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                                                <span>{{ $product->created_at->translatedFormat('d M Y') }}</span>
+                                                @if ($activeVariantsCount > 0)
+                                                    <span class="rounded bg-sage px-1.5 py-0.5 font-medium text-forest">{{ $activeVariantsCount }} varian</span>
+                                                @endif
+                                                @if ($product->is_preorder)
+                                                    <span class="rounded bg-amber/15 px-1.5 py-0.5 font-medium text-amber-600">PO {{ $product->preorder_days }}h</span>
+                                                @endif
+                                                @if ($discountPercent)
+                                                    <span class="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-600">-{{ $discountPercent }}%</span>
+                                                @endif
+                                            </div>
+                                            @if (! $product->isActive() && $product->moderation_reason)
+                                                <p class="mt-1 max-w-[18rem] text-[11px] text-red-600">Alasan nonaktif: {{ $product->moderation_reason }}</p>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>
                                 <td class="text-charcoal/75">{{ $product->category->name }}</td>
-                                <td class="font-medium text-charcoal">{{ rupiah($product->price) }}</td>
+                                <td class="font-medium text-charcoal">
+                                    @if ($discountPercent)
+                                        <span class="block text-[11px] font-normal text-muted line-through">{{ rupiah($product->compare_at_price) }}</span>
+                                    @endif
+                                    {{ rupiah($product->price) }}
+                                </td>
                                 <td>
-                                    @if ($product->stock === 0)
+                                    @if ($effectiveStock === 0)
                                         <x-badge tone="red">Habis</x-badge>
                                     @elseif ($product->isLowStock())
-                                        <x-badge tone="amber">{{ $product->stock }} · rendah</x-badge>
+                                        <x-badge tone="amber">{{ $effectiveStock }} · rendah</x-badge>
                                     @else
-                                        <span class="text-charcoal">{{ $product->stock }}</span>
+                                        <span class="text-charcoal">{{ $effectiveStock }}</span>
                                     @endif
                                 </td>
                                 <td>

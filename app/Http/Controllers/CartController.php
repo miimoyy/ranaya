@@ -21,6 +21,15 @@ class CartController extends Controller
         $voucher = $this->cart->currentVoucher(true);
         $discount = $this->cart->voucherDiscount(true);
 
+        $availableVouchers = Voucher::query()
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
+            ->latest()
+            ->take(4)
+            ->get();
+
         return view('cart.index', [
             'items' => $items,
             'grouped' => $this->cart->groupedByBusiness(),
@@ -29,6 +38,7 @@ class CartController extends Controller
             'selectedCount' => $selectedItems->sum('quantity'),
             'voucher' => $voucher,
             'discount' => $discount,
+            'availableVouchers' => $availableVouchers,
         ]);
     }
 

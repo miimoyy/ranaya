@@ -53,6 +53,34 @@ class DashboardController extends Controller
             ->take(4)
             ->values();
 
+        $pendingRefunds = Order::query()->where('refund_status', Order::REFUND_PENDING)->count();
+        $escrowHeld = (float) BusinessProfile::query()->sum('pending_balance');
+        $platformFeeTotal = (float) OrderBusiness::query()
+            ->where('status', Order::STATUS_COMPLETED)
+            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+            ->sum('platform_fee');
+
+        $days = collect(range(13, 0))->map(fn (int $offset) => now()->subDays($offset)->startOfDay());
+        $recentOrdersWindow = Order::query()
+            ->where('created_at', '>=', now()->subDays(13)->startOfDay())
+            ->get(['created_at', 'total', 'status']);
+
+        $gmvSeries = [
+            'labels' => $days->map(fn ($day) => $day->translatedFormat('d M'))->values(),
+            'revenue' => $days->map(fn ($day) => (float) $recentOrdersWindow
+                ->filter(fn ($order) => $order->status !== Order::STATUS_CANCELLED && $order->created_at->isSameDay($day))
+                ->sum('total'))->values(),
+            'orders' => $days->map(fn ($day) => $recentOrdersWindow
+                ->filter(fn ($order) => $order->created_at->isSameDay($day))
+                ->count())->values(),
+        ];
+
+        $paymentMix = [
+            'sandbox' => Order::query()->where('payment_method', 'sandbox')->count(),
+            'transfer' => Order::query()->where('payment_method', 'transfer')->count(),
+            'cod' => Order::query()->where('payment_method', 'cod')->count(),
+        ];
+
         return view('admin.dashboard', [
             'stats' => [
                 'pendingBusinesses' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_PENDING)->count(),
@@ -67,11 +95,34 @@ class DashboardController extends Controller
                 'newReports' => Report::query()->where('status', Report::STATUS_NEW)->count(),
                 'openDisputes' => OrderDispute::query()->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])->count(),
                 'pendingPayouts' => PayoutRequest::query()->where('status', PayoutRequest::STATUS_PENDING)->count(),
+                'pendingRefunds' => $pendingRefunds,
+                'escrowHeld' => $escrowHeld,
+                'platformFeeTotal' => $platformFeeTotal,
             ],
+            'gmvSeries' => $gmvSeries,
+            'paymentMix' => $paymentMix,
             'supplyGaps' => $supplyGaps,
             'pendingBusinesses' => BusinessProfile::query()
                 ->with(['user', 'category'])
                 ->where('status', BusinessProfile::STATUS_PENDING)
+                ->latest()
+                ->take(5)
+                ->get(),
+            'pendingRefundOrders' => Order::query()
+                ->with('customer')
+                ->where('refund_status', Order::REFUND_PENDING)
+                ->latest()
+                ->take(5)
+                ->get(),
+            'openDisputeList' => OrderDispute::query()
+                ->with(['order', 'customer', 'business'])
+                ->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])
+                ->latest()
+                ->take(5)
+                ->get(),
+            'pendingPayoutList' => PayoutRequest::query()
+                ->with('business')
+                ->where('status', PayoutRequest::STATUS_PENDING)
                 ->latest()
                 ->take(5)
                 ->get(),

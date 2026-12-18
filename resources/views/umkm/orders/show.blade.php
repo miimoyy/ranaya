@@ -89,17 +89,19 @@
                                         @csrf
                                         @method('PATCH')
                                         <input type="hidden" name="status" value="shipped">
-                                        <div class="grid gap-3 sm:grid-cols-2">
-                                            <div>
-                                                <label class="label">Kurir / pengantar <span class="font-normal text-muted">(opsional)</span></label>
-                                                <input type="text" name="courier_name" class="input bg-white text-xs" placeholder="{{ $isPickup ? 'Ambil di Toko' : 'Kurir UMKM / JNE / GoSend' }}">
+                                        @if (! $isPickup)
+                                            <div class="grid gap-3 sm:grid-cols-2">
+                                                <div>
+                                                    <label class="label">Kurir / pengantar <span class="font-normal text-muted">(opsional)</span></label>
+                                                    <input type="text" name="courier_name" class="input bg-white text-xs" placeholder="Kurir UMKM / JNE / GoSend">
+                                                </div>
+                                                <div>
+                                                    <label class="label">Nomor resi <span class="font-normal text-muted">(opsional)</span></label>
+                                                    <input type="text" name="tracking_number" class="input bg-white text-xs" placeholder="Contoh: RNY-KRM-001">
+                                                </div>
                                             </div>
-                                            <div>
-                                                <label class="label">Nomor resi <span class="font-normal text-muted">(opsional)</span></label>
-                                                <input type="text" name="tracking_number" class="input bg-white text-xs" placeholder="Contoh: RNY-KRM-001">
-                                            </div>
-                                        </div>
-                                        <input type="text" name="delivery_notes" class="input bg-white text-xs" placeholder="Catatan pengiriman (opsional)">
+                                        @endif
+                                        <input type="text" name="delivery_notes" class="input bg-white text-xs" placeholder="{{ $isPickup ? 'Catatan pengambilan di toko (opsional, mis. loket/jam buka)' : 'Catatan pengiriman (opsional)' }}">
                                         <button type="submit" class="{{ $transition['style'] }}">{{ $transition['label'] }}</button>
                                     </form>
                                 @else
@@ -117,7 +119,11 @@
 
                 @if ($part->status === 'pending' && $paymentBlocksProcessing)
                     <p class="mt-3 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">
-                        Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.
+                        @if ($order->payment_method === 'sandbox')
+                            Pembayaran bagian ini belum terkonfirmasi. Menunggu customer menyelesaikan pembayaran lewat RANAYA Pay (Sandbox).
+                        @else
+                            Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.
+                        @endif
                     </p>
                 @endif
 

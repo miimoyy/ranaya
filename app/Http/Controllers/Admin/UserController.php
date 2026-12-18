@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BusinessProfile;
 use App\Models\BusinessSanction;
+use App\Models\DemandRequest;
+use App\Models\Order;
+use App\Models\Review;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +38,30 @@ class UserController extends Controller
             'search' => $request->string('q')->toString(),
             'role' => $request->string('role')->toString(),
             'status' => $request->string('status')->toString(),
+        ]);
+    }
+
+    public function show(User $user): View
+    {
+        $user->load(['businessProfile.category', 'addresses']);
+        $user->loadCount('reports');
+
+        $recentOrders = Order::query()
+            ->where('user_id', $user->id)
+            ->withCount('items')
+            ->latest()
+            ->take(6)
+            ->get();
+
+        return view('admin.users.show', [
+            'user' => $user,
+            'recentOrders' => $recentOrders,
+            'counts' => [
+                'orders' => Order::query()->where('user_id', $user->id)->count(),
+                'demands' => DemandRequest::query()->where('user_id', $user->id)->count(),
+                'reviews' => Review::query()->where('user_id', $user->id)->count(),
+                'reports' => $user->reports_count,
+            ],
         ]);
     }
 

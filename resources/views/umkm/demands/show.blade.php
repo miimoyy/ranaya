@@ -77,7 +77,14 @@
                         @endif
                     @endif
                 @else
-                    <form method="POST" action="{{ route('umkm.demands.offer', $demand) }}" class="mt-4 space-y-4" x-data="{ price: {{ (float) old('price', $myOffer?->price ?? 0) }}, qty: {{ $demand->quantity }} }">
+                    @php $daysLeft = max(0, (int) now()->startOfDay()->diffInDays($demand->deadline, false)); @endphp
+                    <form method="POST" action="{{ route('umkm.demands.offer', $demand) }}" class="mt-4 space-y-4" x-data="{
+                        price: {{ (float) old('price', $myOffer?->price ?? 0) }},
+                        qty: {{ $demand->quantity }},
+                        maxBudget: {{ (float) $demand->max_budget }},
+                        estimatedDays: {{ (int) old('estimated_days', $myOffer?->estimated_days ?? 0) }},
+                        daysLeft: {{ $daysLeft }},
+                    }">
                         @csrf
 
                         <div class="grid gap-4 sm:grid-cols-2">
@@ -85,12 +92,14 @@
                                 <label for="price" class="label">Harga penawaran total (Rp)</label>
                                 <input id="price" name="price" type="number" min="1000" step="500" x-model.number="price" value="{{ old('price', $myOffer?->price) }}" class="input" placeholder="0" required>
                                 <p class="hint" x-show="price > 0" x-cloak>≈ Rp <span x-text="Math.round(price / qty).toLocaleString('id-ID')"></span> per unit.</p>
+                                <p class="mt-1 text-xs font-medium text-amber-600" x-show="price > maxBudget" x-cloak>Melebihi budget maksimal customer ({{ rupiah($demand->max_budget) }}) — berisiko ditolak.</p>
                                 @error('price')<p class="error-text">{{ $message }}</p>@enderror
                             </div>
                             <div>
                                 <label for="estimated_days" class="label">Estimasi selesai (hari)</label>
-                                <input id="estimated_days" name="estimated_days" type="number" min="1" max="90" value="{{ old('estimated_days', $myOffer?->estimated_days) }}" class="input" placeholder="7" required>
-                                <p class="hint">Sisa waktu ke deadline: {{ max(0, (int) now()->startOfDay()->diffInDays($demand->deadline, false)) }} hari.</p>
+                                <input id="estimated_days" name="estimated_days" type="number" min="1" max="90" x-model.number="estimatedDays" value="{{ old('estimated_days', $myOffer?->estimated_days) }}" class="input" placeholder="7" required>
+                                <p class="hint">Sisa waktu ke deadline: {{ $daysLeft }} hari.</p>
+                                <p class="mt-1 text-xs font-medium text-red-600" x-show="estimatedDays > daysLeft" x-cloak>Melewati sisa waktu deadline — penawaran tidak dapat dipilih customer.</p>
                                 @error('estimated_days')<p class="error-text">{{ $message }}</p>@enderror
                             </div>
                         </div>

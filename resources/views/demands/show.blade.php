@@ -17,10 +17,18 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if ($isOwner && $demand->status === 'open')
-                    <form method="POST" action="{{ route('demands.cancel', $demand) }}">
-                        @csrf
-                        <button type="submit" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x-circle" class="h-4 w-4" /> Batalkan permintaan</button>
-                    </form>
+                    <x-confirm-action
+                        :action="route('demands.cancel', $demand)"
+                        method="POST"
+                        title="Batalkan permintaan ini?"
+                        description="Permintaan akan ditutup dan seluruh penawaran yang belum dipilih tidak akan dilanjutkan."
+                        confirm-label="Ya, batalkan permintaan"
+                        cancel-label="Kembali"
+                        tone="danger"
+                        class="btn-danger px-3.5 py-2 text-xs"
+                    >
+                        <x-icon name="x-circle" class="h-4 w-4" /> Batalkan permintaan
+                    </x-confirm-action>
                 @endif
                 <a href="{{ route('demands.create') }}" class="btn-outline"><x-icon name="plus" class="h-4 w-4" /> Permintaan baru</a>
             </div>
@@ -148,27 +156,50 @@
                                         @endif
 
                                         @if ($isOwner && $demand->isOpen() && $offer->status === 'offered')
-                                            <button type="button" @click="open = !open" class="btn-primary mt-4">
-                                                <x-icon name="check" class="h-4 w-4" /> <span x-text="open ? 'Tutup' : 'Pilih penawaran ini'">Pilih penawaran ini</span>
-                                            </button>
+                                            @if ($isTooLate)
+                                                <div class="mt-4 flex flex-wrap items-center gap-3">
+                                                    <button type="button" disabled aria-disabled="true" class="btn-outline cursor-not-allowed opacity-50">
+                                                        <x-icon name="clock" class="h-4 w-4" /> Tidak dapat dipilih
+                                                    </button>
+                                                    <span class="text-xs text-amber-600">Estimasi selesai ({{ $offer->estimated_days }} hari) melewati batas deadline.</span>
+                                                </div>
+                                            @else
+                                                <button type="button" @click="open = !open" class="btn-primary mt-4">
+                                                    <x-icon name="check" class="h-4 w-4" /> <span x-text="open ? 'Tutup' : 'Pilih penawaran ini'">Pilih penawaran ini</span>
+                                                </button>
+                                            @endif
                                         @endif
                                     </div>
 
-                                    @if ($isOwner && $demand->isOpen() && $offer->status === 'offered')
+                                    @if ($isOwner && $demand->isOpen() && $offer->status === 'offered' && ! $isTooLate)
                                         <div x-cloak x-show="open" x-transition class="border-t border-line bg-ivory/60 p-5">
                                             <p class="text-sm font-semibold text-forest">Konfirmasi pesanan</p>
                                             <p class="mt-1 text-xs leading-relaxed text-muted">Memilih penawaran ini akan membuat pesanan dan menolak penawaran lain secara otomatis.</p>
 
-                                            <form method="POST" action="{{ route('demands.select', [$demand, $offer]) }}" class="mt-4 space-y-4" x-data="{ delivery: 'pickup' }">
+                                            <form method="POST" action="{{ route('demands.select', [$demand, $offer]) }}" class="mt-4 space-y-4" x-data="{
+                                                payment: 'sandbox',
+                                                delivery: 'pickup',
+                                                fees: @js($shippingFees),
+                                                offerPrice: {{ (float) $offer->price }},
+                                                shippingCost() {
+                                                    if (this.delivery !== 'delivery') return 0;
+                                                    return Number(this.payment === 'cod' ? (this.fees.cod ?? 10000) : (this.fees.transfer ?? 15000));
+                                                },
+                                                money(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(v)); },
+                                            }">
                                                 @csrf
 
-                                                <div class="grid gap-3 sm:grid-cols-2">
+                                                <div class="grid gap-3 sm:grid-cols-3">
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="transfer" class="h-4 w-4 text-forest focus:ring-forest/30" checked>
+                                                        <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" checked>
+                                                        RANAYA Pay (Sandbox)
+                                                    </label>
+                                                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
+                                                        <input type="radio" name="payment_method" value="transfer" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30">
                                                         Transfer manual
                                                     </label>
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="cod" class="h-4 w-4 text-forest focus:ring-forest/30">
+                                                        <input type="radio" name="payment_method" value="cod" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30">
                                                         COD
                                                     </label>
                                                 </div>
@@ -176,7 +207,7 @@
                                                 <div class="grid gap-3 sm:grid-cols-2">
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
                                                         <input type="radio" name="delivery_method" value="pickup" x-model="delivery" class="h-4 w-4 text-forest focus:ring-forest/30" checked>
-                                                        Ambil sendiri
+                                                        Ambil sendiri (Gratis ongkir)
                                                     </label>
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
                                                         <input type="radio" name="delivery_method" value="delivery" x-model="delivery" class="h-4 w-4 text-forest focus:ring-forest/30">
@@ -184,14 +215,32 @@
                                                     </label>
                                                 </div>
 
-                                                <div x-cloak x-show="delivery === 'delivery'">
-                                                    <label class="label" for="shipping-{{ $offer->id }}">Alamat pengiriman</label>
-                                                    <textarea id="shipping-{{ $offer->id }}" name="shipping_address" rows="2" class="input" placeholder="Alamat lengkap di area Bogor"></textarea>
+                                                <div x-cloak x-show="delivery === 'delivery'" class="space-y-3">
+                                                    @if ($addresses->isNotEmpty())
+                                                        <div>
+                                                            <label class="label" for="address-{{ $offer->id }}">Pilih dari buku alamat</label>
+                                                            <select id="address-{{ $offer->id }}" name="address_id" class="input bg-white text-xs">
+                                                                <option value="">Ketik alamat manual di bawah</option>
+                                                                @foreach ($addresses as $address)
+                                                                    <option value="{{ $address->id }}" @selected($defaultAddress?->id === $address->id)>{{ $address->label }} — {{ $address->recipient_name }} ({{ $address->address }})</option>
+                                                                @endforeach
+                                                            </select>
+                                                        </div>
+                                                    @endif
+                                                    <div>
+                                                        <label class="label" for="shipping-{{ $offer->id }}">Alamat pengiriman {{ $addresses->isNotEmpty() ? '(opsional jika memilih buku alamat)' : '' }}</label>
+                                                        <textarea id="shipping-{{ $offer->id }}" name="shipping_address" rows="2" class="input bg-white" placeholder="Alamat lengkap di area Bogor">{{ $defaultAddress?->formattedFullAddress() }}</textarea>
+                                                    </div>
                                                 </div>
 
                                                 <div>
                                                     <label class="label" for="notes-{{ $offer->id }}">Catatan <span class="font-normal text-muted">(opsional)</span></label>
-                                                    <input id="notes-{{ $offer->id }}" name="notes" type="text" class="input" placeholder="Instruksi tambahan untuk UMKM">
+                                                    <input id="notes-{{ $offer->id }}" name="notes" type="text" class="input bg-white" placeholder="Instruksi tambahan untuk UMKM">
+                                                </div>
+
+                                                <div class="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-xs">
+                                                    <span class="text-muted">Perkiraan total bayar <span x-show="delivery === 'delivery'">(termasuk ongkir estimasi <span x-text="money(shippingCost())"></span>)</span></span>
+                                                    <span class="font-semibold text-forest" x-text="money(offerPrice + shippingCost())">{{ rupiah($offer->price) }}</span>
                                                 </div>
 
                                                 <button type="submit" class="btn-primary w-full">Konfirmasi dan buat pesanan</button>

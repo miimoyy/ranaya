@@ -64,6 +64,7 @@ class TransactionController extends Controller
             ->when($includeStatus && ($filters['status'] ?? null), fn ($query, $status) => $query->where('status', $status))
             ->when($filters['payment_status'] ?? null, fn ($query, $paymentStatus) => $query->where('payment_status', $paymentStatus))
             ->when($filters['payment_method'] ?? null, fn ($query, $method) => $query->where('payment_method', $method))
+            ->when($filters['refund_status'] ?? null, fn ($query, $refundStatus) => $query->where('refund_status', $refundStatus))
             ->when($filters['business_id'] ?? null, fn ($query, $businessId) => $query->whereHas('orderBusinesses', fn ($part) => $part->where('business_id', $businessId)))
             ->when($filters['dari'] ?? null, fn ($query, $date) => $query->whereDate('created_at', '>=', $date))
             ->when($filters['sampai'] ?? null, fn ($query, $date) => $query->whereDate('created_at', '<=', $date));
@@ -123,7 +124,8 @@ class TransactionController extends Controller
                 Order::STATUS_CANCELLED,
             ])],
             'payment_status' => ['nullable', Rule::in(['paid', 'partial', 'waiting_verification', 'unpaid'])],
-            'payment_method' => ['nullable', Rule::in(['transfer', 'cod'])],
+            'payment_method' => ['nullable', Rule::in(['sandbox', 'transfer', 'cod'])],
+            'refund_status' => ['nullable', Rule::in([Order::REFUND_PENDING, Order::REFUND_REFUNDED])],
             'business_id' => ['nullable', 'exists:business_profiles,id'],
             'dari' => ['nullable', 'date'],
             'sampai' => ['nullable', 'date', 'after_or_equal:dari'],

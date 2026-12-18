@@ -5,8 +5,26 @@
 @section('subheading', 'Proses permintaan penarikan saldo dari dompet toko UMKM.')
 
 @section('content')
+    <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap gap-2">
+            @foreach (['' => ['Semua', $counts['all']], 'pending' => ['Menunggu', $counts['pending']], 'approved' => ['Disetujui', $counts['approved']], 'rejected' => ['Ditolak', $counts['rejected']]] as $key => [$label, $count])
+                <a href="{{ route('admin.payouts.index', array_filter(['status' => $key ?: null, 'q' => $search ?: null])) }}" class="{{ $status === $key ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/75 hover:border-forest/30' }} rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors">
+                    {{ $label }} ({{ $count }})
+                </a>
+            @endforeach
+        </div>
+
+        <form method="GET" action="{{ route('admin.payouts.index') }}" class="flex gap-2">
+            @if ($status !== '')
+                <input type="hidden" name="status" value="{{ $status }}">
+            @endif
+            <input type="search" name="q" value="{{ $search }}" placeholder="Cari UMKM, bank, pemilik..." class="input w-64 py-2 text-xs" aria-label="Cari pencairan">
+            <button type="submit" class="btn-outline px-3 py-2 text-xs">Cari</button>
+        </form>
+    </div>
+
     @if ($payouts->isEmpty())
-        <x-empty-state icon="banknote" title="Belum ada pengajuan pencairan" description="Pengajuan penarikan dana dari UMKM akan tampil di sini." />
+        <x-empty-state icon="banknote" title="Belum ada pengajuan pencairan" description="Pengajuan penarikan dana dari UMKM yang cocok dengan filter akan tampil di sini." />
     @else
         <div class="card overflow-hidden">
             <div class="overflow-x-auto">

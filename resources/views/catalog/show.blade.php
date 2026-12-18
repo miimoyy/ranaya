@@ -127,16 +127,22 @@
                                     </div>
                                     @error('quantity')<p class="error-text">{{ $message }}</p>@enderror
                                 </div>
-                                <button type="submit" class="btn-primary" :disabled="displayStock === 0">
-                                    <x-icon name="shopping-bag" class="h-4 w-4" /> Tambah ke keranjang
+                                <button type="submit" class="btn-primary disabled:cursor-not-allowed disabled:opacity-50" :disabled="displayStock === 0">
+                                    <x-icon name="shopping-bag" class="h-4 w-4" />
+                                    <span x-text="displayStock === 0 ? 'Stok habis' : 'Tambah ke keranjang'">Tambah ke keranjang</span>
                                 </button>
                             </div>
+                            <p x-show="displayStock === 0" class="text-xs text-red-600">Varian/produk ini sedang habis. Pilih varian lain jika tersedia.</p>
+                            <p class="flex items-center gap-1.5 text-xs text-muted"><x-icon name="shield-check" class="h-3.5 w-3.5 text-forest" /> Pembayaran dilindungi RANAYA Escrow hingga pesanan Anda terima.</p>
                         </form>
 
                         <div class="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
                             <form method="POST" action="{{ route('wishlist.toggle', $product) }}">
                                 @csrf
-                                <button type="submit" class="btn-outline px-3 py-2 text-xs"><x-icon name="heart" class="h-3.5 w-3.5" /> Simpan ke favorit</button>
+                                <button type="submit" aria-pressed="{{ $isWishlisted ? 'true' : 'false' }}" class="{{ $isWishlisted ? 'border-red-200 bg-red-50 text-red-600' : '' }} btn-outline px-3 py-2 text-xs">
+                                    <x-icon name="heart" class="h-3.5 w-3.5 {{ $isWishlisted ? 'fill-current' : '' }}" />
+                                    {{ $isWishlisted ? 'Tersimpan di favorit' : 'Simpan ke favorit' }}
+                                </button>
                             </form>
                             <form method="POST" action="{{ route('chat.start', $product->business) }}">
                                 @csrf
@@ -178,6 +184,48 @@
                 </div>
             </div>
         </div>
+
+        @if ($reviews->isNotEmpty())
+            <section class="mt-14">
+                <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+                    <div>
+                        <p class="eyebrow">Kepercayaan pembeli</p>
+                        <h2 class="font-serif text-2xl text-forest">Ulasan untuk {{ $product->business->name }}</h2>
+                    </div>
+                    <a href="{{ route('businesses.show', $product->business) }}" class="link text-xs">Lihat semua ulasan toko ({{ $product->business->reviewsCount() }})</a>
+                </div>
+
+                <div class="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($reviews as $review)
+                        <article class="card flex flex-col justify-between p-5">
+                            <div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-sm font-semibold text-forest">{{ $review->customer?->name ?? 'Pembeli' }}</p>
+                                    <span class="text-xs text-muted">{{ $review->created_at->translatedFormat('d M Y') }}</span>
+                                </div>
+                                <div class="mt-1.5 flex items-center gap-2">
+                                    <x-stars :rating="$review->rating" class="h-3.5 w-3.5" />
+                                    <span class="text-xs font-semibold text-charcoal">{{ $review->rating }}/5</span>
+                                </div>
+                                @if ($review->comment)
+                                    <p class="mt-3 text-sm leading-relaxed text-charcoal/80">{{ $review->comment }}</p>
+                                @endif
+                                @if ($review->photo_path)
+                                    <img src="{{ Storage::disk('public')->url($review->photo_path) }}" alt="Foto ulasan" class="mt-3 h-24 w-24 rounded-xl border border-line object-cover">
+                                @endif
+                            </div>
+
+                            @if ($review->seller_reply)
+                                <div class="mt-4 rounded-xl border border-line bg-sage/40 p-3 text-xs">
+                                    <p class="font-semibold text-forest">Balasan penjual</p>
+                                    <p class="mt-1 text-charcoal/80">{{ $review->seller_reply }}</p>
+                                </div>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         @if ($otherProducts->isNotEmpty())
             <section class="mt-14">

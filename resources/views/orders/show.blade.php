@@ -42,7 +42,56 @@
             $currentIndex = collect($steps)->search(fn ($step) => $step['key'] === $order->status);
             $progress = $currentIndex === false ? 0 : $currentIndex / max(1, count($steps) - 1);
             $hasCancelledParts = $order->orderBusinesses->contains(fn ($p) => $p->status === 'cancelled');
+            $cancelledBusinessIds = $order->orderBusinesses->where('status', 'cancelled')->pluck('business_id');
+            $activeSubtotal = (float) $order->items->whereNotIn('business_id', $cancelledBusinessIds)->sum('subtotal');
+            $cancelledSubtotal = (float) $order->items->whereIn('business_id', $cancelledBusinessIds)->sum('subtotal');
+            $needsSandboxPay = $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
+            $needsTransferProof = $order->payment_method === 'transfer' && $order->orderBusinesses->contains(fn ($p) => $p->status !== 'cancelled' && in_array($p->payment_status, ['unpaid', 'rejected'], true)) && $order->status !== 'cancelled';
+            $hasShippedPart = $order->orderBusinesses->contains(fn ($p) => $p->status === 'shipped');
+            $needsReviewCount = $order->orderBusinesses->filter(fn ($p) => $p->status === 'completed' && ! $order->reviews->firstWhere('business_id', $p->business_id))->count();
         @endphp
+
+        @if ($order->status !== 'cancelled')
+            @if ($needsSandboxPay)
+                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber/10 px-5 py-4">
+                    <div>
+                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Selesaikan pembayaran RANAYA Pay (Sandbox)</p>
+                        <p class="mt-0.5 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet untuk memulai proses pesanan oleh UMKM.</p>
+                    </div>
+                    <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary px-4 py-2 text-xs">
+                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang
+                    </a>
+                </div>
+            @elseif ($needsTransferProof)
+                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber/10 px-5 py-4">
+                    <div>
+                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Unggah bukti transfer per UMKM</p>
+                        <p class="mt-0.5 text-xs text-muted">Transfer sesuai nominal tiap bagian UMKM di bagian Pembayaran di bawah sebelum batas waktu berakhir.</p>
+                    </div>
+                    <a href="#pembayaran" class="btn-amber px-4 py-2 text-xs">Lihat instruksi transfer</a>
+                </div>
+            @elseif ($hasShippedPart)
+                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest/25 bg-sage/50 px-5 py-4">
+                    <div>
+                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Konfirmasi saat barang sudah Anda terima</p>
+                        <p class="mt-0.5 text-xs text-muted">Klik “Pesanan diterima” pada bagian UMKM yang sudah tiba untuk meneruskan dana escrow ke UMKM.</p>
+                    </div>
+                </div>
+            @elseif ($order->status === 'completed' && $needsReviewCount > 0)
+                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest/20 bg-sage/40 px-5 py-4">
+                    <div>
+                        <p class="text-sm font-semibold text-forest">Pesanan selesai — bagikan pengalaman Anda</p>
+                        <p class="mt-0.5 text-xs text-muted">Ada {{ $needsReviewCount }} UMKM yang menunggu ulasan Anda untuk membantu pembeli lain.</p>
+                    </div>
+                    @if ($order->source === 'catalog')
+                        <form method="POST" action="{{ route('orders.reorder', $order) }}">
+                            @csrf
+                            <button type="submit" class="btn-outline px-4 py-2 text-xs"><x-icon name="rotate-ccw" class="h-3.5 w-3.5" /> Beli lagi</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+        @endif
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[1fr_21rem]">
             <div class="space-y-5">
@@ -105,7 +154,7 @@
                         $partDisputes = $order->disputes->where('order_business_id', $part->id);
                         $hasOpenDispute = $partDisputes->contains(fn ($d) => $d->isOpen());
                     @endphp
-                    <section class="card reveal overflow-hidden">
+                    <section class="card reveal overflow-hidden {{ $part->status === 'cancelled' ? 'opacity-75 bg-ivory/60' : '' }}">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
                             <a href="{{ route('businesses.show', $part->business) }}" class="flex items-center gap-2 text-sm font-semibold text-forest hover:underline">
                                 <x-icon name="store" class="h-4 w-4" /> {{ $part->business->name }}
@@ -114,6 +163,10 @@
                                 <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
                             </div>
                         </div>
+
+                        @if ($part->status === 'cancelled')
+                            <p class="border-b border-line bg-red-50/70 px-5 py-2.5 text-xs text-red-700">Bagian dari UMKM ini dibatalkan dan tidak dihitung dalam tagihan akhir Anda.</p>
+                        @endif
 
                         <ul class="divide-y divide-line/70">
                             @foreach ($order->items->where('business_id', $part->business_id) as $item)
@@ -172,11 +225,19 @@
                         <div class="border-t border-line/70 px-5 py-3 space-y-3">
                             @if ($part->status === 'shipped')
                                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-forest/20 bg-sage/40 p-3">
-                                    <p class="text-xs text-forest">Sudah menerima barang dengan baik? Konfirmasi agar dana diteruskan ke UMKM.</p>
-                                    <form method="POST" action="{{ route('orders.confirm-receipt', [$order, $part]) }}">
-                                        @csrf
-                                        <button type="submit" class="btn-primary px-3 py-1.5 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Pesanan diterima</button>
-                                    </form>
+                                    <p class="text-xs text-forest">Sudah menerima barang dengan baik? Konfirmasi agar dana escrow dilepaskan ke saldo UMKM.</p>
+                                    <x-confirm-action
+                                        :action="route('orders.confirm-receipt', [$order, $part])"
+                                        method="POST"
+                                        title="Konfirmasi pesanan diterima?"
+                                        description="Dengan mengonfirmasi, bagian dari {{ $part->business->name }} akan ditandai selesai dan dana pembayaran diteruskan dari RANAYA Escrow ke saldo UMKM."
+                                        confirm-label="Ya, pesanan diterima"
+                                        cancel-label="Belum"
+                                        tone="primary"
+                                        class="btn-primary px-3 py-1.5 text-xs"
+                                    >
+                                        <x-icon name="check" class="h-3.5 w-3.5" /> Pesanan diterima
+                                    </x-confirm-action>
                                 </div>
                             @endif
 
@@ -235,7 +296,9 @@
                                 </div>
                             @endforeach
 
-                            <x-report-form :business="$part->business" :order="$order" :compact="true" />
+                            @if ($part->status !== 'cancelled')
+                                <x-report-form :business="$part->business" :order="$order" :compact="true" />
+                            @endif
 
                             @php $existingReview = $order->reviews->firstWhere('business_id', $part->business_id); @endphp
                             @if ($existingReview)
@@ -291,7 +354,7 @@
                     </section>
                 @endforeach
 
-                <section class="card reveal p-5">
+                <section id="pembayaran" class="card reveal p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-serif text-xl text-forest">Pembayaran</h2>
                         <x-badge :tone="$order->paymentStatusColor()">{{ $order->paymentStatusLabel() }}</x-badge>
@@ -306,13 +369,29 @@
                                 <p class="mt-1 text-muted">Dana ditahan di escrow RANAYA dan otomatis diteruskan ke saldo UMKM setelah pesanan selesai.</p>
                             </div>
                         @elseif ($order->status !== 'cancelled')
-                            <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
-                                <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui RANAYA Pay (Sandbox)</p>
-                                <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulator.</p>
-                                <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
-                                    <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang (Sandbox)
-                                </a>
-                            </div>
+                            @if ($order->payment_deadline_at)
+                                <div class="mt-3 flex items-start gap-2.5 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2.5 text-xs text-amber-600">
+                                    <x-icon name="clock" class="mt-0.5 h-4 w-4 shrink-0" />
+                                    <div class="leading-relaxed">
+                                        @if ($order->payment_deadline_at->isFuture())
+                                            <p class="font-semibold text-charcoal">Batas waktu pembayaran</p>
+                                            <p class="mt-0.5">Bayar sebelum {{ $order->payment_deadline_at->translatedFormat('d M Y, H:i') }} WIB · sisa <span data-countdown="{{ $order->payment_deadline_at->toIso8601String() }}" class="font-semibold tabular-nums">{{ $order->payment_deadline_at->diffForHumans(null, true) }}</span></p>
+                                        @else
+                                            <p class="font-semibold text-red-600">Batas waktu pembayaran sudah lewat.</p>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if (! $order->isPaymentDeadlinePassed())
+                                <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
+                                    <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui RANAYA Pay (Sandbox)</p>
+                                    <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulator.</p>
+                                    <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
+                                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang (Sandbox)
+                                    </a>
+                                </div>
+                            @endif
                         @endif
                     @elseif ($order->payment_method === 'transfer')
                         <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan ini dibayar per UMKM. Transfer sesuai nominal bagian masing-masing, lalu unggah bukti untuk bagian tersebut.</p>
@@ -418,9 +497,15 @@
                     <h2 class="font-serif text-lg text-forest">Ringkasan</h2>
                     <dl class="mt-3 space-y-2 text-sm">
                         <div class="flex justify-between gap-3">
-                            <dt class="text-muted">Subtotal produk</dt>
-                            <dd class="font-medium text-charcoal">{{ rupiah($order->items->sum('subtotal')) }}</dd>
+                            <dt class="text-muted">Subtotal produk aktif</dt>
+                            <dd class="font-medium text-charcoal">{{ rupiah($activeSubtotal) }}</dd>
                         </div>
+                        @if ($cancelledSubtotal > 0)
+                            <div class="flex justify-between gap-3 text-xs text-red-600">
+                                <dt>Bagian dibatalkan</dt>
+                                <dd class="line-through">{{ rupiah($cancelledSubtotal) }}</dd>
+                            </div>
+                        @endif
                         @if ((float) $order->discount_amount > 0)
                             <div class="flex justify-between gap-3 text-forest">
                                 <dt>Diskon ({{ $order->voucher_code }})</dt>
@@ -455,6 +540,19 @@
                         >
                             <x-icon name="x-circle" class="h-4 w-4" /> Batalkan pesanan
                         </x-confirm-action>
+                    </div>
+                @endif
+
+                @if ($order->status === 'completed' && $order->source === 'catalog')
+                    <div class="card p-5">
+                        <h2 class="font-serif text-lg text-forest">Pesan ulang cepat</h2>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">Masukkan kembali item yang masih tersedia dari pesanan ini ke keranjang.</p>
+                        <form method="POST" action="{{ route('orders.reorder', $order) }}" class="mt-3">
+                            @csrf
+                            <button type="submit" class="btn-outline w-full text-xs">
+                                <x-icon name="rotate-ccw" class="h-4 w-4" /> Beli lagi
+                            </button>
+                        </form>
                     </div>
                 @endif
 

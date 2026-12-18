@@ -228,9 +228,9 @@ class OrderService
     /**
      * @param  array{payment_method: string, delivery_method: string, shipping_address?: ?string, notes?: ?string}  $data
      */
-    public function createFromOffer(User $customer, DemandRequest $demandRequest, DemandOffer $offer, array $data): Order
+    public function createFromOffer(User $customer, DemandRequest $demandRequest, DemandOffer $offer, array $data, ?UserAddress $addressModel = null): Order
     {
-        return DB::transaction(function () use ($customer, $demandRequest, $offer, $data): Order {
+        return DB::transaction(function () use ($customer, $demandRequest, $offer, $data, $addressModel): Order {
             $lockedRequest = DemandRequest::query()->lockForUpdate()->findOrFail($demandRequest->id);
 
             if (! $lockedRequest->isOpen()) {
@@ -267,7 +267,7 @@ class OrderService
                 ]);
             }
 
-            $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $offerBusiness);
+            $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $offerBusiness, $addressModel);
             $offerPrice = (float) $lockedOffer->price;
             $platformFee = round($offerPrice * (PlatformSetting::platformFeePercent() / 100), 2);
             $sellerNet = max(0, ($offerPrice + $shippingFee) - $platformFee);

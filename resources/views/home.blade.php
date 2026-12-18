@@ -85,6 +85,11 @@
                             Penawaran terpilih otomatis menjadi pesanan. Produksi baru dimulai.
                         </li>
                     </ol>
+
+                    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-ivory/15 pt-4">
+                        <span class="text-xs text-ivory/75">Punya kebutuhan acara atau pengadaan khusus?</span>
+                        <x-demand-link class="inline-flex items-center gap-1.5 rounded-xl bg-amber px-3.5 py-2 text-xs font-semibold text-charcoal transition hover:bg-amber/90" icon="arrow-right" />
+                    </div>
                 </div>
 
                 <div class="relative mt-4 hidden max-w-sm rounded-2xl border border-line bg-white p-4 shadow-soft sm:block">
@@ -142,6 +147,80 @@
         @endif
     </section>
 
+    @if ($bundles->isNotEmpty())
+        <section class="container-page reveal pb-14 sm:pb-16">
+            <div class="rounded-3xl border border-forest/15 bg-sage/35 p-6 sm:p-8">
+                <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div>
+                        <p class="eyebrow">Kolaborasi UMKM Bogor</p>
+                        <h2 class="section-title mt-2">Paket bundling lintas toko, lebih hemat</h2>
+                        <p class="mt-2 max-w-2xl text-sm text-muted">Gabungan produk pilihan dari pelaku UMKM yang berkolaborasi—siap untuk hampers, acara kantor, maupun buah tangan.</p>
+                    </div>
+                    <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm shrink-0">Jelajahi katalog <x-icon name="arrow-right" class="h-4 w-4" /></a>
+                </div>
+
+                <div class="mt-6 grid gap-5 md:grid-cols-3">
+                    @foreach ($bundles as $bundle)
+                        @php
+                            $normalPrice = $bundle->normalPrice();
+                            $savings = max(0, $normalPrice - (float) $bundle->bundle_price);
+                        @endphp
+                        <article class="flex h-full flex-col justify-between rounded-2xl border border-line bg-white p-5 shadow-soft">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="badge-forest">{{ $bundle->business->name }}</span>
+                                    @if ($bundle->partnerBusiness)
+                                        <span class="badge-sage">+ {{ $bundle->partnerBusiness->name }}</span>
+                                    @endif
+                                    @if ($savings > 0)
+                                        <span class="badge-amber">Hemat {{ rupiah($savings) }}</span>
+                                    @endif
+                                </div>
+
+                                <h3 class="mt-3 font-serif text-xl text-forest">{{ $bundle->name }}</h3>
+                                @if ($bundle->description)
+                                    <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{{ $bundle->description }}</p>
+                                @endif
+
+                                <ul class="mt-4 space-y-1.5 border-t border-line pt-3 text-xs text-charcoal/80">
+                                    @foreach ($bundle->items->take(3) as $bundleItem)
+                                        <li class="flex items-center justify-between gap-2">
+                                            <span class="truncate">{{ $bundleItem->quantity }}× {{ $bundleItem->product?->name ?? 'Produk' }}</span>
+                                            <span class="shrink-0 text-muted">{{ rupiah(($bundleItem->product?->price ?? 0) * $bundleItem->quantity) }}</span>
+                                        </li>
+                                    @endforeach
+                                    @if ($bundle->items->count() > 3)
+                                        <li class="text-[11px] text-muted">+{{ $bundle->items->count() - 3 }} produk lainnya dalam paket</li>
+                                    @endif
+                                </ul>
+                            </div>
+
+                            <div class="mt-5 flex items-end justify-between gap-3 border-t border-line pt-4">
+                                <div>
+                                    @if ($normalPrice > (float) $bundle->bundle_price)
+                                        <p class="text-[11px] text-muted line-through">{{ rupiah($normalPrice) }}</p>
+                                    @endif
+                                    <p class="text-lg font-semibold text-forest">{{ rupiah($bundle->bundle_price) }}</p>
+                                </div>
+
+                                @if (auth()->check() && auth()->user()->isCustomer())
+                                    <form method="POST" action="{{ route('bundles.cart', $bundle) }}">
+                                        @csrf
+                                        <button type="submit" class="btn-primary px-3.5 py-2 text-xs">
+                                            <x-icon name="shopping-bag" class="h-3.5 w-3.5" /> Tambah paket
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ route('businesses.show', $bundle->business) }}" class="btn-outline px-3.5 py-2 text-xs">Lihat toko</a>
+                                @endif
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
+
     <section class="reveal border-y border-line bg-white">
         <div class="container-page grid gap-10 py-14 md:grid-cols-3">
             <div>
@@ -166,12 +245,12 @@
         <div class="rounded-3xl border border-line bg-white p-6 sm:p-10">
             <div class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
                 <div class="max-w-2xl">
-                    <p class="eyebrow">Insight AI</p>
+                    <p class="eyebrow">Analitik Usaha</p>
                     <h2 class="section-title mt-2">Bukan chat. Keputusan usaha yang lebih jelas.</h2>
                     <p class="mt-3 text-sm leading-relaxed text-muted">Dashboard UMKM menganalisis penjualan, stok, dan permintaan dari data usaha Anda sendiri. Semua saran bersifat membantu—harga dan keputusan final tetap milik pemilik usaha.</p>
                 </div>
                 @if (auth()->check() && auth()->user()->isUmkm())
-                    <a href="{{ route('umkm.dashboard') }}" class="btn-primary shrink-0">Buka Insight AI</a>
+                    <a href="{{ route('umkm.dashboard') }}" class="btn-primary shrink-0">Buka Analitik Usaha</a>
                 @elseif (! auth()->check())
                     <a href="{{ route('register', ['role' => 'umkm']) }}" class="btn-primary shrink-0">Mulai sebagai UMKM</a>
                 @endif
@@ -200,7 +279,7 @@
                 </div>
             </div>
 
-            <p class="mt-6 flex items-start gap-2 text-xs leading-relaxed text-muted"><x-icon name="info" class="mt-0.5 h-3.5 w-3.5 shrink-0" /> Insight AI tidak pernah menimpa harga jual Anda. Saran harga hanya tampil sebagai hint saat menambah atau mengubah produk.</p>
+            <p class="mt-6 flex items-start gap-2 text-xs leading-relaxed text-muted"><x-icon name="info" class="mt-0.5 h-3.5 w-3.5 shrink-0" /> Analitik Usaha tidak pernah menimpa harga jual Anda. Saran harga hanya tampil sebagai hint saat menambah atau mengubah produk.</p>
         </div>
     </section>
 

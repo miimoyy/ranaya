@@ -15,15 +15,35 @@ use Illuminate\View\View;
 
 class PayoutController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $status = $request->string('status')->toString();
+        $search = trim($request->string('q')->toString());
+
         $payouts = PayoutRequest::query()
             ->with(['business', 'processor'])
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', function ($q) use ($search): void {
+                $term = '%'.$search.'%';
+                $q->where(fn ($inner) => $inner
+                    ->where('bank_name', 'like', $term)
+                    ->orWhere('account_holder', 'like', $term)
+                    ->orWhereHas('business', fn ($b) => $b->where('name', 'like', $term)));
+            })
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return view('admin.payouts.index', [
             'payouts' => $payouts,
+            'status' => $status,
+            'search' => $search,
+            'counts' => [
+                'all' => PayoutRequest::query()->count(),
+                'pending' => PayoutRequest::query()->where('status', PayoutRequest::STATUS_PENDING)->count(),
+                'approved' => PayoutRequest::query()->where('status', PayoutRequest::STATUS_APPROVED)->count(),
+                'rejected' => PayoutRequest::query()->where('status', PayoutRequest::STATUS_REJECTED)->count(),
+            ],
         ]);
     }
 

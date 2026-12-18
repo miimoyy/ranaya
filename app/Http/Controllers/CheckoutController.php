@@ -34,7 +34,7 @@ class CheckoutController extends Controller
         $addressShippingMap = [];
 
         foreach ($addresses as $address) {
-            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0];
+            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0, 'distance_km' => null];
 
             foreach (['transfer', 'sandbox', 'cod'] as $method) {
                 $sum = 0.0;
@@ -44,6 +44,15 @@ class CheckoutController extends Controller
                 }
 
                 $perMethod[$method] = $sum;
+            }
+
+            if ($address->latitude !== null && $address->longitude !== null) {
+                $distances = $businesses
+                    ->filter(fn ($b) => $b->latitude !== null && $b->longitude !== null)
+                    ->map(fn ($b) => round(haversine_km((float) $b->latitude, (float) $b->longitude, (float) $address->latitude, (float) $address->longitude), 1));
+                if ($distances->isNotEmpty()) {
+                    $perMethod['distance_km'] = round($distances->sum(), 1);
+                }
             }
 
             $addressShippingMap[$address->id] = $perMethod;

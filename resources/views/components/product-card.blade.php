@@ -5,6 +5,25 @@
     $discountPercent = $product->discountPercent();
     $ratingAvg = (float) ($product->business?->rating_avg ?: ($product->business?->averageRating() ?? 0));
     $reviewsCount = (int) ($product->business?->reviews_count ?: ($product->business?->reviewsCount() ?? 0));
+
+    $activeVariants = $product->relationLoaded('variants')
+        ? $product->variants->where('is_active', true)
+        : collect();
+    $minVariantPrice = $activeVariants->isNotEmpty() ? (float) $activeVariants->min('price') : null;
+    $maxVariantPrice = $activeVariants->isNotEmpty() ? (float) $activeVariants->max('price') : null;
+    $hasPriceRange = $minVariantPrice !== null && $maxVariantPrice !== null && $maxVariantPrice > $minVariantPrice;
+    $displayPrice = $minVariantPrice ?? (float) $product->price;
+
+    $isWishlisted = false;
+    if (auth()->check() && auth()->user()->isCustomer()) {
+        if (! request()->attributes->has('_wishlist_ids')) {
+            request()->attributes->set(
+                '_wishlist_ids',
+                \App\Models\Wishlist::query()->where('user_id', auth()->id())->pluck('product_id')->flip()->all()
+            );
+        }
+        $isWishlisted = isset(request()->attributes->get('_wishlist_ids')[$product->id]);
+    }
 @endphp
 
 <article class="reveal group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-forest/20">
@@ -30,8 +49,13 @@
             @if (auth()->user()->isCustomer())
                 <form method="POST" action="{{ route('wishlist.toggle', $product) }}" class="absolute right-3 top-3">
                     @csrf
-                    <button type="submit" class="flex h-8 w-8 items-center justify-center rounded-full bg-ivory/90 text-forest shadow-sm transition hover:bg-white hover:text-red-600" aria-label="Simpan {{ $product->name }} ke favorit">
-                        <x-icon name="heart" class="h-4 w-4" />
+                    <button
+                        type="submit"
+                        aria-pressed="{{ $isWishlisted ? 'true' : 'false' }}"
+                        class="{{ $isWishlisted ? 'bg-red-50 text-red-600 ring-1 ring-red-200' : 'bg-ivory/90 text-forest hover:bg-white hover:text-red-600' }} flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition"
+                        aria-label="{{ $isWishlisted ? 'Hapus '.$product->name.' dari favorit' : 'Simpan '.$product->name.' ke favorit' }}"
+                    >
+                        <x-icon name="heart" class="h-4 w-4 {{ $isWishlisted ? 'fill-current' : '' }}" />
                     </button>
                 </form>
             @endif
@@ -63,7 +87,12 @@
                 @if ($discountPercent)
                     <p class="text-[11px] text-muted line-through">{{ rupiah($product->compare_at_price) }}</p>
                 @endif
-                <p class="text-base font-semibold text-charcoal">{{ rupiah($product->price) }}</p>
+                <p class="text-base font-semibold text-charcoal">
+                    @if ($hasPriceRange)
+                        <span class="text-[11px] font-normal text-muted">Mulai</span>
+                    @endif
+                    {{ rupiah($displayPrice) }}
+                </p>
             </div>
             <a href="{{ route('products.show', $product) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-forest" aria-label="Lihat {{ $product->name }}">
                 Lihat <x-icon name="arrow-right" class="h-4 w-4" />

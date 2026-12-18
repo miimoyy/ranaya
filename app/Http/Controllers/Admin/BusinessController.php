@@ -33,8 +33,13 @@ class BusinessController extends Controller
 
     public function show(BusinessProfile $business): View
     {
-        $business->load(['user', 'category', 'sanctions.admin']);
-        $business->loadCount('products');
+        $business->load([
+            'user',
+            'category',
+            'sanctions.admin',
+            'products' => fn ($q) => $q->with(['category', 'primaryImage', 'variants'])->latest()->take(6),
+        ]);
+        $business->loadCount(['products', 'reviews', 'orderParts']);
 
         return view('admin.businesses.show', ['business' => $business]);
     }

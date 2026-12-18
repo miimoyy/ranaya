@@ -26,8 +26,18 @@
                         <p class="mt-0.5 text-xs leading-relaxed text-muted">{{ $order->shipping_address }}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        @if ($part?->status === 'processing')
+                            <form method="POST" action="{{ route('umkm.orders.status', $order) }}" class="flex flex-wrap items-center gap-2">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="status" value="shipped">
+                                <input type="text" name="courier_name" class="input w-36 py-1.5 text-xs" placeholder="Kurir (opsional)">
+                                <input type="text" name="tracking_number" class="input w-36 py-1.5 text-xs" placeholder="Resi (opsional)">
+                                <button type="submit" class="btn-primary px-3 py-2 text-xs">Tandai dikirim</button>
+                            </form>
+                        @endif
                         <a href="{{ route('umkm.orders.packing-slip', $order) }}" class="btn-outline px-3 py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Label kirim</a>
-                        <a href="{{ route('umkm.orders.show', $order) }}" class="btn-primary px-3 py-2 text-xs">Kelola</a>
+                        <a href="{{ route('umkm.orders.show', $order) }}" class="btn-outline px-3 py-2 text-xs">Detail</a>
                     </div>
                 </article>
             @endforeach

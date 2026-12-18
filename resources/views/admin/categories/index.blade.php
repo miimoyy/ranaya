@@ -42,6 +42,9 @@
                                     <form method="POST" action="{{ route('admin.categories.update', $category) }}" class="flex items-center gap-2">
                                         @csrf
                                         @method('PATCH')
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sage text-forest">
+                                            <x-icon :name="$category->icon ?? 'package'" class="h-4 w-4" />
+                                        </span>
                                         <input type="text" name="name" value="{{ $category->name }}" class="input max-w-[11rem] py-1.5 text-xs" required>
                                         <select name="icon" class="input max-w-[9rem] py-1.5 text-xs">
                                             @foreach ($iconOptions as $key => $label)
@@ -55,11 +58,22 @@
                                 <td class="text-sm">{{ $category->products_count }}</td>
                                 <td class="text-sm">{{ $category->business_profiles_count }}</td>
                                 <td class="text-right">
-                                    <form method="POST" action="{{ route('admin.categories.destroy', $category) }}">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn-ghost px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50">Hapus</button>
-                                    </form>
+                                    @if ($category->products_count > 0 || $category->business_profiles_count > 0)
+                                        <span class="text-xs text-muted" title="Tidak dapat dihapus karena masih digunakan produk atau UMKM">Digunakan</span>
+                                    @else
+                                        <x-confirm-action
+                                            :action="route('admin.categories.destroy', $category)"
+                                            method="DELETE"
+                                            title="Hapus kategori {{ $category->name }}?"
+                                            description="Kategori akan dihapus permanen dari katalog."
+                                            confirm-label="Ya, hapus"
+                                            cancel-label="Batal"
+                                            tone="danger"
+                                            class="btn-ghost px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50"
+                                        >
+                                            Hapus
+                                        </x-confirm-action>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach

@@ -118,6 +118,7 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::post('/pesanan/{order}/sandbox', [SandboxPaymentController::class, 'simulate'])->middleware('throttle:15,1')->name('orders.sandbox.simulate');
     Route::get('/pesanan/{order}/status-pembayaran', [OrderController::class, 'paymentStatus'])->name('orders.payment-status');
     Route::post('/pesanan/{order}/batal', [OrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
+    Route::post('/pesanan/{order}/beli-lagi', [OrderController::class, 'reorder'])->name('orders.reorder');
     Route::get('/pesanan/{order}/nota', [OrderController::class, 'receipt'])->name('orders.receipt');
     Route::post('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
     Route::post('/pesanan/{order}/bagian/{part}/terima', [OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
@@ -202,6 +203,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
 
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
+    Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
     Route::post('/pengguna/admin', [AdminUserController::class, 'storeAdmin'])->name('users.store-admin');
     Route::patch('/pengguna/{user}/suspend', [AdminUserController::class, 'suspend'])->name('users.suspend');
     Route::patch('/pengguna/{user}/reactivate', [AdminUserController::class, 'reactivate'])->name('users.reactivate');
@@ -210,6 +212,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::patch('/produk/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
 
     Route::get('/permintaan', [AdminDemandController::class, 'index'])->name('demands.index');
+    Route::get('/permintaan/{demand}', [AdminDemandController::class, 'show'])->name('demands.show');
+    Route::patch('/permintaan/{demand}/tutup', [AdminDemandController::class, 'forceClose'])->name('demands.close');
 
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [AdminOrderController::class, 'show'])->name('orders.show');

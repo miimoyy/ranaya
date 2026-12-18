@@ -40,11 +40,11 @@
                 @endif
             </section>
 
-            <section class="card p-6">
+            <section class="card p-6" x-data="{ confirmSuspend: false }">
                 <h2 class="font-serif text-xl text-forest">Tindakan admin</h2>
                 <p class="mt-1 text-xs text-muted">Setiap tindakan wajib disertai catatan admin.</p>
 
-                <form method="POST" action="{{ route('admin.reports.process', $report) }}" class="mt-4 space-y-3">
+                <form id="report-action-form" method="POST" action="{{ route('admin.reports.process', $report) }}" class="mt-4 space-y-3">
                     @csrf
                     @method('PATCH')
 
@@ -58,7 +58,16 @@
                         <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Tandai diproses</button>
                         <button type="submit" formaction="{{ route('admin.reports.warn', $report) }}" class="btn-outline px-3.5 py-2 text-xs text-amber-600"><x-icon name="flag" class="h-3.5 w-3.5" /> Beri peringatan</button>
                         <button type="submit" formaction="{{ route('admin.reports.reject', $report) }}" class="btn-outline px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak laporan</button>
-                        <button type="submit" formaction="{{ route('admin.reports.suspend', $report) }}" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="shield-alert" class="h-3.5 w-3.5" /> Tangguhkan UMKM</button>
+                        <button type="button" @click="confirmSuspend = !confirmSuspend" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="shield-alert" class="h-3.5 w-3.5" /> Tangguhkan UMKM</button>
+                    </div>
+
+                    <div x-cloak x-show="confirmSuspend" x-transition class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+                        <p class="font-semibold">Konfirmasi penangguhan {{ $report->business->name }}</p>
+                        <p class="mt-1 leading-relaxed">Usaha ini akan disembunyikan dari katalog, tidak dapat menerima pesanan baru, dan pemilik usaha diberi notifikasi. Pastikan kolom catatan admin di atas sudah diisi.</p>
+                        <div class="mt-3 flex gap-2">
+                            <button type="submit" formaction="{{ route('admin.reports.suspend', $report) }}" class="btn-danger px-3.5 py-2 text-xs">Ya, tangguhkan UMKM</button>
+                            <button type="button" @click="confirmSuspend = false" class="btn-outline bg-white px-3 py-2 text-xs">Batal</button>
+                        </div>
                     </div>
                 </form>
             </section>

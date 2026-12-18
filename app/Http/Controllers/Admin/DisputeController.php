@@ -13,15 +13,36 @@ use Illuminate\View\View;
 
 class DisputeController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $status = $request->string('status')->toString();
+        $search = trim($request->string('q')->toString());
+
         $disputes = OrderDispute::query()
             ->with(['order', 'orderBusiness', 'customer', 'business'])
+            ->when($status === 'open', fn ($q) => $q->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED]))
+            ->when($status !== '' && $status !== 'open', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', function ($q) use ($search): void {
+                $term = '%'.$search.'%';
+                $q->where(fn ($inner) => $inner
+                    ->whereHas('order', fn ($o) => $o->where('code', 'like', $term))
+                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term))
+                    ->orWhereHas('business', fn ($b) => $b->where('name', 'like', $term)));
+            })
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return view('admin.disputes.index', [
             'disputes' => $disputes,
+            'status' => $status,
+            'search' => $search,
+            'counts' => [
+                'all' => OrderDispute::query()->count(),
+                'open' => OrderDispute::query()->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])->count(),
+                'resolved_refund' => OrderDispute::query()->where('status', OrderDispute::STATUS_RESOLVED_REFUND)->count(),
+                'resolved_rejected' => OrderDispute::query()->where('status', OrderDispute::STATUS_RESOLVED_REJECTED)->count(),
+            ],
         ]);
     }
 

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\OrderBusiness;
+use App\Models\ProductVariant;
 use App\Notifications\SystemNotification;
+use App\Services\CartService;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +33,7 @@ class OrderController extends Controller
                 Order::STATUS_COMPLETED,
                 Order::STATUS_CANCELLED,
             ])],
-            'metode' => ['nullable', Rule::in(['transfer', 'cod'])],
+            'metode' => ['nullable', Rule::in(['sandbox', 'transfer', 'cod'])],
         ]);
 
         $orders = Order::query()
@@ -181,6 +183,44 @@ class OrderController extends Controller
         ));
 
         return back()->with('success', 'Pesanan dikonfirmasi diterima. Terima kasih sudah berbelanja di RANAYA.');
+    }
+
+    public function reorder(Request $request, Order $order, CartService $cart): RedirectResponse
+    {
+        Gate::authorize('view', $order);
+        abort_unless($order->user_id === $request->user()->id, 403);
+        abort_unless($order->source === Order::SOURCE_CATALOG, 422, 'Hanya pesanan katalog yang dapat dibeli lagi.');
+
+        $order->load('items.product.business');
+        $added = 0;
+
+        foreach ($order->items as $item) {
+            $product = $item->product;
+            if (! $product || ! $product->isActive() || ! $product->business?->canSell()) {
+                continue;
+            }
+
+            $variant = $item->product_variant_id
+                ? ProductVariant::query()->where('product_id', $product->id)->where('is_active', true)->find($item->product_variant_id)
+                : null;
+
+            $availableStock = $variant ? $variant->stock : $product->stock;
+            if ($availableStock < 1) {
+                continue;
+            }
+
+            $qty = min((int) $item->quantity, $availableStock);
+            if ($qty > 0) {
+                $cart->add($product, $qty, $variant);
+                $added++;
+            }
+        }
+
+        if ($added === 0) {
+            return back()->with('error', 'Produk dari pesanan ini sedang tidak tersedia atau stok habis.');
+        }
+
+        return redirect()->route('cart.index')->with('success', "{$added} item dari {$order->code} ditambahkan ke keranjang.");
     }
 
     public function paymentStatus(Request $request, Order $order, OrderService $orders): JsonResponse

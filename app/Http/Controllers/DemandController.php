@@ -110,11 +110,16 @@ class DemandController extends Controller
         abort_unless($isOwner || $user->isAdmin(), 403);
 
         $demand->load(['category', 'customer', 'offers.business.category']);
+        $addresses = $isOwner ? $user->addresses()->get() : collect();
+        $defaultAddress = $addresses->firstWhere('is_default', true) ?? $addresses->first();
 
         return view('demands.show', [
             'demand' => $demand,
             'offers' => $demand->offers->sortBy('price'),
             'isOwner' => $isOwner,
+            'addresses' => $addresses,
+            'defaultAddress' => $defaultAddress,
+            'shippingFees' => config('payment.shipping_fee'),
         ]);
     }
 
@@ -124,15 +129,34 @@ class DemandController extends Controller
         abort_unless($offer->demand_request_id === $demand->id, 404);
 
         $validated = $request->validate([
-            'payment_method' => ['required', 'in:transfer,cod'],
+            'payment_method' => ['required', 'in:sandbox,transfer,cod'],
             'delivery_method' => ['required', 'in:pickup,delivery'],
-            'shipping_address' => ['required_if:delivery_method,delivery', 'nullable', 'string', 'max:255'],
+            'address_id' => ['nullable', 'integer'],
+            'shipping_address' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], [
-            'shipping_address.required_if' => 'Alamat pengiriman wajib diisi jika memilih diantar UMKM.',
         ]);
 
-        $order = $orders->createFromOffer($request->user(), $demand, $offer, $validated);
+        $addressModel = null;
+        if (! empty($validated['address_id'])) {
+            $addressModel = \App\Models\UserAddress::query()
+                ->where('user_id', $request->user()->id)
+                ->findOrFail($validated['address_id']);
+        }
+
+        $resolvedAddress = trim((string) ($validated['shipping_address'] ?? ''));
+        if ($resolvedAddress === '' && $addressModel) {
+            $resolvedAddress = $addressModel->formattedFullAddress();
+        }
+
+        if ($validated['delivery_method'] === 'delivery' && $resolvedAddress === '') {
+            return back()
+                ->withInput()
+                ->withErrors(['shipping_address' => 'Alamat pengiriman wajib diisi jika memilih diantar UMKM.']);
+        }
+
+        $validated['shipping_address'] = $resolvedAddress;
+
+        $order = $orders->createFromOffer($request->user(), $demand, $offer, $validated, $addressModel);
 
         return redirect()
             ->route('orders.show', $order)

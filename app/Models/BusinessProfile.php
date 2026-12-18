@@ -172,6 +172,11 @@ class BusinessProfile extends Model
         ]);
     }
 
+    public function isPending(): bool
+    {
+        return $this->status === self::STATUS_PENDING;
+    }
+
     public function isApproved(): bool
     {
         return $this->status === self::STATUS_APPROVED;

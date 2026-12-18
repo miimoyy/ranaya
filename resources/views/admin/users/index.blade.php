@@ -6,7 +6,10 @@
 
 @section('content')
     @if (auth()->user()->hasAdminPermission('super'))
-        <div x-data="{ inviteOpen: false }" class="mb-5">
+        @php
+            $hasInviteErrors = $errors->hasAny(['name', 'email', 'password', 'permissions']);
+        @endphp
+        <div x-data="{ inviteOpen: @js($hasInviteErrors) }" class="mb-5">
             <button type="button" @click="inviteOpen = !inviteOpen" class="btn-primary text-xs">
                 <x-icon name="plus" class="h-4 w-4" /> Tambah Admin Baru
             </button>
@@ -15,15 +18,18 @@
                 @csrf
                 <div>
                     <label for="admin_name" class="label">Nama Admin</label>
-                    <input id="admin_name" name="name" type="text" class="input" required>
+                    <input id="admin_name" name="name" type="text" value="{{ old('name') }}" class="input" required>
+                    @error('name')<p class="error-text">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="admin_email" class="label">Email</label>
-                    <input id="admin_email" name="email" type="email" class="input" required>
+                    <input id="admin_email" name="email" type="email" value="{{ old('email') }}" class="input" required>
+                    @error('email')<p class="error-text">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="admin_password" class="label">Kata sandi</label>
                     <input id="admin_password" name="password" type="password" class="input" required>
+                    @error('password')<p class="error-text">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="admin_password_confirmation" class="label">Konfirmasi sandi</label>
@@ -31,10 +37,10 @@
                 </div>
                 <div class="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4 text-xs">
                     <span class="font-semibold text-charcoal">Hak akses:</span>
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="super" class="rounded border-line text-forest"> Super Admin</label>
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="verification" class="rounded border-line text-forest" checked> Verifikasi UMKM</label>
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="finance" class="rounded border-line text-forest"> Keuangan &amp; Payout</label>
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="moderation" class="rounded border-line text-forest" checked> Moderasi</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="super" class="rounded border-line text-forest" @checked(in_array('super', old('permissions', []), true))> Super Admin</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="verification" class="rounded border-line text-forest" @checked(in_array('verification', old('permissions', ['verification', 'moderation']), true))> Verifikasi UMKM</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="finance" class="rounded border-line text-forest" @checked(in_array('finance', old('permissions', []), true))> Keuangan &amp; Payout</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="moderation" class="rounded border-line text-forest" @checked(in_array('moderation', old('permissions', ['verification', 'moderation']), true))> Moderasi</label>
                 </div>
                 <div class="flex justify-end">
                     <button type="submit" class="btn-primary px-4 py-2 text-xs">Simpan Admin</button>
@@ -84,13 +90,16 @@
                                     <div class="flex items-center gap-3">
                                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage text-xs font-bold text-forest">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
                                         <div class="min-w-0">
-                                            <p class="truncate font-medium text-charcoal">{{ $user->name }}</p>
+                                            <a href="{{ route('admin.users.show', $user) }}" class="truncate font-medium text-charcoal hover:text-forest hover:underline">{{ $user->name }}</a>
                                             <p class="truncate text-xs text-muted">{{ $user->email }}</p>
                                         </div>
                                     </div>
                                 </td>
                                 <td>
                                     <x-badge :tone="$user->isAdmin() ? 'forest' : ($user->isUmkm() ? 'amber' : 'neutral')">{{ ucfirst($user->role) }}</x-badge>
+                                    @if ($user->isAdmin() && is_array($user->admin_permissions) && count($user->admin_permissions) > 0)
+                                        <p class="mt-1 text-[11px] text-muted">{{ implode(', ', $user->admin_permissions) }}</p>
+                                    @endif
                                 </td>
                                 <td>
                                     <x-badge :tone="$user->isSuspended() ? 'red' : 'sage'">{{ $user->statusLabel() }}</x-badge>

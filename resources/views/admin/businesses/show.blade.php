@@ -9,7 +9,7 @@
 @endsection
 
 @section('content')
-    <div x-data="{ suspend: false }" class="grid gap-6 xl:grid-cols-[1fr_21rem]">
+    <div x-data="{ suspend: false, reject: false }" class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-6">
             <section class="card p-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
@@ -30,7 +30,16 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2">
-                        @if ($business->isSuspended())
+                        @if ($business->isPending() || $business->status === 'rejected')
+                            <form method="POST" action="{{ route('admin.businesses.approve', $business) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Setujui usaha</button>
+                            </form>
+                            @if ($business->isPending())
+                                <button type="button" @click="reject = !reject" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak</button>
+                            @endif
+                        @elseif ($business->isSuspended())
                             <form method="POST" action="{{ route('admin.businesses.reactivate', $business) }}">
                                 @csrf
                                 @method('PATCH')
@@ -54,6 +63,19 @@
                         {{ $business->suspension_reason }}
                     </p>
                 @endif
+
+                <div x-cloak x-show="reject" x-transition class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
+                    <form method="POST" action="{{ route('admin.businesses.reject', $business) }}" class="space-y-3">
+                        @csrf
+                        @method('PATCH')
+                        <div>
+                            <label for="rejection_reason" class="label text-red-700">Alasan penolakan</label>
+                            <textarea id="rejection_reason" name="rejection_reason" rows="3" class="input" placeholder="Jelaskan dokumen atau data yang perlu diperbaiki UMKM." required></textarea>
+                            @error('rejection_reason')<p class="error-text">{{ $message }}</p>@enderror
+                        </div>
+                        <button type="submit" class="btn-danger">Tolak pendaftaran</button>
+                    </form>
+                </div>
 
                 <div x-cloak x-show="suspend" x-transition class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
                     <form method="POST" action="{{ route('admin.businesses.suspend', $business) }}" class="space-y-3">
@@ -94,9 +116,47 @@
                     </ol>
                 @endif
             </section>
+
+            <section class="card overflow-hidden">
+                <div class="flex items-center justify-between border-b border-line px-5 py-4">
+                    <div>
+                        <h2 class="font-serif text-xl text-forest">Produk terdaftar</h2>
+                        <p class="mt-0.5 text-xs text-muted">{{ $business->products_count }} produk · {{ $business->order_parts_count }} bagian pesanan</p>
+                    </div>
+                    <a href="{{ route('admin.products.index', ['q' => $business->name]) }}" class="link text-xs">Moderasi produk</a>
+                </div>
+
+                @if ($business->products->isEmpty())
+                    <p class="p-5 text-sm text-muted">Belum ada produk yang ditambahkan UMKM ini.</p>
+                @else
+                    <ul class="divide-y divide-line/70">
+                        @foreach ($business->products as $bProduct)
+                            <li class="flex items-center justify-between gap-3 px-5 py-3.5 text-sm">
+                                <div class="min-w-0">
+                                    <p class="truncate font-medium text-charcoal">{{ $bProduct->name }}</p>
+                                    <p class="text-xs text-muted">{{ $bProduct->category?->name }} · Stok {{ $bProduct->totalStock() }}</p>
+                                </div>
+                                <div class="flex items-center gap-3 shrink-0">
+                                    <span class="font-semibold text-forest">{{ rupiah($bProduct->price) }}</span>
+                                    <x-badge :tone="$bProduct->isActive() ? 'forest' : 'neutral'">{{ $bProduct->isActive() ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
         </div>
 
         <aside class="space-y-4">
+            <div class="card p-5">
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Dompet &amp; Escrow UMKM</p>
+                <dl class="mt-3 space-y-2 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Dana ditahan (Escrow)</dt><dd class="font-semibold text-amber-600">{{ rupiah($business->pending_balance) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Saldo siap tarik</dt><dd class="font-semibold text-forest">{{ rupiah($business->available_balance) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Rating toko</dt><dd class="text-charcoal">{{ number_format((float) $business->rating_avg, 1, ',', '.') }} ({{ $business->reviews_count }})</dd></div>
+                </dl>
+            </div>
+
             <div class="card p-5">
                 <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Status akun pemilik</p>
                 <div class="mt-2">

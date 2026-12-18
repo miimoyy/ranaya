@@ -5,8 +5,23 @@
 @section('subheading', $business->name.' · gabungkan produk sendiri atau kolaborasi antar-UMKM')
 
 @section('content')
+    @php
+        $priceMap = $ownProducts->mapWithKeys(fn ($p) => [$p->id => (float) $p->price])
+            ->union($partnerProducts->mapWithKeys(fn ($p) => [$p->id => (float) $p->price]));
+    @endphp
     <div class="grid gap-6 xl:grid-cols-[24rem_1fr]">
-        <form method="POST" action="{{ route('umkm.bundles.store') }}" class="card h-fit space-y-4 p-5">
+        <form method="POST" action="{{ route('umkm.bundles.store') }}" class="card h-fit space-y-4 p-5" x-data="{
+            prices: @js($priceMap),
+            selected: @js(array_map('strval', old('product_ids', []))),
+            bundlePrice: {{ (float) old('bundle_price', 150000) }},
+            normalTotal() {
+                return this.selected.reduce((sum, id) => sum + Number(this.prices[id] ?? 0), 0);
+            },
+            savings() {
+                return this.normalTotal() - Number(this.bundlePrice || 0);
+            },
+            money(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(v)); },
+        }">
             @csrf
             <h2 class="font-serif text-xl text-forest">Buat paket baru</h2>
 
@@ -28,7 +43,7 @@
 
             <div>
                 <label for="bundle_price" class="label">Harga paket (Rp)</label>
-                <input id="bundle_price" name="bundle_price" type="number" min="1000" step="500" value="{{ old('bundle_price', 150000) }}" class="input" required>
+                <input id="bundle_price" name="bundle_price" type="number" min="1000" step="500" x-model.number="bundlePrice" value="{{ old('bundle_price', 150000) }}" class="input" required>
                 @error('bundle_price')<p class="error-text">{{ $message }}</p>@enderror
             </div>
 
@@ -43,7 +58,7 @@
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-muted">Produk Anda</p>
                     @foreach ($ownProducts as $product)
                         <label class="flex items-center gap-2 text-xs text-charcoal">
-                            <input type="checkbox" name="product_ids[]" value="{{ $product->id }}" class="h-4 w-4 rounded border-line text-forest">
+                            <input type="checkbox" name="product_ids[]" value="{{ $product->id }}" x-model="selected" class="h-4 w-4 rounded border-line text-forest">
                             <span class="flex-1 truncate">{{ $product->name }}</span>
                             <span class="text-muted">{{ rupiah($product->price) }}</span>
                         </label>
@@ -53,7 +68,7 @@
                         <p class="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Produk Mitra UMKM</p>
                         @foreach ($partnerProducts as $pProduct)
                             <label class="flex items-center gap-2 text-xs text-charcoal">
-                                <input type="checkbox" name="product_ids[]" value="{{ $pProduct->id }}" class="h-4 w-4 rounded border-line text-forest">
+                                <input type="checkbox" name="product_ids[]" value="{{ $pProduct->id }}" x-model="selected" class="h-4 w-4 rounded border-line text-forest">
                                 <span class="flex-1 truncate">{{ $pProduct->name }} ({{ $pProduct->business?->name }})</span>
                                 <span class="text-muted">{{ rupiah($pProduct->price) }}</span>
                             </label>
@@ -61,6 +76,17 @@
                     @endif
                 </div>
                 @error('product_ids')<p class="error-text">{{ $message }}</p>@enderror
+            </div>
+
+            <div x-show="selected.length > 0" x-cloak class="rounded-xl border border-line bg-ivory px-3.5 py-2.5 text-xs">
+                <div class="flex justify-between gap-2">
+                    <span class="text-muted">Harga normal (<span x-text="selected.length"></span> item)</span>
+                    <span class="font-semibold text-charcoal" x-text="money(normalTotal())"></span>
+                </div>
+                <div class="mt-1 flex justify-between gap-2" :class="savings() > 0 ? 'text-forest font-semibold' : 'text-amber-600 font-medium'">
+                    <span x-text="savings() > 0 ? 'Penghematan pembeli' : 'Harga paket ≥ harga normal'"></span>
+                    <span x-show="savings() > 0" x-text="money(savings())"></span>
+                </div>
             </div>
 
             <button type="submit" class="btn-primary w-full" @disabled(! $business->canSell())>Simpan paket</button>

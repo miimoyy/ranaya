@@ -40,6 +40,56 @@
         ];
     @endphp
 
+    @php
+        $urgentActions = collect([
+            ['count' => $tasks['openDisputes'], 'label' => 'Komplain terbuka', 'hint' => 'Perlu tanggapan Anda', 'route' => route('umkm.orders.index'), 'tone' => 'red', 'icon' => 'shield-alert'],
+            ['count' => $tasks['pendingOrders'], 'label' => 'Pesanan baru menunggu', 'hint' => 'Cek bayar & proses', 'route' => route('umkm.orders.index', ['status' => 'pending']), 'tone' => 'amber', 'icon' => 'receipt'],
+            ['count' => $tasks['readyToShip'], 'label' => 'Siap diantar / input resi', 'hint' => 'Buka daftar antar', 'route' => route('umkm.orders.deliveries'), 'tone' => 'forest', 'icon' => 'truck'],
+            ['count' => $tasks['openDemands'], 'label' => 'Permintaan cocok baru', 'hint' => 'Kirim penawaran', 'route' => route('umkm.demands.index'), 'tone' => 'amber', 'icon' => 'clipboard-list'],
+            ['count' => $tasks['unreadChats'], 'label' => 'Chat belum dibaca', 'hint' => 'Balas calon pembeli', 'route' => route('chat.index'), 'tone' => 'forest', 'icon' => 'message-square'],
+            ['count' => $tasks['unrepliedReviews'], 'label' => 'Ulasan belum dibalas', 'hint' => 'Bangun kepercayaan toko', 'route' => route('umkm.reviews.index'), 'tone' => 'sage', 'icon' => 'star'],
+        ])->filter(fn ($item) => $item['count'] > 0);
+    @endphp
+
+    <section class="reveal mb-6 rounded-2xl border border-line bg-white p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="font-serif text-xl text-forest">Prioritas kerja hari ini</h2>
+                <p class="text-xs text-muted">Antrean operasional yang perlu segera ditindaklanjuti.</p>
+            </div>
+            @if ($tasks['availableBalance'] > 0)
+                <a href="{{ route('umkm.wallet.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-forest/20 bg-sage/50 px-3.5 py-2 text-xs font-semibold text-forest hover:bg-sage">
+                    <x-icon name="wallet" class="h-4 w-4" />
+                    Saldo siap tarik: {{ rupiah($tasks['availableBalance']) }}
+                </a>
+            @endif
+        </div>
+
+        @if ($urgentActions->isEmpty())
+            <div class="mt-4 flex items-center gap-2.5 rounded-xl bg-sage/50 px-4 py-3 text-xs font-medium text-forest">
+                <x-icon name="check-circle-2" class="h-4 w-4 shrink-0" />
+                Semua pesanan, chat, ulasan, dan komplain sudah tertangani. Anda bisa meninjau Analitik Usaha di bawah.
+            </div>
+        @else
+            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                @foreach ($urgentActions as $action)
+                    <a href="{{ $action['route'] }}" class="flex items-center justify-between gap-3 rounded-xl border border-line p-3.5 transition hover:border-forest/30 hover:bg-ivory/70">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {{ $action['tone'] === 'red' ? 'bg-red-50 text-red-600' : ($action['tone'] === 'amber' ? 'bg-amber/15 text-amber-600' : 'bg-sage text-forest') }}">
+                                <x-icon :name="$action['icon']" class="h-4 w-4" />
+                            </span>
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-charcoal">{{ $action['label'] }}</p>
+                                <p class="truncate text-xs text-muted">{{ $action['hint'] }}</p>
+                            </div>
+                        </div>
+                        <span class="rounded-full bg-forest px-2.5 py-0.5 text-xs font-bold text-ivory">{{ $action['count'] }}</span>
+                    </a>
+                @endforeach
+            </div>
+        @endif
+    </section>
+
     <div class="reveal mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-start gap-3">
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-forest">

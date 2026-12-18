@@ -25,6 +25,7 @@
             </select>
             <select name="metode" class="input" aria-label="Filter metode bayar">
                 <option value="">Semua metode bayar</option>
+                <option value="sandbox" @selected($paymentMethod === 'sandbox')>RANAYA Pay (Sandbox)</option>
                 <option value="transfer" @selected($paymentMethod === 'transfer')>Transfer manual</option>
                 <option value="cod" @selected($paymentMethod === 'cod')>COD</option>
             </select>

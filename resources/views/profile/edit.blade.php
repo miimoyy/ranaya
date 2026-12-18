@@ -149,7 +149,13 @@
 
                         <form method="POST" action="{{ route('addresses.store') }}" class="mt-6 space-y-4 border-t border-line pt-5">
                             @csrf
-                            <p class="text-sm font-semibold text-forest">Tambah alamat baru</p>
+                            <input type="hidden" name="redirect_to" value="{{ request()->query('redirect') }}">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-semibold text-forest">Tambah alamat baru</p>
+                                @if (request()->query('redirect') === 'checkout')
+                                    <span class="badge-sage">Setelah disimpan, kembali ke checkout</span>
+                                @endif
+                            </div>
 
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <div>

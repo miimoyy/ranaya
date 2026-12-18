@@ -17,7 +17,7 @@
         <a href="{{ route('admin.transactions.pdf', request()->query()) }}" class="btn-outline px-3.5 py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Unduh PDF</a>
     </div>
 
-    <form method="GET" action="{{ route('admin.transactions.index') }}" class="card mt-3 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[10rem_10rem_10rem_13rem_10rem_10rem_auto]">
+    <form method="GET" action="{{ route('admin.transactions.index') }}" class="card mt-3 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[9rem_10rem_10rem_9rem_12rem_9rem_9rem_auto]">
         <select name="status" class="input" aria-label="Filter status">
             <option value="">Semua status</option>
             @foreach (['pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'] as $value => $label)
@@ -27,13 +27,20 @@
         <select name="payment_status" class="input" aria-label="Filter status bayar">
             <option value="">Semua bayar</option>
             <option value="paid" @selected(($filters['payment_status'] ?? '') === 'paid')>Lunas</option>
+            <option value="partial" @selected(($filters['payment_status'] ?? '') === 'partial')>Sebagian lunas</option>
             <option value="waiting_verification" @selected(($filters['payment_status'] ?? '') === 'waiting_verification')>Menunggu verifikasi</option>
             <option value="unpaid" @selected(($filters['payment_status'] ?? '') === 'unpaid')>Belum bayar</option>
         </select>
         <select name="payment_method" class="input" aria-label="Filter metode bayar">
             <option value="">Semua metode</option>
+            <option value="sandbox" @selected(($filters['payment_method'] ?? '') === 'sandbox')>RANAYA Pay (Sandbox)</option>
             <option value="transfer" @selected(($filters['payment_method'] ?? '') === 'transfer')>Transfer</option>
             <option value="cod" @selected(($filters['payment_method'] ?? '') === 'cod')>COD</option>
+        </select>
+        <select name="refund_status" class="input" aria-label="Filter refund">
+            <option value="">Semua refund</option>
+            <option value="pending" @selected(($filters['refund_status'] ?? '') === 'pending')>Perlu refund</option>
+            <option value="refunded" @selected(($filters['refund_status'] ?? '') === 'refunded')>Refund selesai</option>
         </select>
         <select name="business_id" class="input" aria-label="Filter UMKM">
             <option value="">Semua UMKM</option>

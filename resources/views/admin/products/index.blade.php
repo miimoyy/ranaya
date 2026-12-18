@@ -35,25 +35,43 @@
                                         <div class="h-11 w-12 shrink-0 overflow-hidden rounded-lg border border-line">
                                             <x-product-image :product="$product" class="h-full w-full object-cover" />
                                         </div>
-                                        <p class="max-w-[14rem] truncate font-medium text-charcoal">{{ $product->name }}</p>
+                                        <div class="min-w-0">
+                                            <p class="max-w-[14rem] truncate font-medium text-charcoal">{{ $product->name }}</p>
+                                            @if (! $product->isActive() && $product->moderation_reason)
+                                                <p class="max-w-[16rem] truncate text-[11px] text-red-600" title="{{ $product->moderation_reason }}">Alasan: {{ $product->moderation_reason }}</p>
+                                            @endif
+                                        </div>
                                     </div>
                                 </td>
                                 <td class="text-charcoal/75">{{ $product->business->name }}</td>
                                 <td class="text-charcoal/75">{{ $product->category->name }}</td>
                                 <td class="text-charcoal/75">{{ rupiah($product->price) }}</td>
-                                <td class="text-charcoal/75">{{ $product->stock }}</td>
+                                <td class="text-charcoal/75">{{ $product->totalStock() }}</td>
                                 <td><x-badge :tone="$product->isActive() ? 'forest' : 'neutral'">{{ $product->isActive() ? 'Aktif' : 'Nonaktif' }}</x-badge></td>
-                                <td>
-                                    <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="flex items-center justify-end gap-2">
-                                        @csrf
-                                        @method('PATCH')
-                                        @if ($product->isActive())
-                                            <input type="text" name="moderation_reason" class="input w-44 py-1.5 text-xs" placeholder="Alasan nonaktifkan..." required>
-                                        @endif
-                                        <button type="submit" class="{{ $product->isActive() ? 'btn-outline' : 'btn-primary' }} shrink-0 px-3 py-1.5 text-xs">
-                                            {{ $product->isActive() ? 'Nonaktifkan' : 'Aktifkan' }}
+                                <td class="text-right" x-data="{ moderating: false }">
+                                    @if ($product->isActive())
+                                        <button type="button" @click="moderating = !moderating" class="btn-outline px-3 py-1.5 text-xs text-red-600">
+                                            Nonaktifkan
                                         </button>
-                                    </form>
+                                        <div x-cloak x-show="moderating" x-transition class="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 text-left">
+                                            <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="space-y-2">
+                                                @csrf
+                                                @method('PATCH')
+                                                <label for="reason-prod-{{ $product->id }}" class="label text-xs text-red-700">Alasan moderasi</label>
+                                                <input id="reason-prod-{{ $product->id }}" type="text" name="moderation_reason" class="input bg-white py-1.5 text-xs" placeholder="Jelaskan pelanggaran atau ketidaksesuaian..." required>
+                                                <div class="flex justify-end gap-2">
+                                                    <button type="button" @click="moderating = false" class="btn-ghost px-2.5 py-1 text-xs">Batal</button>
+                                                    <button type="submit" class="btn-danger px-3 py-1.5 text-xs">Simpan &amp; Nonaktifkan</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="inline-flex">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Aktifkan</button>
+                                        </form>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach

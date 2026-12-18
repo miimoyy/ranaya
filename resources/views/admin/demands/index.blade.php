@@ -27,13 +27,13 @@
             <div class="overflow-x-auto">
                 <table class="table-base min-w-[880px]">
                     <thead>
-                        <tr><th>Permintaan</th><th>Customer</th><th>Kategori</th><th>Jumlah</th><th>Budget</th><th>Deadline</th><th>Penawaran</th><th>Status</th></tr>
+                        <tr><th>Permintaan</th><th>Customer</th><th>Kategori</th><th>Jumlah</th><th>Budget</th><th>Deadline</th><th>Penawaran</th><th>Status</th><th></th></tr>
                     </thead>
                     <tbody>
                         @foreach ($demands as $demand)
                             <tr>
                                 <td>
-                                    <p class="max-w-[16rem] truncate font-medium text-charcoal">{{ $demand->title }}</p>
+                                    <a href="{{ route('admin.demands.show', $demand) }}" class="max-w-[16rem] block truncate font-medium text-charcoal hover:text-forest hover:underline">{{ $demand->title }}</a>
                                     <p class="text-xs text-muted">{{ $demand->city }} · {{ $demand->created_at->translatedFormat('d M Y') }}</p>
                                 </td>
                                 <td class="text-charcoal/75">{{ $demand->customer->name }}</td>
@@ -43,6 +43,7 @@
                                 <td class="text-charcoal/75">{{ $demand->deadline->translatedFormat('d M Y') }}</td>
                                 <td class="text-charcoal/75">{{ $demand->offers_count }}</td>
                                 <td><x-badge :tone="match ($demand->status) { 'completed', 'selected' => 'forest', 'cancelled' => 'red', default => 'amber' }">{{ $demand->statusLabel() }}</x-badge></td>
+                                <td class="text-right"><a href="{{ route('admin.demands.show', $demand) }}" class="link text-xs">Detail</a></td>
                             </tr>
                         @endforeach
                     </tbody>

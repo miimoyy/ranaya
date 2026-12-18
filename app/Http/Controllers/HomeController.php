@@ -6,6 +6,7 @@ use App\Models\BusinessProfile;
 use App\Models\Category;
 use App\Models\DemandRequest;
 use App\Models\Product;
+use App\Models\ProductBundle;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -18,11 +19,19 @@ class HomeController extends Controller
             ->get();
 
         $products = Product::query()
-            ->with(['business', 'primaryImage', 'category'])
+            ->with(['business', 'primaryImage', 'category', 'variants'])
             ->where('status', Product::STATUS_ACTIVE)
             ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
             ->latest()
             ->take(8)
+            ->get();
+
+        $bundles = ProductBundle::query()
+            ->with(['business', 'partnerBusiness', 'items.product.primaryImage'])
+            ->where('is_active', true)
+            ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
+            ->latest()
+            ->take(3)
             ->get();
 
         $businesses = BusinessProfile::query()
@@ -36,6 +45,7 @@ class HomeController extends Controller
         return view('home', [
             'categories' => $categories,
             'products' => $products,
+            'bundles' => $bundles,
             'businesses' => $businesses,
             'openDemandCount' => DemandRequest::query()->where('status', DemandRequest::STATUS_OPEN)->count(),
             'approvedBusinessCount' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_APPROVED)->count(),

@@ -110,6 +110,23 @@
                                 <button type="submit" class="btn-outline shrink-0 px-3 py-2 text-xs">Pakai</button>
                             </form>
                             @error('voucher_code')<p class="error-text">{{ $message }}</p>@enderror
+
+                            @if ($availableVouchers->isNotEmpty())
+                                <div class="mt-3 border-t border-line pt-3">
+                                    <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">Voucher tersedia</p>
+                                    <div class="mt-2 flex flex-wrap gap-1.5">
+                                        @foreach ($availableVouchers as $avail)
+                                            <form method="POST" action="{{ route('cart.voucher.apply') }}">
+                                                @csrf
+                                                <input type="hidden" name="voucher_code" value="{{ $avail->code }}">
+                                                <button type="submit" class="inline-flex items-center gap-1 rounded-lg border border-forest/25 bg-sage/50 px-2.5 py-1 text-[11px] font-semibold text-forest transition hover:bg-forest hover:text-ivory" title="{{ $avail->name }}">
+                                                    <x-icon name="tag" class="h-3 w-3" /> {{ $avail->code }}
+                                                </button>
+                                            </form>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                         @endif
                     </div>
 

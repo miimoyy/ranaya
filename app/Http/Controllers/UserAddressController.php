@@ -52,7 +52,10 @@ class UserAddressController extends Controller
             }
         });
 
-        return back()->with('success', 'Alamat baru berhasil disimpan.');
+        return ($request->input('redirect_to') === 'checkout'
+            ? redirect()->route('checkout.index')
+            : back()
+        )->with('success', 'Alamat baru berhasil disimpan.');
     }
 
     public function setDefault(Request $request, UserAddress $address): RedirectResponse

@@ -21,6 +21,8 @@ class OrderController extends Controller
             ->with(['customer', 'orderBusinesses.business'])
             ->withCount('items')
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->when($request->filled('metode'), fn ($query) => $query->where('payment_method', $request->string('metode')))
+            ->when($request->filled('refund'), fn ($query) => $query->where('refund_status', $request->string('refund')))
             ->when($request->filled('q'), function ($query) use ($request): void {
                 $term = '%'.$request->string('q').'%';
                 $query->where(fn ($inner) => $inner->where('code', 'like', $term)->orWhereHas('customer', fn ($user) => $user->where('name', 'like', $term)));
@@ -32,6 +34,8 @@ class OrderController extends Controller
         return view('admin.orders.index', [
             'orders' => $orders,
             'status' => $request->string('status')->toString(),
+            'metode' => $request->string('metode')->toString(),
+            'refund' => $request->string('refund')->toString(),
             'search' => $request->string('q')->toString(),
         ]);
     }
