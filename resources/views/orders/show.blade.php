@@ -41,6 +41,7 @@
             ];
             $currentIndex = collect($steps)->search(fn ($step) => $step['key'] === $order->status);
             $progress = $currentIndex === false ? 0 : $currentIndex / max(1, count($steps) - 1);
+            $hasCancelledParts = $order->orderBusinesses->contains(fn ($p) => $p->status === 'cancelled');
         @endphp
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[1fr_21rem]">
@@ -77,6 +78,19 @@
                         </div>
                     @endif
 
+                    @if ($hasCancelledParts && $order->status !== 'cancelled')
+                        <p class="mt-3 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2 text-xs text-amber-600">
+                            Sebagian bagian UMKM dalam pesanan ini dibatalkan. Total tagihan telah disesuaikan otomatis.
+                        </p>
+                    @endif
+
+                    @if ((float) $order->refund_due > 0)
+                        <div class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                            <p class="font-semibold">Pengembalian dana: {{ rupiah($order->refund_due) }}</p>
+                            <p class="mt-0.5">Status: {{ $order->refundStatusLabel() }}</p>
+                        </div>
+                    @endif
+
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
                         @if ($order->source === 'demand')
                             Pesanan ini berasal dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest?->title }}</span>.
@@ -87,12 +101,18 @@
                 </section>
 
                 @foreach ($order->orderBusinesses as $part)
+                    @php
+                        $partDisputes = $order->disputes->where('order_business_id', $part->id);
+                        $hasOpenDispute = $partDisputes->contains(fn ($d) => $d->isOpen());
+                    @endphp
                     <section class="card reveal overflow-hidden">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
                             <a href="{{ route('businesses.show', $part->business) }}" class="flex items-center gap-2 text-sm font-semibold text-forest hover:underline">
                                 <x-icon name="store" class="h-4 w-4" /> {{ $part->business->name }}
                             </a>
-                            <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                            <div class="flex items-center gap-2">
+                                <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
+                            </div>
                         </div>
 
                         <ul class="divide-y divide-line/70">
@@ -107,12 +127,30 @@
                                     @endif
                                     <div class="min-w-0 flex-1">
                                         <p class="text-sm font-medium text-charcoal">{{ $item->name }}</p>
+                                        @if ($item->variant_name)
+                                            <p class="text-[11px] font-medium text-forest">Varian: {{ $item->variant_name }}</p>
+                                        @endif
                                         <p class="mt-0.5 text-xs text-muted">{{ rupiah($item->price) }} × {{ $item->quantity }}</p>
                                     </div>
                                     <p class="text-sm font-semibold text-charcoal">{{ rupiah($item->subtotal) }}</p>
                                 </li>
                             @endforeach
                         </ul>
+
+                        @if ($part->courier_name || $part->tracking_number || $part->delivery_notes)
+                            <div class="border-t border-line/70 bg-ivory/60 px-5 py-3 text-xs">
+                                <p class="font-semibold text-forest">Info pengiriman / resi</p>
+                                <p class="mt-1 text-charcoal/80">
+                                    {{ $part->courier_name ?: 'Pengiriman UMKM' }}
+                                    @if ($part->tracking_number)
+                                        · Resi: <span class="font-mono font-semibold">{{ $part->tracking_number }}</span>
+                                    @endif
+                                </p>
+                                @if ($part->delivery_notes)
+                                    <p class="mt-0.5 text-muted">{{ $part->delivery_notes }}</p>
+                                @endif
+                            </div>
+                        @endif
 
                         <div class="border-t border-line/70 px-5 py-3">
                             <dl class="space-y-1.5 text-sm">
@@ -131,12 +169,77 @@
                             </dl>
                         </div>
 
-                        <div class="border-t border-line/70 px-5 py-3">
+                        <div class="border-t border-line/70 px-5 py-3 space-y-3">
+                            @if ($part->status === 'shipped')
+                                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-forest/20 bg-sage/40 p-3">
+                                    <p class="text-xs text-forest">Sudah menerima barang dengan baik? Konfirmasi agar dana diteruskan ke UMKM.</p>
+                                    <form method="POST" action="{{ route('orders.confirm-receipt', [$order, $part]) }}">
+                                        @csrf
+                                        <button type="submit" class="btn-primary px-3 py-1.5 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Pesanan diterima</button>
+                                    </form>
+                                </div>
+                            @endif
+
+                            @if (in_array($part->status, ['shipped', 'completed'], true) && ! $hasOpenDispute)
+                                <div x-data="{ openDispute: false }">
+                                    <button type="button" @click="openDispute = !openDispute" class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 hover:underline">
+                                        <x-icon name="alert-triangle" class="h-3.5 w-3.5" /> Ajukan komplain / retur
+                                    </button>
+                                    <div x-cloak x-show="openDispute" x-transition class="mt-2 rounded-xl border border-line bg-ivory p-4">
+                                        <form method="POST" action="{{ route('orders.disputes.store', [$order, $part]) }}" enctype="multipart/form-data" class="space-y-3">
+                                            @csrf
+                                            <div class="grid gap-3 sm:grid-cols-2">
+                                                <div>
+                                                    <label class="label">Alasan komplain</label>
+                                                    <select name="reason" class="input text-xs" required>
+                                                        @foreach (\App\Models\OrderDispute::reasonLabels() as $key => $label)
+                                                            <option value="{{ $key }}">{{ $label }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label class="label">Solusi diharapkan</label>
+                                                    <select name="resolution_type" class="input text-xs" required>
+                                                        <option value="refund">Pengembalian dana (Refund)</option>
+                                                        <option value="replace">Tukar / kirim ulang barang</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label class="label">Jelaskan kendala</label>
+                                                <textarea name="description" rows="2" class="input text-xs" placeholder="Jelaskan kondisi barang/kendala minimal 10 karakter" required></textarea>
+                                            </div>
+                                            <div>
+                                                <label class="label">Foto bukti <span class="font-normal text-muted">(opsional)</span></label>
+                                                <input type="file" name="evidence" accept="image/jpeg,image/png,image/webp" class="input text-xs">
+                                            </div>
+                                            <button type="submit" class="btn-amber px-3.5 py-2 text-xs">Kirim komplain</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            @endif
+
+                            @foreach ($partDisputes as $dispute)
+                                <div class="rounded-xl border border-amber/40 bg-amber/10 p-3 text-xs">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="font-semibold text-charcoal">Komplain: {{ $dispute->reasonLabel() }}</span>
+                                        <x-badge :tone="$dispute->statusColor()">{{ $dispute->statusLabel() }}</x-badge>
+                                    </div>
+                                    <p class="mt-1 text-charcoal/80">{{ $dispute->description }}</p>
+                                    @if ($dispute->seller_response)
+                                        <p class="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 text-charcoal/80"><strong>Tanggapan UMKM:</strong> {{ $dispute->seller_response }}</p>
+                                    @endif
+                                    @if ($dispute->admin_note)
+                                        <p class="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 text-forest"><strong>Keputusan Admin:</strong> {{ $dispute->admin_note }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+
                             <x-report-form :business="$part->business" :order="$order" :compact="true" />
 
                             @php $existingReview = $order->reviews->firstWhere('business_id', $part->business_id); @endphp
                             @if ($existingReview)
-                                <div class="mt-3 rounded-xl border border-line bg-ivory p-3">
+                                <div class="rounded-xl border border-line bg-ivory p-3">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <x-stars :rating="$existingReview->rating" class="h-3.5 w-3.5" />
                                         <span class="text-xs font-semibold text-forest">Ulasan Anda</span>
@@ -144,12 +247,18 @@
                                     @if ($existingReview->comment)
                                         <p class="mt-1.5 text-xs leading-relaxed text-charcoal/75">{{ $existingReview->comment }}</p>
                                     @endif
+                                    @if ($existingReview->photo_path)
+                                        <img src="{{ Storage::disk('public')->url($existingReview->photo_path) }}" alt="Foto ulasan" class="mt-2 h-20 w-20 rounded-lg border border-line object-cover">
+                                    @endif
+                                    @if ($existingReview->seller_reply)
+                                        <p class="mt-2 rounded-lg bg-white px-2.5 py-1.5 text-xs text-forest"><strong>Balasan {{ $part->business->name }}:</strong> {{ $existingReview->seller_reply }}</p>
+                                    @endif
                                 </div>
                             @elseif ($part->status === 'completed')
-                                <div x-data="{ open: false }" class="mt-3">
+                                <div x-data="{ open: false }">
                                     <button type="button" @click="open = !open" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline"><x-icon name="star" class="h-3.5 w-3.5" /> Beri ulasan</button>
                                     <div x-cloak x-show="open" x-transition class="mt-2 rounded-xl border border-line bg-ivory p-4">
-                                        <form method="POST" action="{{ route('reviews.store', $order) }}" class="space-y-3">
+                                        <form method="POST" action="{{ route('reviews.store', $order) }}" enctype="multipart/form-data" class="space-y-3">
                                             @csrf
                                             <input type="hidden" name="business_id" value="{{ $part->business_id }}">
                                             <div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
@@ -166,6 +275,10 @@
                                                     <label for="comment-{{ $part->business_id }}" class="label">Ulasan <span class="font-normal text-muted">(opsional)</span></label>
                                                     <input id="comment-{{ $part->business_id }}" name="comment" type="text" maxlength="500" value="{{ old('comment') }}" class="input" placeholder="Ceritakan pengalaman Anda.">
                                                 </div>
+                                            </div>
+                                            <div>
+                                                <label class="label">Foto ulasan <span class="font-normal text-muted">(opsional)</span></label>
+                                                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="input text-xs">
                                             </div>
                                             @error('rating')<p class="error-text">{{ $message }}</p>@enderror
                                             @error('comment')<p class="error-text">{{ $message }}</p>@enderror
@@ -185,7 +298,23 @@
                     </div>
                     <p class="mt-2 text-xs text-muted">Metode: {{ $order->paymentLabel() }}</p>
 
-                    @if ($order->payment_method === 'transfer')
+                    @if ($order->payment_method === 'sandbox')
+                        @if ($order->isPaid())
+                            <div class="mt-3 rounded-xl border border-forest/20 bg-sage/50 p-4 text-xs text-forest">
+                                <p class="font-semibold">Pembayaran RANAYA Pay (Sandbox) berhasil</p>
+                                <p class="mt-1">Kanal: {{ strtoupper((string) $order->sandbox_channel) }} · Ref: <span class="font-mono">{{ $order->sandbox_reference }}</span></p>
+                                <p class="mt-1 text-muted">Dana ditahan di escrow RANAYA dan otomatis diteruskan ke saldo UMKM setelah pesanan selesai.</p>
+                            </div>
+                        @elseif ($order->status !== 'cancelled')
+                            <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
+                                <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui RANAYA Pay (Sandbox)</p>
+                                <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulator.</p>
+                                <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
+                                    <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang (Sandbox)
+                                </a>
+                            </div>
+                        @endif
+                    @elseif ($order->payment_method === 'transfer')
                         <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan ini dibayar per UMKM. Transfer sesuai nominal bagian masing-masing, lalu unggah bukti untuk bagian tersebut.</p>
 
                         @if ($order->payment_deadline_at && ! in_array($order->status, ['cancelled', 'completed'], true))
@@ -279,7 +408,7 @@
                             </div>
                         @endforeach
                     @elseif (! $order->isPaid())
-                        <p class="mt-4 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">Bayar tunai saat pesanan diambil atau diantar. Status lunas diperbarui UMKM setelah pesanan selesai.</p>
+                        <p class="mt-4 rounded-xl bg-amber/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-600">Bayar tunai saat pesanan diambil atau diantar. Status lunas ditandai UMKM setelah uang tunai diterima.</p>
                     @endif
                 </section>
             </div>
@@ -292,6 +421,12 @@
                             <dt class="text-muted">Subtotal produk</dt>
                             <dd class="font-medium text-charcoal">{{ rupiah($order->items->sum('subtotal')) }}</dd>
                         </div>
+                        @if ((float) $order->discount_amount > 0)
+                            <div class="flex justify-between gap-3 text-forest">
+                                <dt>Diskon ({{ $order->voucher_code }})</dt>
+                                <dd class="font-medium">−{{ rupiah($order->discount_amount) }}</dd>
+                            </div>
+                        @endif
                         <div class="flex justify-between gap-3">
                             <dt class="text-muted">Ongkos kirim</dt>
                             <dd class="font-medium text-charcoal">{{ $order->shippingTotal() > 0 ? rupiah($order->shippingTotal()) : 'Gratis' }}</dd>

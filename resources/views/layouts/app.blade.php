@@ -70,6 +70,9 @@
                             @if (auth()->user()->isCustomer())
                                 <a href="{{ route('orders.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="package" class="h-4 w-4" /> Pesanan saya</a>
                                 <a href="{{ route('demands.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="clipboard-list" class="h-4 w-4" /> Permintaan saya</a>
+                                <a href="{{ route('wishlist.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="heart" class="h-4 w-4" /> Favorit &amp; toko</a>
+                                <a href="{{ route('chat.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="message-square" class="h-4 w-4" /> Pesan masuk</a>
+                                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="user" class="h-4 w-4" /> Profil &amp; alamat</a>
                             @elseif (auth()->user()->isUmkm())
                                 <a href="{{ route('umkm.dashboard') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="layout-dashboard" class="h-4 w-4" /> Dashboard UMKM</a>
                             @else
@@ -112,8 +115,11 @@
                 @auth
                     <a href="{{ route('notifications.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Notifikasi</a>
                     @if (auth()->user()->isCustomer())
-                        <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ array_sum(session('cart', [])) }})</a>
+                        <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ app(\App\Services\CartService::class)->count() }})</a>
                         <a href="{{ route('orders.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesanan saya</a>
+                        <a href="{{ route('wishlist.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Favorit &amp; toko</a>
+                        <a href="{{ route('chat.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesan masuk</a>
+                        <a href="{{ route('profile.edit') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Profil &amp; alamat</a>
                     @elseif (auth()->user()->isUmkm())
                         <a href="{{ route('umkm.dashboard') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Dashboard UMKM</a>
                     @else

@@ -27,6 +27,7 @@ return [
 
     'shipping_fee' => [
         'transfer' => 15000,
+        'sandbox' => 15000,
         'cod' => 10000,
     ],
 

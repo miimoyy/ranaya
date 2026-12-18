@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class OrderDispute extends Model
+{
+    public const STATUS_OPEN = 'open';
+
+    public const STATUS_SELLER_RESPONDED = 'seller_responded';
+
+    public const STATUS_RESOLVED_REFUND = 'resolved_refund';
+
+    public const STATUS_RESOLVED_REJECTED = 'resolved_rejected';
+
+    public const STATUS_CLOSED = 'closed';
+
+    protected $fillable = [
+        'order_id',
+        'order_business_id',
+        'user_id',
+        'business_id',
+        'reason',
+        'description',
+        'evidence_path',
+        'resolution_type',
+        'status',
+        'seller_response',
+        'admin_note',
+        'resolved_by',
+        'resolved_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'resolved_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function reasonLabels(): array
+    {
+        return [
+            'barang_rusak' => 'Barang rusak / cacat',
+            'tidak_sesuai' => 'Produk tidak sesuai pesanan',
+            'kurang_jumlah' => 'Jumlah barang kurang',
+            'belum_diterima' => 'Pesanan belum diterima',
+            'lainnya' => 'Kendala lainnya',
+        ];
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function orderBusiness(): BelongsTo
+    {
+        return $this->belongsTo(OrderBusiness::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function business(): BelongsTo
+    {
+        return $this->belongsTo(BusinessProfile::class, 'business_id');
+    }
+
+    public function resolver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, [self::STATUS_OPEN, self::STATUS_SELLER_RESPONDED], true);
+    }
+
+    public function reasonLabel(): string
+    {
+        return self::reasonLabels()[$this->reason] ?? $this->reason;
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_SELLER_RESPONDED => 'Ditanggapi UMKM',
+            self::STATUS_RESOLVED_REFUND => 'Disetujui (Refund)',
+            self::STATUS_RESOLVED_REJECTED => 'Ditolak admin',
+            self::STATUS_CLOSED => 'Ditutup',
+            default => 'Menunggu tinjauan',
+        };
+    }
+
+    public function statusColor(): string
+    {
+        return match ($this->status) {
+            self::STATUS_RESOLVED_REFUND, self::STATUS_CLOSED => 'forest',
+            self::STATUS_RESOLVED_REJECTED => 'red',
+            default => 'amber',
+        };
+    }
+}

@@ -1,6 +1,6 @@
 @props(['class' => 'relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest transition-colors hover:border-forest/30'])
 
-@php $cartCount = array_sum(session('cart', [])); @endphp
+@php $cartCount = app(\App\Services\CartService::class)->count(); @endphp
 
 <a
     href="{{ route('cart.index') }}"

@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class BusinessProfile extends Model
 {
     /** @use HasFactory<BusinessProfileFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     public const STATUS_PENDING = 'pending';
 
@@ -43,6 +44,13 @@ class BusinessProfile extends Model
         'suspended_at',
         'saran_harga_aktif',
         'target_margin',
+        'is_on_holiday',
+        'holiday_note',
+        'pending_balance',
+        'available_balance',
+        'rating_avg',
+        'reviews_count',
+        'completed_orders_count',
         'approved_at',
     ];
 
@@ -50,7 +58,13 @@ class BusinessProfile extends Model
     {
         return [
             'saran_harga_aktif' => 'boolean',
+            'is_on_holiday' => 'boolean',
             'target_margin' => 'integer',
+            'pending_balance' => 'decimal:2',
+            'available_balance' => 'decimal:2',
+            'rating_avg' => 'float',
+            'reviews_count' => 'integer',
+            'completed_orders_count' => 'integer',
             'latitude' => 'float',
             'longitude' => 'float',
             'approved_at' => 'datetime',
@@ -108,6 +122,31 @@ class BusinessProfile extends Model
         return $this->hasMany(Review::class, 'business_id')->latest();
     }
 
+    public function followers(): HasMany
+    {
+        return $this->hasMany(BusinessFollow::class, 'business_id');
+    }
+
+    public function walletTransactions(): HasMany
+    {
+        return $this->hasMany(WalletTransaction::class, 'business_id')->latest();
+    }
+
+    public function payoutRequests(): HasMany
+    {
+        return $this->hasMany(PayoutRequest::class, 'business_id')->latest();
+    }
+
+    public function vouchers(): HasMany
+    {
+        return $this->hasMany(Voucher::class, 'business_id')->latest();
+    }
+
+    public function bundles(): HasMany
+    {
+        return $this->hasMany(ProductBundle::class, 'business_id')->latest();
+    }
+
     public function averageRating(): ?float
     {
         $average = $this->reviews()->avg('rating');
@@ -118,6 +157,19 @@ class BusinessProfile extends Model
     public function reviewsCount(): int
     {
         return $this->reviews()->count();
+    }
+
+    public function syncCachedMetrics(): void
+    {
+        $avg = $this->reviews()->avg('rating');
+        $count = $this->reviews()->count();
+        $completed = $this->orderParts()->where('status', Order::STATUS_COMPLETED)->count();
+
+        $this->update([
+            'rating_avg' => $avg === null ? 0 : round((float) $avg, 2),
+            'reviews_count' => $count,
+            'completed_orders_count' => $completed,
+        ]);
     }
 
     public function isApproved(): bool

@@ -355,10 +355,16 @@ class InsightService
 
     public function matchingDemands(BusinessProfile $business): Builder
     {
+        $city = mb_strtolower(normalize_city($business->city));
+
         return DemandRequest::query()
             ->where('status', DemandRequest::STATUS_OPEN)
+            ->whereDate('deadline', '>=', today()->toDateString())
             ->where('category_id', $business->category_id)
-            ->where('city', $business->city);
+            ->where(function (Builder $query) use ($city): void {
+                $query->whereRaw('LOWER(TRIM(city)) = ?', [$city])
+                    ->orWhereRaw('LOWER(TRIM(city)) = ?', ['kota '.$city]);
+            });
     }
 
     private function completedItems(BusinessProfile $business): Builder
@@ -369,7 +375,8 @@ class InsightService
                     ->on('order_businesses.business_id', '=', 'order_items.business_id');
             })
             ->where('order_items.business_id', $business->id)
-            ->where('order_businesses.status', Order::STATUS_COMPLETED);
+            ->where('order_businesses.status', Order::STATUS_COMPLETED)
+            ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID);
     }
 
     /**

@@ -27,9 +27,12 @@ class BusinessController extends Controller
             'business' => $business,
             'products' => $products,
             'frozen' => $frozen,
-            'reviews' => $business->reviews()->with('customer')->take(6)->get(),
+            'reviews' => $business->reviews()->with('customer')->take(12)->get(),
             'averageRating' => $business->averageRating(),
             'reviewCount' => $business->reviewsCount(),
+            'followersCount' => $business->followers()->count(),
+            'isFollowing' => auth()->check() && $business->followers()->where('user_id', auth()->id())->exists(),
+            'bundles' => $business->bundles()->with(['items.product', 'partnerBusiness'])->where('is_active', true)->get(),
         ]);
     }
 }

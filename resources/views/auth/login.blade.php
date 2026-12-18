@@ -33,6 +33,7 @@
                 <input type="checkbox" name="remember" value="1" class="h-4 w-4 rounded border-line text-forest focus:ring-forest/30">
                 Ingat saya
             </label>
+            <a href="{{ route('password.request') }}" class="link text-xs">Lupa kata sandi?</a>
         </div>
 
         <button type="submit" class="btn-primary w-full">Masuk</button>

@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\BusinessProfile;
 use App\Models\BusinessSanction;
 use App\Models\Category;
+use App\Models\Conversation;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
 use App\Models\FinancialTransaction;
@@ -12,13 +13,19 @@ use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderItem;
+use App\Models\PlatformSetting;
 use App\Models\Product;
+use App\Models\ProductBundle;
+use App\Models\ProductVariant;
 use App\Models\Report;
 use App\Models\Review;
 use App\Models\User;
+use App\Models\UserAddress;
+use App\Models\Voucher;
 use App\Notifications\SystemNotification;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
@@ -235,13 +242,27 @@ class DatabaseSeeder extends Seeder
             'updated_at' => now()->subDays(3),
         ]);
 
-        $imageByCategory = ['hampers-hadiah' => 'images/catalog/hampers.svg',
+        $sourceImages = [
+            'hampers-hadiah' => 'images/catalog/hampers.svg',
             'makanan-kue' => 'images/catalog/cake.svg',
             'kemasan-cetak' => 'images/catalog/packaging.svg',
             'kerajinan' => 'images/catalog/craft.svg',
             'minuman' => 'images/catalog/drinks.svg',
             'dekorasi-pesta' => 'images/catalog/party.svg',
         ];
+
+        $imageByCategory = [];
+
+        foreach ($sourceImages as $slug => $relativePath) {
+            $sourceFile = public_path($relativePath);
+            $targetPath = 'products/demo-'.basename($relativePath);
+
+            if (is_file($sourceFile)) {
+                Storage::disk('public')->put($targetPath, file_get_contents($sourceFile) ?: '');
+            }
+
+            $imageByCategory[$slug] = $targetPath;
+        }
 
         $productData = [
             'umkm@ranaya.id' => [
@@ -708,5 +729,88 @@ class DatabaseSeeder extends Seeder
             route('admin.businesses.show', $suspendedBusiness),
             'store',
         ));
+
+        PlatformSetting::setValue('platform_fee_percent', 5);
+        PlatformSetting::setValue('shipping_base_fee', 8000);
+        PlatformSetting::setValue('shipping_per_km_fee', 2000);
+        PlatformSetting::setValue('platform_bank_name', 'BCA');
+        PlatformSetting::setValue('platform_account_number', '8800123456');
+        PlatformSetting::setValue('platform_account_holder', 'PT Ranaya Ekonomi Lokal');
+
+        UserAddress::create([
+            'user_id' => $ani->id,
+            'label' => 'Rumah',
+            'recipient_name' => $ani->name,
+            'phone' => $ani->phone ?? '081234567890',
+            'address' => 'Jl. Pajajaran Indah V No. 12, Bogor Timur',
+            'city' => 'Bogor',
+            'latitude' => -6.6050,
+            'longitude' => 106.8150,
+            'is_default' => true,
+        ]);
+
+        $hampersKopi = $products['Hampers Kopi Lokal'] ?? null;
+        if ($hampersKopi) {
+            ProductVariant::create([
+                'product_id' => $hampersKopi->id,
+                'name' => 'Box Reguler (250g)',
+                'sku' => 'HKL-REG',
+                'price' => 150000,
+                'stock' => 12,
+                'is_active' => true,
+            ]);
+            ProductVariant::create([
+                'product_id' => $hampersKopi->id,
+                'name' => 'Box Eksklusif (+Tumbler)',
+                'sku' => 'HKL-EKS',
+                'price' => 215000,
+                'stock' => 8,
+                'is_active' => true,
+            ]);
+        }
+
+        Voucher::create([
+            'business_id' => null,
+            'code' => 'RANAYABOGOR',
+            'name' => 'Promo UMKM Bogor Rp 15.000',
+            'type' => Voucher::TYPE_FIXED,
+            'value' => 15000,
+            'min_order' => 100000,
+            'is_active' => true,
+        ]);
+
+        $kopiProduct = $products['Kopi Robusta Cipaku 250g'] ?? null;
+        $boxProduct = $products['Paket Box Hampers 10 pcs'] ?? null;
+        if ($kopiProduct && $boxProduct) {
+            $bundle = ProductBundle::create([
+                'business_id' => $businesses['umkm@ranaya.id']->id,
+                'partner_business_id' => $businesses['kopi@ranaya.id']->id,
+                'name' => 'Paket Kolaborasi Kopi & Kemasan Bogor',
+                'slug' => 'paket-kolaborasi-kopi-kemasan',
+                'description' => 'Kolaborasi antar-UMKM Bogor: kopi robusta pilihan dengan kemasan box kraft eksklusif.',
+                'bundle_price' => 95000,
+                'is_active' => true,
+            ]);
+            $bundle->items()->create(['product_id' => $kopiProduct->id, 'quantity' => 1]);
+            $bundle->items()->create(['product_id' => $boxProduct->id, 'quantity' => 1]);
+        }
+
+        $conv = Conversation::create([
+            'user_id' => $ani->id,
+            'business_id' => $businesses['umkm@ranaya.id']->id,
+            'last_message_at' => now()->subMinutes(15),
+        ]);
+        $conv->messages()->create([
+            'sender_id' => $ani->id,
+            'body' => 'Halo Rina Hampers, apakah bisa custom kartu ucapan untuk acara kantor minggu depan?',
+        ]);
+        $conv->messages()->create([
+            'sender_id' => $businesses['umkm@ranaya.id']->user_id,
+            'body' => 'Halo Bu Ani, bisa sekali! Silakan kirim teks ucapannya lewat catatan pesanan ya.',
+        ]);
+
+        foreach ($businesses as $b) {
+            $b->syncCachedMetrics();
+        }
     }
 }

@@ -58,12 +58,19 @@ class SmokePagesTest extends TestCase
             route('umkm.products.index'),
             route('umkm.products.create'),
             route('umkm.products.edit', $product),
+            route('umkm.products.movements', $product),
+            route('umkm.bundles.index'),
+            route('umkm.vouchers.index'),
             route('umkm.orders.index'),
+            route('umkm.orders.deliveries'),
             route('umkm.orders.show', $order),
             route('umkm.demands.index'),
             route('umkm.demands.show', $demand),
+            route('umkm.reviews.index'),
+            route('umkm.wallet.index'),
             route('umkm.finance.index'),
             route('umkm.settings.edit'),
+            route('chat.index'),
         ] as $url) {
             $this->actingAs($user)->get($url)->assertOk();
         }
@@ -94,10 +101,15 @@ class SmokePagesTest extends TestCase
         foreach ([
             route('admin.dashboard'),
             route('admin.businesses.index'),
+            route('admin.categories.index'),
             route('admin.products.index'),
             route('admin.demands.index'),
             route('admin.orders.index'),
             route('admin.orders.show', $order),
+            route('admin.payouts.index'),
+            route('admin.disputes.index'),
+            route('admin.settings.edit'),
+            route('admin.audit-logs.index'),
         ] as $url) {
             $this->actingAs($admin)->get($url)->assertOk();
         }
@@ -146,6 +158,9 @@ class SmokePagesTest extends TestCase
             route('demands.index'),
             route('demands.create'),
             route('demands.show', $demand),
+            route('profile.edit'),
+            route('wishlist.index'),
+            route('chat.index'),
         ] as $url) {
             $this->actingAs($customer)->get($url)->assertOk();
         }

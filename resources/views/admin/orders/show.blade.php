@@ -38,6 +38,22 @@
                 @if ($order->demandRequest)
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">Dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest->title }}</span> · {{ compact_number($order->demandRequest->quantity) }} unit.</p>
                 @endif
+
+                @if ((float) $order->refund_due > 0)
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+                        <div>
+                            <p class="font-semibold">Perlu dikembalikan ke customer: {{ rupiah($order->refund_due) }}</p>
+                            <p class="mt-0.5">Status refund: {{ $order->refundStatusLabel() }}</p>
+                        </div>
+                        @if ($order->refund_status === 'pending')
+                            <form method="POST" action="{{ route('admin.orders.refunded', $order) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Tandai sudah dikembalikan</button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
             </section>
 
             @foreach ($order->orderBusinesses as $part)

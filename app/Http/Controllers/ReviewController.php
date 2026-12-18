@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BusinessProfile;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Review;
 use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ class ReviewController extends Controller
             'business_id' => ['required', 'exists:business_profiles,id'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:500'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], [
             'rating.required' => 'Pilih rating bintang 1 sampai 5.',
             'rating.min' => 'Rating minimal 1 bintang.',
@@ -28,6 +30,7 @@ class ReviewController extends Controller
         ], [
             'rating' => 'rating',
             'comment' => 'ulasan',
+            'photo' => 'foto ulasan',
         ]);
 
         $completedPart = $order->orderBusinesses()
@@ -52,20 +55,37 @@ class ReviewController extends Controller
             ]);
         }
 
+        $photoPath = $request->hasFile('photo')
+            ? $request->file('photo')->store('reviews', 'public')
+            : null;
+
         Review::create([
             'order_id' => $order->id,
             'business_id' => $validated['business_id'],
             'user_id' => $request->user()->id,
             'rating' => $validated['rating'],
             'comment' => $validated['comment'] ?? null,
+            'photo_path' => $photoPath,
         ]);
 
         $business = BusinessProfile::query()->find($validated['business_id']);
+        $business?->syncCachedMetrics();
+
+        if ($business) {
+            $productIds = $order->items()
+                ->where('business_id', $business->id)
+                ->whereNotNull('product_id')
+                ->pluck('product_id');
+
+            Product::query()->whereIn('id', $productIds)->update([
+                'rating_avg' => $business->fresh()->rating_avg,
+            ]);
+        }
 
         $business?->user?->notify(new SystemNotification(
             'Ulasan baru '.$validated['rating'].' bintang',
             $request->user()->name.' memberi ulasan untuk pesanan '.$order->code.($validated['comment'] ? ': "'.str($validated['comment'])->limit(80).'"' : '.'),
-            route('businesses.show', $business),
+            route('umkm.reviews.index'),
             'star',
         ));
 

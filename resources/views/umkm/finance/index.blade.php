@@ -76,7 +76,7 @@
                 </div>
 
                 <button type="submit" class="btn-primary w-full">Simpan transaksi</button>
-                <p class="text-xs leading-relaxed text-muted">Omzet penjualan dihitung otomatis dari pesanan selesai. Catat di sini hanya pemasukan lain atau pengeluaran.</p>
+                <p class="text-xs leading-relaxed text-muted">Omzet penjualan RANAYA sudah dihitung otomatis dari pesanan selesai &amp; lunas. Catat di sini hanya pemasukan di luar RANAYA (penjualan offline/bazar) atau pengeluaran operasional.</p>
             </form>
         </section>
     </div>

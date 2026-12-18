@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\OrderDispute;
+use App\Notifications\SystemNotification;
+use App\Services\OrderService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class DisputeController extends Controller
+{
+    public function index(): View
+    {
+        $disputes = OrderDispute::query()
+            ->with(['order', 'orderBusiness', 'customer', 'business'])
+            ->latest()
+            ->paginate(15);
+
+        return view('admin.disputes.index', [
+            'disputes' => $disputes,
+        ]);
+    }
+
+    public function resolveRefund(Request $request, OrderDispute $dispute, OrderService $orders): RedirectResponse
+    {
+        abort_unless($dispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
+
+        $validated = $request->validate([
+            'admin_note' => ['required', 'string', 'max:500'],
+        ], [], ['admin_note' => 'catatan keputusan']);
+
+        $dispute->load(['order', 'orderBusiness', 'customer', 'business.user']);
+
+        if ($dispute->order && $dispute->orderBusiness) {
+            $orders->refundDisputedPart($dispute->order, $dispute->orderBusiness);
+        }
+
+        $dispute->update([
+            'status' => OrderDispute::STATUS_RESOLVED_REFUND,
+            'admin_note' => $validated['admin_note'],
+            'resolved_by' => $request->user()->id,
+            'resolved_at' => now(),
+        ]);
+
+        AuditLog::record('dispute.resolved_refund', $dispute, ['order' => $dispute->order?->code]);
+
+        $dispute->customer?->notify(new SystemNotification(
+            'Komplain '.$dispute->order?->code.' disetujui',
+            'Admin menyetujui pengembalian dana. '.$validated['admin_note'],
+            route('orders.show', $dispute->order),
+            'check-circle-2',
+        ));
+
+        $dispute->business?->user?->notify(new SystemNotification(
+            'Keputusan sengketa '.$dispute->order?->code,
+            'Admin menyetujui refund customer. '.$validated['admin_note'],
+            route('umkm.orders.show', $dispute->order),
+            'shield-alert',
+        ));
+
+        return back()->with('success', 'Sengketa diselesaikan dengan pengembalian dana (refund).');
+    }
+
+    public function reject(Request $request, OrderDispute $dispute): RedirectResponse
+    {
+        abort_unless($dispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
+
+        $validated = $request->validate([
+            'admin_note' => ['required', 'string', 'max:500'],
+        ], [], ['admin_note' => 'catatan keputusan']);
+
+        $dispute->update([
+            'status' => OrderDispute::STATUS_RESOLVED_REJECTED,
+            'admin_note' => $validated['admin_note'],
+            'resolved_by' => $request->user()->id,
+            'resolved_at' => now(),
+        ]);
+
+        AuditLog::record('dispute.rejected', $dispute, ['order' => $dispute->order?->code]);
+
+        $dispute->customer?->notify(new SystemNotification(
+            'Komplain '.$dispute->order?->code.' ditutup',
+            'Admin menolak pengajuan komplain: '.$validated['admin_note'],
+            route('orders.show', $dispute->order),
+            'x-circle',
+        ));
+
+        return back()->with('success', 'Komplain ditolak dan ditutup.');
+    }
+}

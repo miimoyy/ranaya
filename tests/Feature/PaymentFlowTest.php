@@ -211,7 +211,7 @@ class PaymentFlowTest extends TestCase
         $this->assertSame('paid', $order->fresh()->payment_status);
     }
 
-    public function test_cod_part_is_paid_when_the_part_is_completed(): void
+    public function test_cod_part_is_paid_only_after_cash_received_confirmation(): void
     {
         $business = BusinessProfile::factory()->create();
         [, $order, [$part]] = $this->makeOrder([$business], ['payment_method' => 'cod']);
@@ -221,6 +221,13 @@ class PaymentFlowTest extends TestCase
                 ->patch(route('umkm.orders.status', $order), ['status' => $status])
                 ->assertRedirect();
         }
+
+        $this->assertSame(OrderBusiness::PAYMENT_UNPAID, $part->fresh()->payment_status);
+        $this->assertSame('unpaid', $order->fresh()->payment_status);
+
+        $this->actingAs($business->user)
+            ->patch(route('umkm.orders.payment.cod', $order))
+            ->assertRedirect();
 
         $this->assertSame(OrderBusiness::PAYMENT_PAID, $part->fresh()->payment_status);
         $this->assertSame('paid', $order->fresh()->payment_status);

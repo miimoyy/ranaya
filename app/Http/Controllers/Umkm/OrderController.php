@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Umkm;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderDispute;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -44,6 +47,43 @@ class OrderController extends Controller
         ]);
     }
 
+    public function deliveries(Request $request): View
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+
+        $orders = Order::query()
+            ->with(['customer', 'items', 'orderBusinesses'])
+            ->where('delivery_method', 'delivery')
+            ->whereHas('orderBusinesses', fn ($query) => $query
+                ->where('business_id', $business->id)
+                ->whereIn('status', [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED]))
+            ->latest()
+            ->paginate(15);
+
+        return view('umkm.orders.deliveries', [
+            'business' => $business,
+            'orders' => $orders,
+        ]);
+    }
+
+    public function packingSlip(Request $request, Order $order): Response
+    {
+        Gate::authorize('update', $order);
+
+        $business = $request->user()->businessProfile;
+        $order->load(['customer', 'items', 'orderBusinesses']);
+
+        $part = $order->orderBusinesses->firstWhere('business_id', $business->id);
+        $businessItems = $order->items->where('business_id', $business->id);
+
+        return Pdf::loadView('pdf.packing-slip', [
+            'business' => $business,
+            'order' => $order,
+            'part' => $part,
+            'businessItems' => $businessItems,
+        ])->setPaper('a5', 'portrait')->download('label-kirim-'.$order->code.'.pdf');
+    }
+
     /**
      * @return array{status?: ?string, dari?: ?string, sampai?: ?string}
      */
@@ -70,13 +110,14 @@ class OrderController extends Controller
         $order->refresh();
 
         $business = $request->user()->businessProfile;
-        $order->load(['customer', 'items.product', 'orderBusinesses.business']);
+        $order->load(['customer', 'items.product', 'orderBusinesses.business', 'disputes']);
 
         return view('umkm.orders.show', [
             'business' => $business,
             'order' => $order,
             'part' => $order->orderBusinesses->firstWhere('business_id', $business->id),
             'businessItems' => $order->items->where('business_id', $business->id),
+            'disputes' => $order->disputes->where('business_id', $business->id),
         ]);
     }
 
@@ -88,10 +129,22 @@ class OrderController extends Controller
 
         $validated = $request->validate([
             'status' => ['required', 'in:processing,shipped,completed,cancelled'],
-        ], [], ['status' => 'status pesanan']);
+            'courier_name' => ['nullable', 'string', 'max:80'],
+            'tracking_number' => ['nullable', 'string', 'max:100'],
+            'delivery_notes' => ['nullable', 'string', 'max:300'],
+        ], [], [
+            'status' => 'status pesanan',
+            'courier_name' => 'kurir / pengantar',
+            'tracking_number' => 'nomor resi',
+            'delivery_notes' => 'catatan pengiriman',
+        ]);
 
         $orders->expireOverdueOrders($order);
-        $orders->updatePartStatus($order->fresh(), $business, $validated['status']);
+        $orders->updatePartStatus($order->fresh(), $business, $validated['status'], [
+            'courier_name' => $validated['courier_name'] ?? null,
+            'tracking_number' => $validated['tracking_number'] ?? null,
+            'delivery_notes' => $validated['delivery_notes'] ?? null,
+        ]);
 
         $part = $order->orderBusinesses()
             ->where('business_id', $business->id)
@@ -126,6 +179,23 @@ class OrderController extends Controller
         return back()->with('success', 'Pembayaran bagian Anda dikonfirmasi.');
     }
 
+    public function confirmCodPayment(Request $request, Order $order, OrderService $orders): RedirectResponse
+    {
+        Gate::authorize('update', $order);
+
+        $business = $request->user()->businessProfile;
+        $orders->confirmCodCashReceived($order, $business);
+
+        $order->customer->notify(new SystemNotification(
+            'Pembayaran COD '.$order->code.' dicatat lunas',
+            $business->name.' menandai uang tunai COD telah diterima.',
+            route('orders.show', $order),
+            'banknote',
+        ));
+
+        return back()->with('success', 'Pembayaran COD ditandai lunas (uang tunai diterima).');
+    }
+
     public function rejectPayment(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
         Gate::authorize('update', $order);
@@ -141,5 +211,31 @@ class OrderController extends Controller
         ));
 
         return back()->with('success', 'Bukti transfer ditolak. Customer dapat mengunggah ulang.');
+    }
+
+    public function respondDispute(Request $request, Order $order, OrderDispute $dispute): RedirectResponse
+    {
+        Gate::authorize('update', $order);
+        $business = $request->user()->businessProfile;
+        abort_unless($dispute->order_id === $order->id && $dispute->business_id === $business->id, 403);
+        abort_unless($dispute->isOpen(), 422, 'Komplain ini sudah ditutup.');
+
+        $validated = $request->validate([
+            'seller_response' => ['required', 'string', 'min:5', 'max:1500'],
+        ], [], ['seller_response' => 'tanggapan UMKM']);
+
+        $dispute->update([
+            'seller_response' => $validated['seller_response'],
+            'status' => OrderDispute::STATUS_SELLER_RESPONDED,
+        ]);
+
+        $order->customer?->notify(new SystemNotification(
+            'Tanggapan komplain '.$order->code,
+            $business->name.' menanggapi komplain Anda. Admin akan membantu penyelesaian akhir jika diperlukan.',
+            route('orders.show', $order),
+            'message-square',
+        ));
+
+        return back()->with('success', 'Tanggapan komplain berhasil dikirim.');
     }
 }

@@ -37,6 +37,19 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
+                    <label for="owner_name" class="label">Nama pemilik akun <span class="font-normal text-muted">(opsional)</span></label>
+                    <input id="owner_name" name="owner_name" type="text" value="{{ old('owner_name', auth()->user()->name) }}" class="input">
+                    @error('owner_name')<p class="error-text">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label for="owner_phone" class="label">HP pemilik akun <span class="font-normal text-muted">(opsional)</span></label>
+                    <input id="owner_phone" name="owner_phone" type="tel" value="{{ old('owner_phone', auth()->user()->phone) }}" class="input">
+                    @error('owner_phone')<p class="error-text">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
                     <label for="category_id" class="label">Kategori usaha</label>
                     <select id="category_id" name="category_id" class="input" required>
                         @foreach ($categories as $category)
@@ -151,6 +164,26 @@
                     <input id="target_margin" name="target_margin" type="number" min="1" max="100" value="{{ old('target_margin', $business->target_margin) }}" class="input">
                     <p class="hint">Dipakai untuk menghitung saran harga jual.</p>
                     @error('target_margin')<p class="error-text">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-line bg-ivory p-4" x-data="{ libur: @js((bool) old('is_on_holiday', $business->is_on_holiday)) }">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <p class="text-sm font-semibold text-charcoal">Mode toko libur</p>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">Menonaktifkan pembelian produk baru sementara tanpa menghapus katalog Anda.</p>
+                    </div>
+                    <label class="relative inline-flex cursor-pointer items-center">
+                        <input type="checkbox" name="is_on_holiday" value="1" x-model="libur" class="peer sr-only" @checked(old('is_on_holiday', $business->is_on_holiday))>
+                        <span class="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-amber peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber"></span>
+                        <span class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
+                        <span class="sr-only">Aktifkan mode libur</span>
+                    </label>
+                </div>
+
+                <div class="mt-4" x-show="libur" x-cloak>
+                    <label for="holiday_note" class="label">Catatan libur untuk customer</label>
+                    <input id="holiday_note" name="holiday_note" type="text" value="{{ old('holiday_note', $business->holiday_note) }}" class="input bg-white" placeholder="Contoh: Tutup sementara sampai Senin depan">
                 </div>
             </div>
 

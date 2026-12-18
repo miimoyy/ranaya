@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     public const STATUS_PENDING = 'pending';
 
@@ -35,10 +36,19 @@ class Order extends Model
 
     public const PAYMENT_PAID = 'paid';
 
+    public const REFUND_NONE = 'none';
+
+    public const REFUND_PENDING = 'pending';
+
+    public const REFUND_REFUNDED = 'refunded';
+
     protected $fillable = [
         'user_id',
         'demand_request_id',
         'demand_offer_id',
+        'voucher_id',
+        'voucher_code',
+        'discount_amount',
         'code',
         'source',
         'status',
@@ -46,9 +56,17 @@ class Order extends Model
         'payment_status',
         'payment_deadline_at',
         'payment_proof',
+        'sandbox_channel',
+        'sandbox_reference',
+        'paid_at',
         'delivery_method',
         'shipping_address',
         'total',
+        'platform_fee_total',
+        'refund_due',
+        'refund_status',
+        'refunded_at',
+        'refunded_by',
         'deadline',
         'notes',
         'completed_at',
@@ -58,8 +76,13 @@ class Order extends Model
     {
         return [
             'total' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'platform_fee_total' => 'decimal:2',
+            'refund_due' => 'decimal:2',
             'deadline' => 'date',
             'payment_deadline_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'refunded_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }
@@ -94,6 +117,21 @@ class Order extends Model
         return $this->hasMany(Review::class);
     }
 
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(OrderDispute::class);
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
+    }
+
+    public function refundedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'refunded_by');
+    }
+
     public function statusLabel(): string
     {
         return match ($this->status) {
@@ -118,7 +156,11 @@ class Order extends Model
 
     public function paymentLabel(): string
     {
-        return $this->payment_method === 'cod' ? 'COD' : 'Transfer manual';
+        return match ($this->payment_method) {
+            'cod' => 'COD',
+            'sandbox' => 'RANAYA Pay (Sandbox)',
+            default => 'Transfer manual',
+        };
     }
 
     public function deliveryLabel(): string
@@ -133,10 +175,6 @@ class Order extends Model
 
     public function isFullyPaid(): bool
     {
-        if ($this->payment_method === 'cod') {
-            return $this->status === self::STATUS_COMPLETED;
-        }
-
         $parts = $this->relationLoaded('orderBusinesses')
             ? $this->orderBusinesses
             : $this->orderBusinesses()->get();
@@ -149,7 +187,7 @@ class Order extends Model
 
     public function isPaymentDeadlinePassed(): bool
     {
-        return $this->payment_method === 'transfer'
+        return in_array($this->payment_method, ['transfer', 'sandbox'], true)
             && $this->payment_deadline_at !== null
             && $this->payment_deadline_at->isPast();
     }
@@ -203,6 +241,15 @@ class Order extends Model
             self::PAYMENT_PAID => 'forest',
             self::PAYMENT_PARTIAL => 'amber',
             default => 'amber',
+        };
+    }
+
+    public function refundStatusLabel(): string
+    {
+        return match ($this->refund_status) {
+            self::REFUND_PENDING => 'Menunggu pengembalian dana',
+            self::REFUND_REFUNDED => 'Dana sudah dikembalikan',
+            default => 'Tidak ada',
         };
     }
 

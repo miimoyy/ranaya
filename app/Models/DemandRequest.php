@@ -70,7 +70,20 @@ class DemandRequest extends Model
 
     public function isOpen(): bool
     {
-        return $this->status === self::STATUS_OPEN;
+        return $this->status === self::STATUS_OPEN && ! $this->isPastDeadline();
+    }
+
+    public function isPastDeadline(): bool
+    {
+        return $this->deadline !== null && $this->deadline->lt(today());
+    }
+
+    public static function closeExpired(): int
+    {
+        return static::query()
+            ->where('status', self::STATUS_OPEN)
+            ->whereDate('deadline', '<', today()->toDateString())
+            ->update(['status' => self::STATUS_CANCELLED]);
     }
 
     public function statusLabel(): string

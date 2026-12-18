@@ -76,6 +76,9 @@
                                 </td>
                                 <td>
                                     <div class="flex items-center justify-end gap-1">
+                                        <a href="{{ route('umkm.products.movements', $product) }}" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-forest/5 hover:text-forest" title="Riwayat stok" aria-label="Riwayat stok {{ $product->name }}">
+                                            <x-icon name="history" class="h-4 w-4" />
+                                        </a>
                                         <a href="{{ route('umkm.products.edit', $product) }}" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-forest/5 hover:text-forest" aria-label="Edit {{ $product->name }}">
                                             <x-icon name="pencil" class="h-4 w-4" />
                                         </a>

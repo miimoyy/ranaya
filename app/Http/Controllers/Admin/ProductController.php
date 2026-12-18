@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Product;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -27,12 +29,44 @@ class ProductController extends Controller
         ]);
     }
 
-    public function toggle(Product $product): RedirectResponse
+    public function toggle(Request $request, Product $product): RedirectResponse
     {
+        $validated = $request->validate([
+            'moderation_reason' => ['nullable', 'string', 'max:500'],
+        ], [], ['moderation_reason' => 'alasan moderasi']);
+
+        $nextStatus = $product->isActive() ? Product::STATUS_INACTIVE : Product::STATUS_ACTIVE;
+        $reason = trim((string) ($validated['moderation_reason'] ?? ''));
+
+        if ($nextStatus === Product::STATUS_INACTIVE && $reason === '') {
+            $reason = 'Dinonaktifkan oleh admin saat moderasi produk.';
+        }
+
         $product->update([
-            'status' => $product->isActive() ? Product::STATUS_INACTIVE : Product::STATUS_ACTIVE,
+            'status' => $nextStatus,
+            'moderation_reason' => $nextStatus === Product::STATUS_INACTIVE ? $reason : null,
         ]);
 
-        return back()->with('success', "Produk {$product->name} berhasil diubah statusnya menjadi {$product->status}.");
+        $product->load('business.user');
+
+        $product->business?->user?->notify(new SystemNotification(
+            $nextStatus === Product::STATUS_INACTIVE
+                ? 'Produk '.$product->name.' dinonaktifkan'
+                : 'Produk '.$product->name.' diaktifkan kembali',
+            $nextStatus === Product::STATUS_INACTIVE
+                ? 'Alasan moderasi: '.$reason
+                : 'Produk Anda sudah aktif kembali di katalog.',
+            route('umkm.products.edit', $product),
+            $nextStatus === Product::STATUS_INACTIVE ? 'alert-triangle' : 'check-circle-2',
+        ));
+
+        AuditLog::record('product.moderated', $product, [
+            'status' => $nextStatus,
+            'reason' => $nextStatus === Product::STATUS_INACTIVE ? $reason : null,
+        ]);
+
+        $statusLabel = $nextStatus === Product::STATUS_ACTIVE ? 'Aktif' : 'Nonaktif';
+
+        return back()->with('success', "Produk {$product->name} berhasil diubah statusnya menjadi {$statusLabel}.");
     }
 }

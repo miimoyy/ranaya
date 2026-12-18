@@ -18,6 +18,8 @@ class DemandController extends Controller
 {
     public function index(Request $request): View
     {
+        DemandRequest::closeExpired();
+
         $demands = DemandRequest::query()
             ->with(['category'])
             ->withCount('offers')
@@ -57,8 +59,11 @@ class DemandController extends Controller
             'city' => 'kota',
         ]);
 
+        $normalizedCity = normalize_city($validated['city']);
+
         $demand = DemandRequest::create([
             ...$validated,
+            'city' => $normalizedCity,
             'user_id' => $request->user()->id,
             'status' => DemandRequest::STATUS_OPEN,
         ]);
@@ -70,7 +75,9 @@ class DemandController extends Controller
             ->whereHas('businessProfile', fn ($query) => $query
                 ->where('category_id', $demand->category_id)
                 ->where('status', BusinessProfile::STATUS_APPROVED))
-            ->get();
+            ->with('businessProfile')
+            ->get()
+            ->filter(fn (User $user): bool => normalize_city($user->businessProfile?->city) === $normalizedCity);
 
         foreach ($matchingUmkm as $umkm) {
             $umkm->notify(new SystemNotification(
@@ -86,8 +93,11 @@ class DemandController extends Controller
             ->with('success', 'Permintaan dipublikasikan. UMKM yang sesuai akan mengirim penawaran.');
     }
 
-    public function show(DemandRequest $demand): View
+    public function show(DemandRequest $demand): View|RedirectResponse
     {
+        DemandRequest::closeExpired();
+        $demand->refresh();
+
         Gate::authorize('view', $demand);
 
         $user = auth()->user();
@@ -127,5 +137,17 @@ class DemandController extends Controller
         return redirect()
             ->route('orders.show', $order)
             ->with('success', 'Penawaran dipilih. Pesanan otomatis dibuat.');
+    }
+
+    public function cancel(Request $request, DemandRequest $demand): RedirectResponse
+    {
+        abort_unless($demand->user_id === $request->user()->id, 403);
+        abort_unless($demand->status === DemandRequest::STATUS_OPEN, 422, 'Hanya permintaan berstatus terbuka yang dapat dibatalkan.');
+
+        $demand->update(['status' => DemandRequest::STATUS_CANCELLED]);
+
+        return redirect()
+            ->route('demands.show', $demand)
+            ->with('success', 'Permintaan berhasil dibatalkan.');
     }
 }

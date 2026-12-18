@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductVariant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -22,7 +23,7 @@ class ProductController extends Controller
         $business = $request->user()->businessProfile()->firstOrFail();
 
         $products = Product::query()
-            ->with(['category', 'primaryImage'])
+            ->with(['category', 'primaryImage', 'variants'])
             ->where('business_id', $business->id)
             ->when($request->filled('q'), fn ($query) => $query->where('name', 'like', '%'.$request->string('q').'%'))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
@@ -35,6 +36,23 @@ class ProductController extends Controller
             'products' => $products,
             'search' => $request->string('q')->toString(),
             'status' => $request->string('status')->toString(),
+        ]);
+    }
+
+    public function movements(Request $request, Product $product): View
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($product->business_id === $business->id, 403);
+
+        $movements = $product->inventoryMovements()
+            ->with('order')
+            ->latest()
+            ->paginate(20);
+
+        return view('umkm.products.movements', [
+            'business' => $business,
+            'product' => $product,
+            'movements' => $movements,
         ]);
     }
 
@@ -65,8 +83,11 @@ class ProductController extends Controller
                 'description' => $validated['description'] ?? null,
                 'cost_price' => $validated['cost_price'] ?? null,
                 'price' => $validated['price'],
+                'compare_at_price' => $validated['compare_at_price'] ?? null,
                 'stock' => $validated['stock'],
                 'status' => $validated['status'],
+                'is_preorder' => $request->boolean('is_preorder'),
+                'preorder_days' => $request->boolean('is_preorder') ? ($validated['preorder_days'] ?? 3) : null,
             ]);
 
             if ($product->stock > 0) {
@@ -79,6 +100,7 @@ class ProductController extends Controller
                 ]);
             }
 
+            $this->syncVariants($product, $validated['variants'] ?? []);
             $this->storeImages($product, $request->file('images', []));
 
             return $product;
@@ -96,7 +118,7 @@ class ProductController extends Controller
 
         return view('umkm.products.form', [
             'business' => $request->user()->businessProfile,
-            'product' => $product->load('images'),
+            'product' => $product->load(['images', 'variants']),
             'categories' => Category::query()->orderBy('name')->get(),
         ]);
     }
@@ -107,8 +129,22 @@ class ProductController extends Controller
 
         $validated = $this->validateProduct($request);
         $business = $request->user()->businessProfile;
+        $newImages = $request->file('images', []);
 
-        DB::transaction(function () use ($validated, $product, $business, $request): void {
+        $removeAll = $request->boolean('remove_images');
+        $removeIds = collect($validated['remove_image_ids'] ?? [])->map(fn ($id): int => (int) $id)->filter()->all();
+        $existingCount = $product->images()->count();
+        $removingCount = $removeAll
+            ? $existingCount
+            : ($removeIds !== [] ? $product->images()->whereIn('id', $removeIds)->count() : 0);
+
+        if (($existingCount - $removingCount + count($newImages)) > 4) {
+            return back()
+                ->withInput()
+                ->withErrors(['images' => 'Total foto produk maksimal 4 file. Hapus sebagian foto lama terlebih dahulu.']);
+        }
+
+        DB::transaction(function () use ($validated, $product, $business, $newImages, $removeAll, $removeIds, $request): void {
             $stockBefore = $product->stock;
 
             $product->update([
@@ -117,8 +153,12 @@ class ProductController extends Controller
                 'description' => $validated['description'] ?? null,
                 'cost_price' => $validated['cost_price'] ?? null,
                 'price' => $validated['price'],
+                'compare_at_price' => $validated['compare_at_price'] ?? null,
                 'stock' => $validated['stock'],
                 'status' => $validated['status'],
+                'is_preorder' => $request->boolean('is_preorder'),
+                'preorder_days' => $request->boolean('is_preorder') ? ($validated['preorder_days'] ?? 3) : null,
+                'moderation_reason' => null,
             ]);
 
             if ($stockBefore !== (int) $validated['stock']) {
@@ -133,14 +173,21 @@ class ProductController extends Controller
                 ]);
             }
 
-            $this->storeImages($product, $request->file('images', []));
+            $this->syncVariants($product, $validated['variants'] ?? []);
 
-            if ($request->boolean('remove_images')) {
+            if ($removeAll) {
                 $product->images()->get()->each(function (ProductImage $image): void {
                     Storage::disk('public')->delete($image->path);
                     $image->delete();
                 });
+            } elseif ($removeIds !== []) {
+                $product->images()->whereIn('id', $removeIds)->get()->each(function (ProductImage $image): void {
+                    Storage::disk('public')->delete($image->path);
+                    $image->delete();
+                });
             }
+
+            $this->storeImages($product, $newImages);
         });
 
         return redirect()
@@ -177,15 +224,27 @@ class ProductController extends Controller
             'description' => ['nullable', 'string', 'max:3000'],
             'cost_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'price' => ['required', 'numeric', 'min:100', 'max:999999999'],
+            'compare_at_price' => ['nullable', 'numeric', 'gt:price', 'max:999999999'],
             'stock' => ['required', 'integer', 'min:0', 'max:1000000'],
             'status' => ['required', 'in:active,inactive'],
+            'is_preorder' => ['nullable', 'boolean'],
+            'preorder_days' => ['nullable', 'integer', 'min:1', 'max:60'],
             'images' => ['nullable', 'array', 'max:4'],
             'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'remove_images' => ['nullable', 'boolean'],
+            'remove_image_ids' => ['nullable', 'array'],
+            'remove_image_ids.*' => ['integer'],
+            'variants' => ['nullable', 'array', 'max:15'],
+            'variants.*.id' => ['nullable', 'integer'],
+            'variants.*.name' => ['nullable', 'string', 'max:120'],
+            'variants.*.sku' => ['nullable', 'string', 'max:60'],
+            'variants.*.price' => ['nullable', 'numeric', 'min:100'],
+            'variants.*.stock' => ['nullable', 'integer', 'min:0'],
         ], [
             'name.required' => 'Nama produk wajib diisi.',
             'price.required' => 'Harga jual wajib diisi.',
             'price.min' => 'Harga minimal Rp 100.',
+            'compare_at_price.gt' => 'Harga coret harus lebih tinggi dari harga jual.',
             'images.*.image' => 'File foto harus berupa gambar.',
             'images.*.mimes' => 'Format foto harus JPG, PNG, atau WebP.',
             'images.*.max' => 'Ukuran foto maksimal 3 MB.',
@@ -195,10 +254,54 @@ class ProductController extends Controller
             'description' => 'deskripsi',
             'cost_price' => 'harga beli',
             'price' => 'harga jual',
+            'compare_at_price' => 'harga coret',
             'stock' => 'stok',
             'status' => 'status',
             'images' => 'foto produk',
         ]);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $variantsInput
+     */
+    private function syncVariants(Product $product, array $variantsInput): void
+    {
+        $keptIds = [];
+
+        foreach ($variantsInput as $row) {
+            $name = trim((string) ($row['name'] ?? ''));
+
+            if ($name === '') {
+                continue;
+            }
+
+            $variantId = isset($row['id']) ? (int) $row['id'] : null;
+            $payload = [
+                'name' => $name,
+                'sku' => trim((string) ($row['sku'] ?? '')) ?: null,
+                'price' => (float) ($row['price'] ?? $product->price),
+                'stock' => (int) ($row['stock'] ?? 0),
+                'is_active' => true,
+            ];
+
+            if ($variantId) {
+                $existing = ProductVariant::query()->where('product_id', $product->id)->find($variantId);
+
+                if ($existing) {
+                    $existing->update($payload);
+                    $keptIds[] = $existing->id;
+
+                    continue;
+                }
+            }
+
+            $created = $product->variants()->create($payload);
+            $keptIds[] = $created->id;
+        }
+
+        if ($product->variants()->exists()) {
+            $product->variants()->whereNotIn('id', $keptIds)->delete();
+        }
     }
 
     /**

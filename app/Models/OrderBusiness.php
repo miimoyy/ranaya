@@ -20,6 +20,14 @@ class OrderBusiness extends Model
 
     public const PAYMENT_REJECTED = 'rejected';
 
+    public const ESCROW_NONE = 'none';
+
+    public const ESCROW_HELD = 'held';
+
+    public const ESCROW_RELEASED = 'released';
+
+    public const ESCROW_REFUNDED = 'refunded';
+
     protected $fillable = [
         'order_id',
         'business_id',
@@ -27,12 +35,26 @@ class OrderBusiness extends Model
         'payment_status',
         'payment_proof',
         'shipping_fee',
+        'courier_name',
+        'tracking_number',
+        'delivery_notes',
+        'shipped_at',
+        'buyer_confirmed_at',
+        'auto_complete_at',
+        'platform_fee',
+        'seller_net_amount',
+        'escrow_status',
     ];
 
     protected function casts(): array
     {
         return [
             'shipping_fee' => 'integer',
+            'platform_fee' => 'decimal:2',
+            'seller_net_amount' => 'decimal:2',
+            'shipped_at' => 'datetime',
+            'buyer_confirmed_at' => 'datetime',
+            'auto_complete_at' => 'datetime',
         ];
     }
 

@@ -69,8 +69,14 @@ class UmkmOrderFlowTest extends TestCase
         $order->refresh();
 
         $this->assertSame(Order::STATUS_COMPLETED, $order->status);
-        $this->assertSame('paid', $order->payment_status);
+        $this->assertSame('unpaid', $order->payment_status);
         $this->assertNotNull($order->completed_at);
+
+        $this->actingAs($business->user)
+            ->patch(route('umkm.orders.payment.cod', $order))
+            ->assertRedirect();
+
+        $this->assertSame('paid', $order->fresh()->payment_status);
     }
 
     public function test_umkm_cannot_update_another_business_part(): void

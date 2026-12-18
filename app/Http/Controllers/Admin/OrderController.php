@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Order;
+use App\Notifications\SystemNotification;
 use App\Services\OrderService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -38,8 +41,30 @@ class OrderController extends Controller
         $orders->expireOverdueOrders($order);
         $order->refresh();
 
-        $order->load(['customer', 'items.business', 'orderBusinesses.business', 'demandRequest']);
+        $order->load(['customer', 'items.business', 'orderBusinesses.business', 'demandRequest', 'disputes']);
 
         return view('admin.orders.show', ['order' => $order]);
+    }
+
+    public function markRefunded(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
+
+        $order->update([
+            'refund_status' => Order::REFUND_REFUNDED,
+            'refunded_at' => now(),
+            'refunded_by' => $request->user()->id,
+        ]);
+
+        AuditLog::record('order.refunded', $order, ['refund_due' => $order->refund_due]);
+
+        $order->customer?->notify(new SystemNotification(
+            'Pengembalian dana '.$order->code.' selesai',
+            'Dana sebesar '.rupiah($order->refund_due).' telah ditransfer kembali oleh admin RANAYA.',
+            route('orders.show', $order),
+            'check-circle-2',
+        ));
+
+        return back()->with('success', 'Pengembalian dana ditandai sudah selesai.');
     }
 }

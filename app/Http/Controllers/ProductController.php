@@ -12,7 +12,7 @@ class ProductController extends Controller
     {
         abort_unless($product->isActive() && $product->business->isApproved(), 404);
 
-        $product->load(['images', 'business.category', 'category']);
+        $product->load(['images', 'business.category', 'category', 'activeVariants']);
 
         $related = Product::query()
             ->with(['business', 'primaryImage'])

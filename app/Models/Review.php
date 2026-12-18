@@ -13,12 +13,16 @@ class Review extends Model
         'user_id',
         'rating',
         'comment',
+        'photo_path',
+        'seller_reply',
+        'seller_replied_at',
     ];
 
     protected function casts(): array
     {
         return [
             'rating' => 'integer',
+            'seller_replied_at' => 'datetime',
         ];
     }
 

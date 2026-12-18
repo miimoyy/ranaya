@@ -24,6 +24,8 @@ class SettingsController extends Controller
         $business = $request->user()->businessProfile()->firstOrFail();
 
         $validated = $request->validate([
+            'owner_name' => ['nullable', 'string', 'max:100'],
+            'owner_phone' => ['nullable', 'string', 'max:30'],
             'name' => ['required', 'string', 'max:120'],
             'category_id' => ['required', 'exists:categories,id'],
             'description' => ['nullable', 'string', 'max:1500'],
@@ -39,6 +41,8 @@ class SettingsController extends Controller
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'saran_harga_aktif' => ['nullable', 'boolean'],
             'target_margin' => ['required', 'integer', 'min:1', 'max:100'],
+            'is_on_holiday' => ['nullable', 'boolean'],
+            'holiday_note' => ['nullable', 'string', 'max:255'],
         ], [
             'phone.required' => 'Nomor HP wajib diisi agar customer bisa menghubungi usaha.',
             'target_margin.max' => 'Target margin maksimal 100%.',
@@ -68,7 +72,7 @@ class SettingsController extends Controller
             'category_id' => $validated['category_id'],
             'description' => $validated['description'] ?? null,
             'address' => $validated['address'] ?? null,
-            'city' => $validated['city'],
+            'city' => normalize_city($validated['city']),
             'phone' => $validated['phone'],
             'payment_provider' => $validated['payment_provider'] ?? null,
             'payment_account_number' => $validated['payment_account_number'] ?? null,
@@ -77,6 +81,8 @@ class SettingsController extends Controller
             'longitude' => $validated['longitude'] ?? null,
             'saran_harga_aktif' => $request->boolean('saran_harga_aktif'),
             'target_margin' => $validated['target_margin'],
+            'is_on_holiday' => $request->boolean('is_on_holiday'),
+            'holiday_note' => $validated['holiday_note'] ?? null,
         ];
 
         if ($request->hasFile('photo')) {
@@ -102,10 +108,14 @@ class SettingsController extends Controller
 
         $business->update($attributes);
 
-        $request->user()->update([
-            'name' => $validated['name'],
-            'phone' => $validated['phone'],
-        ]);
+        $ownerUpdates = array_filter([
+            'name' => filled($validated['owner_name'] ?? null) ? $validated['owner_name'] : null,
+            'phone' => filled($validated['owner_phone'] ?? null) ? $validated['owner_phone'] : null,
+        ], fn ($value): bool => $value !== null);
+
+        if ($ownerUpdates !== []) {
+            $request->user()->update($ownerUpdates);
+        }
 
         return redirect()->route('umkm.settings.edit')->with('success', 'Profil usaha diperbarui.');
     }

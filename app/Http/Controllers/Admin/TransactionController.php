@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\Order;
+use App\Models\OrderBusiness;
+use App\Models\OrderItem;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -86,9 +88,23 @@ class TransactionController extends Controller
             $counts[$status] = (clone $base)->where('status', $status)->count();
         }
 
+        $orderIds = (clone $base)->pluck('id');
+
+        $completedRevenue = $orderIds->isEmpty()
+            ? 0.0
+            : (float) OrderItem::query()
+                ->join('order_businesses', function ($join): void {
+                    $join->on('order_businesses.order_id', '=', 'order_items.order_id')
+                        ->on('order_businesses.business_id', '=', 'order_items.business_id');
+                })
+                ->whereIn('order_items.order_id', $orderIds)
+                ->where('order_businesses.status', Order::STATUS_COMPLETED)
+                ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID)
+                ->sum('order_items.subtotal');
+
         return [
             'total' => (clone $base)->count(),
-            'completed_revenue' => (float) (clone $base)->where('status', Order::STATUS_COMPLETED)->sum('total'),
+            'completed_revenue' => $completedRevenue,
             'counts' => $counts,
         ];
     }

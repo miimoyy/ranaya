@@ -8,11 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     public const STATUS_ACTIVE = 'active';
 
@@ -25,8 +26,14 @@ class Product extends Model
         'description',
         'cost_price',
         'price',
+        'compare_at_price',
         'stock',
         'status',
+        'is_preorder',
+        'preorder_days',
+        'moderation_reason',
+        'rating_avg',
+        'sold_count',
     ];
 
     protected function casts(): array
@@ -34,7 +41,12 @@ class Product extends Model
         return [
             'cost_price' => 'decimal:2',
             'price' => 'decimal:2',
+            'compare_at_price' => 'decimal:2',
             'stock' => 'integer',
+            'is_preorder' => 'boolean',
+            'preorder_days' => 'integer',
+            'rating_avg' => 'float',
+            'sold_count' => 'integer',
         ];
     }
 
@@ -66,6 +78,43 @@ class Product extends Model
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class);
+    }
+
+    public function activeVariants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->where('is_active', true);
+    }
+
+    public function wishlists(): HasMany
+    {
+        return $this->hasMany(Wishlist::class);
+    }
+
+    public function totalStock(): int
+    {
+        $activeVariants = $this->relationLoaded('variants')
+            ? $this->variants->where('is_active', true)
+            : $this->activeVariants()->get();
+
+        if ($activeVariants->isNotEmpty()) {
+            return (int) $activeVariants->sum('stock');
+        }
+
+        return (int) $this->stock;
+    }
+
+    public function discountPercent(): ?int
+    {
+        if ($this->compare_at_price === null || (float) $this->compare_at_price <= (float) $this->price) {
+            return null;
+        }
+
+        return (int) round((((float) $this->compare_at_price - (float) $this->price) / (float) $this->compare_at_price) * 100);
     }
 
     public function isActive(): bool

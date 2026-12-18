@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BusinessProfile;
 use App\Models\BusinessSanction;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 class UserController extends Controller
@@ -102,5 +104,35 @@ class UserController extends Controller
         }
 
         return back()->with('success', "Akun {$user->name} diaktifkan kembali.");
+    }
+
+    public function storeAdmin(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->hasAdminPermission('super'), 403, 'Hanya Super Admin yang dapat menambah akun admin.');
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:150', 'unique:users,email'],
+            'password' => ['required', 'confirmed', Password::min(8)],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string', 'in:super,verification,finance,moderation'],
+        ], [], [
+            'name' => 'nama admin',
+            'email' => 'email',
+            'password' => 'kata sandi',
+        ]);
+
+        $admin = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => $validated['password'],
+            'role' => User::ROLE_ADMIN,
+            'admin_permissions' => $validated['permissions'] ?? ['verification', 'moderation'],
+            'status' => User::STATUS_ACTIVE,
+        ]);
+
+        AuditLog::record('admin.invited', $admin, ['email' => $admin->email]);
+
+        return back()->with('success', "Akun admin {$admin->name} berhasil ditambahkan.");
     }
 }

@@ -17,6 +17,9 @@
 
         @php
             $imageUrls = $product->images->map(fn ($image) => Storage::disk('public')->url($image->path))->values();
+            $variants = $product->activeVariants;
+            $firstVariant = $variants->first();
+            $discountPercent = $product->discountPercent();
         @endphp
 
         <div class="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
@@ -31,6 +34,9 @@
                     @endif
 
                     <span class="absolute left-4 top-4 rounded-full bg-ivory/95 px-3 py-1.5 text-xs font-semibold text-forest">{{ $product->category->name }}</span>
+                    @if ($discountPercent)
+                        <span class="absolute right-4 top-4 rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white">Hemat {{ $discountPercent }}%</span>
+                    @endif
                 </div>
 
                 @if ($imageUrls->count() > 1)
@@ -44,54 +50,109 @@
                 @endif
             </div>
 
-            <div>
-                <p class="eyebrow">{{ $product->business->name }}</p>
+            <div x-data="{
+                variants: @js($variants->map(fn ($v) => ['id' => $v->id, 'name' => $v->name, 'price' => (float) $v->price, 'stock' => (int) $v->stock])->values()),
+                selectedId: @js($firstVariant?->id),
+                basePrice: {{ (float) $product->price }},
+                baseStock: {{ (int) $product->stock }},
+                get activeVariant() { return this.variants.find((v) => v.id === Number(this.selectedId)) || null; },
+                get displayPrice() { return this.activeVariant ? this.activeVariant.price : this.basePrice; },
+                get displayStock() { return this.activeVariant ? this.activeVariant.stock : this.baseStock; },
+                fmt(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(v)); },
+            }">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="eyebrow">{{ $product->business->name }}</p>
+                    @if ($product->sold_count > 0)
+                        <span class="text-xs text-muted">{{ $product->sold_count }} terjual</span>
+                    @endif
+                </div>
+
                 <h1 class="mt-2 font-serif text-3xl leading-tight text-forest sm:text-4xl">{{ $product->name }}</h1>
 
                 <div class="mt-4 flex flex-wrap items-center gap-3">
-                    <p class="text-2xl font-semibold text-charcoal">{{ rupiah($product->price) }}</p>
-                    @if ($product->stock > 5)
-                        <x-badge tone="forest">Stok {{ $product->stock }}</x-badge>
-                    @elseif ($product->stock > 0)
-                        <x-badge tone="amber">Stok terbatas · {{ $product->stock }}</x-badge>
-                    @else
-                        <x-badge tone="red">Stok habis</x-badge>
+                    <div>
+                        @if ($discountPercent)
+                            <p class="text-xs text-muted line-through">{{ rupiah($product->compare_at_price) }}</p>
+                        @endif
+                        <p class="text-2xl font-semibold text-charcoal" x-text="fmt(displayPrice)">{{ rupiah($firstVariant?->price ?? $product->price) }}</p>
+                    </div>
+
+                    <template x-if="displayStock > 5">
+                        <span class="badge-forest" x-text="'Stok ' + displayStock">Stok {{ $firstVariant?->stock ?? $product->stock }}</span>
+                    </template>
+                    <template x-if="displayStock > 0 && displayStock <= 5">
+                        <span class="badge-amber" x-text="'Stok terbatas · ' + displayStock">Stok terbatas</span>
+                    </template>
+                    <template x-if="displayStock === 0">
+                        <span class="badge-red">Stok habis</span>
+                    </template>
+
+                    @if ($product->is_preorder)
+                        <x-badge tone="sage">Pre-order {{ $product->preorder_days }} hari</x-badge>
                     @endif
                 </div>
+
+                @if ($variants->isNotEmpty())
+                    <div class="mt-5">
+                        <p class="label">Pilih varian</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach ($variants as $variant)
+                                <button type="button" @click="selectedId = {{ $variant->id }}" :class="Number(selectedId) === {{ $variant->id }} ? 'border-forest bg-sage/70 text-forest font-semibold' : 'border-line bg-white text-charcoal hover:border-forest/40'" class="rounded-xl border px-3.5 py-2 text-xs transition-colors">
+                                    {{ $variant->name }} · {{ rupiah($variant->price) }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
 
                 <p class="mt-5 text-sm leading-relaxed text-charcoal/75">{{ $product->description ?: 'Belum ada deskripsi produk.' }}</p>
 
                 <div class="mt-6 rounded-2xl border border-line bg-white p-5">
-                    @auth
-                        @if (auth()->user()->isCustomer())
-                            <form method="POST" action="{{ route('cart.store', $product) }}" class="space-y-4">
-                                @csrf
-                                <div class="flex items-end gap-4">
-                                    <div class="flex-1">
-                                        <label for="quantity" class="label">Jumlah</label>
-                                        <div x-data="{ qty: 1 }" class="flex items-center rounded-xl border border-line bg-ivory">
-                                            <button type="button" @click="qty = Math.max(1, qty - 1)" class="flex h-11 w-11 items-center justify-center text-forest hover:text-forest-600" aria-label="Kurangi jumlah"><x-icon name="minus" class="h-4 w-4" /></button>
-                                            <input id="quantity" name="quantity" type="number" x-model.number="qty" min="1" max="{{ max(1, $product->stock) }}" class="h-11 w-14 border-x border-line bg-transparent text-center text-sm font-semibold focus:outline-none">
-                                            <button type="button" @click="qty = Math.min({{ max(1, $product->stock) }}, qty + 1)" class="flex h-11 w-11 items-center justify-center text-forest hover:text-forest-600" aria-label="Tambah jumlah"><x-icon name="plus" class="h-4 w-4" /></button>
-                                        </div>
-                                        @error('quantity')<p class="error-text">{{ $message }}</p>@enderror
+                    @if ($product->business->is_on_holiday)
+                        <div class="rounded-xl border border-amber/40 bg-amber/10 p-3 text-sm text-amber-600">
+                            <p class="font-semibold">Toko sedang libur sementara</p>
+                            <p class="mt-1 text-xs">{{ $product->business->holiday_note ?: 'UMKM sedang tidak menerima pesanan baru untuk sementara.' }}</p>
+                        </div>
+                    @elseif (auth()->check() && auth()->user()->isCustomer())
+                        <form method="POST" action="{{ route('cart.store', $product) }}" class="space-y-4">
+                            @csrf
+                            <input type="hidden" name="variant_id" :value="selectedId">
+                            <div class="flex flex-wrap items-end gap-3">
+                                <div class="flex-1">
+                                    <label for="quantity" class="label">Jumlah</label>
+                                    <div x-data="{ qty: 1 }" class="flex items-center rounded-xl border border-line bg-ivory">
+                                        <button type="button" @click="qty = Math.max(1, qty - 1)" class="flex h-11 w-11 items-center justify-center text-forest hover:text-forest-600" aria-label="Kurangi jumlah"><x-icon name="minus" class="h-4 w-4" /></button>
+                                        <input id="quantity" name="quantity" type="number" x-model.number="qty" min="1" :max="Math.max(1, displayStock)" class="h-11 w-14 border-x border-line bg-transparent text-center text-sm font-semibold focus:outline-none">
+                                        <button type="button" @click="qty = Math.min(Math.max(1, displayStock), qty + 1)" class="flex h-11 w-11 items-center justify-center text-forest hover:text-forest-600" aria-label="Tambah jumlah"><x-icon name="plus" class="h-4 w-4" /></button>
                                     </div>
-                                    <button type="submit" class="btn-primary" @disabled($product->stock === 0)>
-                                        <x-icon name="shopping-bag" class="h-4 w-4" /> Tambah ke keranjang
-                                    </button>
+                                    @error('quantity')<p class="error-text">{{ $message }}</p>@enderror
                                 </div>
+                                <button type="submit" class="btn-primary" :disabled="displayStock === 0">
+                                    <x-icon name="shopping-bag" class="h-4 w-4" /> Tambah ke keranjang
+                                </button>
+                            </div>
+                        </form>
+
+                        <div class="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+                            <form method="POST" action="{{ route('wishlist.toggle', $product) }}">
+                                @csrf
+                                <button type="submit" class="btn-outline px-3 py-2 text-xs"><x-icon name="heart" class="h-3.5 w-3.5" /> Simpan ke favorit</button>
                             </form>
-                        @else
-                            <p class="text-sm text-muted">Akun UMKM dan admin tidak bisa berbelanja. Gunakan akun pembeli untuk menambahkan produk ke keranjang.</p>
-                            <a href="{{ auth()->user()->isUmkm() ? route('umkm.dashboard') : route('admin.dashboard') }}" class="btn-outline mt-3">Kembali ke dashboard</a>
-                        @endif
+                            <form method="POST" action="{{ route('chat.start', $product->business) }}">
+                                @csrf
+                                <button type="submit" class="btn-outline px-3 py-2 text-xs"><x-icon name="message-square" class="h-3.5 w-3.5" /> Tanya UMKM</button>
+                            </form>
+                        </div>
+                    @elseif (auth()->check())
+                        <p class="text-sm text-muted">Akun UMKM dan admin tidak bisa berbelanja. Gunakan akun pembeli untuk menambahkan produk ke keranjang.</p>
+                        <a href="{{ auth()->user()->isUmkm() ? route('umkm.dashboard') : route('admin.dashboard') }}" class="btn-outline mt-3">Kembali ke dashboard</a>
                     @else
                         <p class="text-sm text-muted">Masuk untuk mulai berbelanja dari UMKM lokal.</p>
                         <div class="mt-3 flex flex-wrap gap-2">
                             <a href="{{ route('login') }}" class="btn-primary">Masuk</a>
                             <a href="{{ route('register') }}" class="btn-outline">Daftar</a>
                         </div>
-                    @endauth
+                    @endif
                 </div>
 
                 <div class="mt-4 rounded-2xl border border-amber/40 bg-amber/10 p-5">

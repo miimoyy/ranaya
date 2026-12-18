@@ -18,6 +18,6 @@ class DemandRequestPolicy
         return $business !== null
             && $business->isApproved()
             && $business->category_id === $demandRequest->category_id
-            && $business->city === $demandRequest->city;
+            && normalize_city($business->city) === normalize_city($demandRequest->city);
     }
 }

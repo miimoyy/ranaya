@@ -11,9 +11,31 @@
         <x-stat-card label="Produk aktif" :value="$stats['activeProducts']" icon="package" tone="sage" />
         <x-stat-card label="Permintaan terbuka" :value="$stats['openDemands']" icon="clipboard-list" />
         <x-stat-card label="Laporan baru" :value="$stats['newReports']" icon="flag" tone="amber" hint="Perlu ditinjau admin" />
+        <x-stat-card label="Sengketa &amp; pencairan" :value="$stats['openDisputes'] + $stats['pendingPayouts']" icon="shield-alert" tone="amber" :hint="$stats['openDisputes'].' sengketa · '.$stats['pendingPayouts'].' pencairan'" />
         <x-stat-card label="Total pesanan" :value="$stats['orders']" icon="receipt" />
-        <x-stat-card label="Omzet pesanan selesai" :value="rupiah($stats['revenue'])" icon="banknote" tone="forest" />
+        <x-stat-card label="Omzet pesanan lunas" :value="rupiah($stats['revenue'])" icon="banknote" tone="forest" hint="Item bagian selesai & lunas" />
     </div>
+
+    @if ($supplyGaps->isNotEmpty())
+        <section class="card mt-6 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Celah pasokan kategori (Supply Gap)</h2>
+                    <p class="mt-0.5 text-xs text-muted">Kategori dengan permintaan terbuka tinggi dibanding jumlah produk aktif di katalog.</p>
+                </div>
+                <a href="{{ route('admin.categories.index') }}" class="link text-xs">Kelola kategori</a>
+            </div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($supplyGaps as $gap)
+                    <div class="rounded-xl border border-line bg-ivory p-3.5">
+                        <p class="text-sm font-semibold text-forest">{{ $gap['category'] }}</p>
+                        <p class="mt-1 text-xs text-charcoal">{{ $gap['open_demands'] }} permintaan terbuka</p>
+                        <p class="text-xs text-muted">{{ $gap['active_products'] }} produk aktif</p>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
 
     <div class="mt-6 grid gap-6 xl:grid-cols-2">
         <section class="card overflow-hidden">

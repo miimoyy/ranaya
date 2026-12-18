@@ -5,6 +5,44 @@
 @section('subheading', 'Pantau akun customer, UMKM, dan admin. Tangguhkan akun yang melanggar aturan.')
 
 @section('content')
+    @if (auth()->user()->hasAdminPermission('super'))
+        <div x-data="{ inviteOpen: false }" class="mb-5">
+            <button type="button" @click="inviteOpen = !inviteOpen" class="btn-primary text-xs">
+                <x-icon name="plus" class="h-4 w-4" /> Tambah Admin Baru
+            </button>
+
+            <form x-cloak x-show="inviteOpen" x-transition method="POST" action="{{ route('admin.users.store-admin') }}" class="card mt-3 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+                @csrf
+                <div>
+                    <label for="admin_name" class="label">Nama Admin</label>
+                    <input id="admin_name" name="name" type="text" class="input" required>
+                </div>
+                <div>
+                    <label for="admin_email" class="label">Email</label>
+                    <input id="admin_email" name="email" type="email" class="input" required>
+                </div>
+                <div>
+                    <label for="admin_password" class="label">Kata sandi</label>
+                    <input id="admin_password" name="password" type="password" class="input" required>
+                </div>
+                <div>
+                    <label for="admin_password_confirmation" class="label">Konfirmasi sandi</label>
+                    <input id="admin_password_confirmation" name="password_confirmation" type="password" class="input" required>
+                </div>
+                <div class="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-4 text-xs">
+                    <span class="font-semibold text-charcoal">Hak akses:</span>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="super" class="rounded border-line text-forest"> Super Admin</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="verification" class="rounded border-line text-forest" checked> Verifikasi UMKM</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="finance" class="rounded border-line text-forest"> Keuangan &amp; Payout</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="permissions[]" value="moderation" class="rounded border-line text-forest" checked> Moderasi</label>
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" class="btn-primary px-4 py-2 text-xs">Simpan Admin</button>
+                </div>
+            </form>
+        </div>
+    @endif
+
     <form method="GET" action="{{ route('admin.users.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_auto]">
         <div class="relative">
             <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

@@ -52,19 +52,30 @@
                     @if ($isAdmin)
                         <x-sidebar-link route="admin.dashboard" icon="layout-dashboard" active="admin.dashboard">Ringkasan</x-sidebar-link>
                         <x-sidebar-link route="admin.businesses.index" icon="store" active="admin.businesses.*">Verifikasi UMKM</x-sidebar-link>
+                        <x-sidebar-link route="admin.categories.index" icon="tag" active="admin.categories.*">Kategori</x-sidebar-link>
                         <x-sidebar-link route="admin.users.index" icon="users" active="admin.users.*">Pengguna</x-sidebar-link>
                         <x-sidebar-link route="admin.reports.index" icon="flag" active="admin.reports.*">Laporan</x-sidebar-link>
+                        <x-sidebar-link route="admin.disputes.index" icon="alert-triangle" active="admin.disputes.*">Sengketa Pesanan</x-sidebar-link>
                         <x-sidebar-link route="admin.reviews.index" icon="star" active="admin.reviews.*">Ulasan</x-sidebar-link>
                         <x-sidebar-link route="admin.products.index" icon="package" active="admin.products.*">Moderasi Produk</x-sidebar-link>
                         <x-sidebar-link route="admin.demands.index" icon="clipboard-list" active="admin.demands.*">Permintaan</x-sidebar-link>
                         <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*">Pesanan</x-sidebar-link>
                         <x-sidebar-link route="admin.transactions.index" icon="history" active="admin.transactions.*">Transaksi</x-sidebar-link>
+                        <x-sidebar-link route="admin.payouts.index" icon="banknote" active="admin.payouts.*">Pencairan Dana</x-sidebar-link>
+                        <x-sidebar-link route="admin.settings.edit" icon="settings" active="admin.settings.*">Pengaturan Platform</x-sidebar-link>
+                        <x-sidebar-link route="admin.audit-logs.index" icon="shield-check" active="admin.audit-logs.*">Log Audit</x-sidebar-link>
                     @else
-                        <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan &amp; AI</x-sidebar-link>
+                        <x-sidebar-link route="umkm.dashboard" icon="layout-dashboard" active="umkm.dashboard">Ringkasan usaha</x-sidebar-link>
                         <x-sidebar-link route="umkm.products.index" icon="package" active="umkm.products.*">Produk</x-sidebar-link>
-                        <x-sidebar-link route="umkm.orders.index" icon="receipt" active="umkm.orders.*">Pesanan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.bundles.index" icon="boxes" active="umkm.bundles.*">Paket Bundling</x-sidebar-link>
+                        <x-sidebar-link route="umkm.vouchers.index" icon="percent" active="umkm.vouchers.*">Voucher Toko</x-sidebar-link>
+                        <x-sidebar-link route="umkm.orders.index" icon="receipt" active="umkm.orders.index,umkm.orders.show">Pesanan</x-sidebar-link>
+                        <x-sidebar-link route="umkm.orders.deliveries" icon="truck" active="umkm.orders.deliveries">Daftar Antar</x-sidebar-link>
                         <x-sidebar-link route="umkm.transactions.index" icon="history" active="umkm.transactions.*">Riwayat Transaksi</x-sidebar-link>
                         <x-sidebar-link route="umkm.demands.index" icon="clipboard-list" active="umkm.demands.*">Permintaan Masuk</x-sidebar-link>
+                        <x-sidebar-link route="umkm.reviews.index" icon="star" active="umkm.reviews.*">Ulasan</x-sidebar-link>
+                        <x-sidebar-link route="chat.index" icon="message-square" active="chat.*">Pesan Masuk</x-sidebar-link>
+                        <x-sidebar-link route="umkm.wallet.index" icon="banknote" active="umkm.wallet.*">Dompet &amp; Pencairan</x-sidebar-link>
                         <x-sidebar-link route="umkm.finance.index" icon="wallet" active="umkm.finance.*">Keuangan</x-sidebar-link>
                         <x-sidebar-link route="umkm.settings.edit" icon="settings" active="umkm.settings.*">Pengaturan</x-sidebar-link>
                     @endif

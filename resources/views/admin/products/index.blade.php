@@ -44,10 +44,13 @@
                                 <td class="text-charcoal/75">{{ $product->stock }}</td>
                                 <td><x-badge :tone="$product->isActive() ? 'forest' : 'neutral'">{{ $product->isActive() ? 'Aktif' : 'Nonaktif' }}</x-badge></td>
                                 <td>
-                                    <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="flex justify-end">
+                                    <form method="POST" action="{{ route('admin.products.toggle', $product) }}" class="flex items-center justify-end gap-2">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="{{ $product->isActive() ? 'btn-outline' : 'btn-primary' }} px-3 py-1.5 text-xs">
+                                        @if ($product->isActive())
+                                            <input type="text" name="moderation_reason" class="input w-44 py-1.5 text-xs" placeholder="Alasan nonaktifkan..." required>
+                                        @endif
+                                        <button type="submit" class="{{ $product->isActive() ? 'btn-outline' : 'btn-primary' }} shrink-0 px-3 py-1.5 text-xs">
                                             {{ $product->isActive() ? 'Nonaktifkan' : 'Aktifkan' }}
                                         </button>
                                     </form>

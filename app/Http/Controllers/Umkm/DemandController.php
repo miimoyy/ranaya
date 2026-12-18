@@ -17,6 +17,8 @@ class DemandController extends Controller
 {
     public function index(Request $request, InsightService $insights): View
     {
+        DemandRequest::closeExpired();
+
         $business = $request->user()->businessProfile()->firstOrFail();
 
         $demands = $insights->matchingDemands($business)
@@ -40,6 +42,9 @@ class DemandController extends Controller
 
     public function show(Request $request, DemandRequest $demand): View
     {
+        DemandRequest::closeExpired();
+        $demand->refresh();
+
         Gate::authorize('view', $demand);
 
         $business = $request->user()->businessProfile;
@@ -55,6 +60,9 @@ class DemandController extends Controller
 
     public function storeOffer(Request $request, DemandRequest $demand): RedirectResponse
     {
+        DemandRequest::closeExpired();
+        $demand->refresh();
+
         Gate::authorize('view', $demand);
         abort_unless($demand->isOpen(), 422, 'Permintaan ini sudah ditutup. Penawaran tidak bisa dikirim lagi.');
 

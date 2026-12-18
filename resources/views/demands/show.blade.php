@@ -15,7 +15,15 @@
                 <h1 class="mt-2 font-serif text-3xl text-forest sm:text-4xl">{{ $demand->title }}</h1>
                 <p class="mt-2 text-sm text-muted">Diajukan {{ $demand->created_at->translatedFormat('d M Y, H:i') }} oleh {{ $demand->customer->name }}</p>
             </div>
-            <a href="{{ route('demands.create') }}" class="btn-outline"><x-icon name="plus" class="h-4 w-4" /> Permintaan baru</a>
+            <div class="flex flex-wrap items-center gap-2">
+                @if ($isOwner && $demand->status === 'open')
+                    <form method="POST" action="{{ route('demands.cancel', $demand) }}">
+                        @csrf
+                        <button type="submit" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x-circle" class="h-4 w-4" /> Batalkan permintaan</button>
+                    </form>
+                @endif
+                <a href="{{ route('demands.create') }}" class="btn-outline"><x-icon name="plus" class="h-4 w-4" /> Permintaan baru</a>
+            </div>
         </div>
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -106,6 +114,9 @@
                                                         <x-badge tone="forest"><x-icon name="badge-check" class="h-3.5 w-3.5" /> Terverifikasi</x-badge>
                                                         @if ($isCheapest)
                                                             <x-badge tone="amber">Harga terendah</x-badge>
+                                                        @endif
+                                                        @if ((float) $offer->price > (float) $demand->max_budget)
+                                                            <x-badge tone="red">Di atas anggaran</x-badge>
                                                         @endif
                                                         @if ($offer->status === 'accepted')
                                                             <x-badge tone="forest">Dipilih</x-badge>

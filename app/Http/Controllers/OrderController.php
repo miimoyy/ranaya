@@ -57,7 +57,7 @@ class OrderController extends Controller
         $orders->expireOverdueOrders($order);
         $order->refresh();
 
-        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews']);
+        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews', 'disputes']);
 
         return view('orders.show', ['order' => $order]);
     }
@@ -163,6 +163,24 @@ class OrderController extends Controller
         return redirect()
             ->route('orders.show', $order)
             ->with('success', 'Pesanan berhasil dibatalkan. Stok produk telah dikembalikan.');
+    }
+
+    public function confirmReceipt(Request $request, Order $order, OrderBusiness $part, OrderService $orders): RedirectResponse
+    {
+        Gate::authorize('view', $order);
+        abort_unless($order->user_id === $request->user()->id, 403);
+        abort_unless($part->order_id === $order->id, 404);
+
+        $orders->confirmBuyerReceipt($order, $part, $request->user());
+
+        $part->business?->user?->notify(new SystemNotification(
+            'Pesanan '.$order->code.' dikonfirmasi diterima',
+            $request->user()->name.' mengonfirmasi pesanan telah diterima. Dana bagian Anda telah diproses.',
+            route('umkm.orders.show', $order),
+            'check-circle-2',
+        ));
+
+        return back()->with('success', 'Pesanan dikonfirmasi diterima. Terima kasih sudah berbelanja di RANAYA.');
     }
 
     public function paymentStatus(Request $request, Order $order, OrderService $orders): JsonResponse

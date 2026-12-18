@@ -35,3 +35,62 @@ Thumbs.db
 /opencode.json
 /boost.json
 /konsep-ranaya.docx
+
+# Varian environment lain (tetap izinkan .env.example)
+.env.*
+!.env.example
+
+# Pengaman upload sensitif & cache Laravel
+/bootstrap/cache/*.php
+!/bootstrap/cache/.gitignore
+/storage/app/private/*
+!/storage/app/private/.gitignore
+/storage/app/public/*
+!/storage/app/public/.gitignore
+/storage/logs/*
+!/storage/logs/.gitignore
+
+# Database dump & SQLite lokal
+*.sql
+*.sql.gz
+*.dump
+*.sqlite*
+
+# Sertifikat, kunci & override Docker lokal
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+docker-compose.override.yml
+
+# Tooling, cache & file sementara OS/editor
+.php-cs-fixer.cache
+_ide_helper_models.php
+.phpstorm.meta.php
+/coverage
+vite.config.*.timestamp-*
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+desktop.ini
+*.bak
+*.tmp
+*.swp
+*.swo
+*.zip
+*.tar.gz
+*.rar
+/public/storage_lama
+
+# Dokumen internal & agen AI tambahan
+!/README.md
+/docs/
+/*.docx
+/*.pptx
+/*.xlsx
+/*.pdf
+~$*
+/.gemini
+/.antigravity
+/.windsurf

@@ -1,0 +1,104 @@
+@extends('layouts.dashboard')
+
+@section('title', 'Paket Bundling & Kolaborasi')
+@section('heading', 'Paket bundling & kolaborasi')
+@section('subheading', $business->name.' · gabungkan produk sendiri atau kolaborasi antar-UMKM')
+
+@section('content')
+    <div class="grid gap-6 xl:grid-cols-[24rem_1fr]">
+        <form method="POST" action="{{ route('umkm.bundles.store') }}" class="card h-fit space-y-4 p-5">
+            @csrf
+            <h2 class="font-serif text-xl text-forest">Buat paket baru</h2>
+
+            <div>
+                <label for="name" class="label">Nama paket</label>
+                <input id="name" name="name" type="text" value="{{ old('name') }}" class="input" placeholder="Hampers Kopi + Kemasan Kraft" required>
+                @error('name')<p class="error-text">{{ $message }}</p>@enderror
+            </div>
+
+            <div>
+                <label for="partner_business_id" class="label">Mitra kolaborasi UMKM <span class="font-normal text-muted">(opsional)</span></label>
+                <select id="partner_business_id" name="partner_business_id" class="input">
+                    <option value="">Paket internal usaha sendiri</option>
+                    @foreach ($partners as $partner)
+                        <option value="{{ $partner->id }}">{{ $partner->name }} ({{ $partner->city }})</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label for="bundle_price" class="label">Harga paket (Rp)</label>
+                <input id="bundle_price" name="bundle_price" type="number" min="1000" step="500" value="{{ old('bundle_price', 150000) }}" class="input" required>
+                @error('bundle_price')<p class="error-text">{{ $message }}</p>@enderror
+            </div>
+
+            <div>
+                <label for="description" class="label">Deskripsi paket</label>
+                <textarea id="description" name="description" rows="2" class="input" placeholder="Isi paket dan keunggulan kolaborasi...">{{ old('description') }}</textarea>
+            </div>
+
+            <div>
+                <p class="label">Pilih minimal 2 produk</p>
+                <div class="mt-2 max-h-56 space-y-2 overflow-y-auto rounded-xl border border-line bg-ivory p-3">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-muted">Produk Anda</p>
+                    @foreach ($ownProducts as $product)
+                        <label class="flex items-center gap-2 text-xs text-charcoal">
+                            <input type="checkbox" name="product_ids[]" value="{{ $product->id }}" class="h-4 w-4 rounded border-line text-forest">
+                            <span class="flex-1 truncate">{{ $product->name }}</span>
+                            <span class="text-muted">{{ rupiah($product->price) }}</span>
+                        </label>
+                    @endforeach
+
+                    @if ($partnerProducts->isNotEmpty())
+                        <p class="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Produk Mitra UMKM</p>
+                        @foreach ($partnerProducts as $pProduct)
+                            <label class="flex items-center gap-2 text-xs text-charcoal">
+                                <input type="checkbox" name="product_ids[]" value="{{ $pProduct->id }}" class="h-4 w-4 rounded border-line text-forest">
+                                <span class="flex-1 truncate">{{ $pProduct->name }} ({{ $pProduct->business?->name }})</span>
+                                <span class="text-muted">{{ rupiah($pProduct->price) }}</span>
+                            </label>
+                        @endforeach
+                    @endif
+                </div>
+                @error('product_ids')<p class="error-text">{{ $message }}</p>@enderror
+            </div>
+
+            <button type="submit" class="btn-primary w-full" @disabled(! $business->canSell())>Simpan paket</button>
+        </form>
+
+        <div>
+            @if ($bundles->isEmpty())
+                <x-empty-state icon="boxes" title="Belum ada paket bundling" description="Gabungkan produk Anda atau berkolaborasi dengan UMKM lain di Bogor." />
+            @else
+                <div class="grid gap-4 sm:grid-cols-2">
+                    @foreach ($bundles as $bundle)
+                        <article class="card flex flex-col justify-between p-5">
+                            <div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <x-badge :tone="$bundle->is_active ? 'forest' : 'neutral'">{{ $bundle->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                                    @if ($bundle->partnerBusiness)
+                                        <span class="text-[11px] font-medium text-forest">Mitra: {{ $bundle->partnerBusiness->name }}</span>
+                                    @endif
+                                </div>
+                                <h3 class="mt-2 font-serif text-xl text-forest">{{ $bundle->name }}</h3>
+                                <p class="mt-1 text-base font-semibold text-charcoal">{{ rupiah($bundle->bundle_price) }}</p>
+                                <ul class="mt-3 space-y-1 border-t border-line pt-3 text-xs text-muted">
+                                    @foreach ($bundle->items as $item)
+                                        <li>· {{ $item->product?->name }} × {{ $item->quantity }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+
+                            <form method="POST" action="{{ route('umkm.bundles.toggle', $bundle) }}" class="mt-4 border-t border-line pt-3">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-outline w-full px-3 py-1.5 text-xs">{{ $bundle->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                            </form>
+                        </article>
+                    @endforeach
+                </div>
+                <div class="mt-6">{{ $bundles->links() }}</div>
+            @endif
+        </div>
+    </div>
+@endsection
