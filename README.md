@@ -4,13 +4,13 @@
 
 🌐 Live: **https://ranaya.page.gd**
 
-![Beranda RANAYA](docs/screenshots/beranda.png)
+![Beranda RANAYA](docs/screenshots/beranda.jpg)
 
 ## Pembeda utama: Demand-to-Production Matching
 
 Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampaikan kebutuhan (mis. "100 hampers untuk acara kantor, anggaran Rp7.500.000, tenggat 23 Des"), lalu UMKM mengajukan penawaran. Sistem membandingkan penawaran per harga satuan, syarat pengiriman, dan **kecocokan waktu pengerjaan terhadap tenggat** — penawaran yang lead time-nya melewati deadline pembeli ditandai otomatis. Produksi berjalan karena permintaan sudah pasti, bukan spekulasi stok.
 
-![Detail permintaan & perbandingan penawaran](docs/screenshots/permintaan.png)
+![Detail permintaan & perbandingan penawaran](docs/screenshots/permintaan.jpg)
 
 ## Fitur
 
@@ -36,13 +36,13 @@ Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampai
 ### Untuk admin
 - Panel admin khusus (tanpa CMS): dashboard, UMKM, produk, pesanan, transaksi, permintaan, ulasan, pengguna, laporan
 
-![Katalog produk](docs/screenshots/katalog.png)
+![Katalog produk](docs/screenshots/katalog.jpg)
 
-![Peta UMKM](docs/screenshots/peta.png)
+![Peta UMKM](docs/screenshots/peta.jpg)
 
-![Profil UMKM](docs/screenshots/profil-umkm.png)
+![Profil UMKM](docs/screenshots/profil-umkm.jpg)
 
-![Dashboard UMKM](docs/screenshots/dashboard-umkm.png)
+![Dashboard UMKM](docs/screenshots/dashboard-umkm.jpg)
 
 ## Teknologi
 
