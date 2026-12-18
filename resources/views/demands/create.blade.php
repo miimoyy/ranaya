@@ -20,10 +20,19 @@
             x-data="{
                 qty: {{ (int) old('quantity', 0) }},
                 budget: {{ (float) old('max_budget', 0) }},
+                categoryId: @js((string) old('category_id', '')),
+                categoryCounts: @js($categoryUmkmCounts),
+                totalUmkm: {{ (int) $marketStats['active_umkm_count'] }},
                 items: @js(old('items', [['name' => '', 'quantity' => 50, 'unit' => 'pcs', 'notes' => '']])),
                 totalQty() {
                     const sum = this.items.reduce((acc, item) => acc + (item.name && item.name.trim() !== '' ? (Number(item.quantity) || 0) : 0), 0);
                     return sum > 0 ? sum : (Number(this.qty) || 0);
+                },
+                matchingUmkmCount() {
+                    if (this.categoryId && this.categoryCounts[this.categoryId] !== undefined) {
+                        return this.categoryCounts[this.categoryId];
+                    }
+                    return this.totalUmkm;
                 },
                 addItem() {
                     this.items.push({ name: '', quantity: 10, unit: 'pcs', notes: '' });
@@ -46,7 +55,7 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="category_id" class="label">Kategori utama</label>
-                        <select id="category_id" name="category_id" class="input" required>
+                        <select id="category_id" name="category_id" x-model="categoryId" class="input" required>
                             <option value="">Pilih kategori</option>
                             @foreach ($categories as $category)
                                 <option value="{{ $category->id }}" @selected(old('category_id') == $category->id)>{{ $category->name }}</option>
@@ -138,24 +147,38 @@
             <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
                 <div class="rounded-2xl border border-amber/30 bg-gradient-to-br from-amber/15 via-white to-sage/40 p-5 shadow-soft">
                     <p class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-forest">
-                        <x-icon name="trending-down" class="h-3.5 w-3.5 text-forest" /> Keuntungan Harga Lebih Murah
+                        <x-icon name="bar-chart-3" class="h-3.5 w-3.5 text-forest" /> Data Nyata Penawaran di RANAYA
                     </p>
-                    <p class="mt-2 font-serif text-xl text-forest">Hemat hingga 10–25% dari harga satuan</p>
-                    <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">
-                        UMKM Bogor bersaing menawarkan paket kolaborasi &amp; harga grosir langsung—bisa lebih murah puluhan hingga ratusan ribu rupiah dibanding belanja eceran satu per satu.
-                    </p>
-                    <div x-show="budget > 0" x-cloak class="mt-3 rounded-xl border border-forest/20 bg-white px-3.5 py-2.5 text-xs">
-                        <p class="text-muted">Perkiraan penghematan Anda:</p>
-                        <p class="mt-0.5 font-serif text-lg text-forest" x-text="'± Rp ' + Math.round(budget * 0.15).toLocaleString('id-ID')"></p>
-                    </div>
+                    @if ($marketStats['accepted_count'] > 0 && $marketStats['avg_saved_rp'] > 0)
+                        <p class="mt-2 font-serif text-xl text-forest">Rata-rata lebih hemat {{ rupiah($marketStats['avg_saved_rp']) }}</p>
+                        <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">
+                            Berdasarkan <strong>{{ $marketStats['accepted_count'] }} pengadaan terpilih</strong> dan <strong>{{ $marketStats['total_offers_count'] }} penawaran</strong> di database, rata-rata harga yang disepakati berada <strong>{{ number_format($marketStats['avg_saved_pct'], 1, ',', '.') }}% di bawah budget maksimal</strong> pemesan.
+                        </p>
+                    @else
+                        <p class="mt-2 font-serif text-xl text-forest">Transparan dari {{ $marketStats['active_umkm_count'] }} UMKM Aktif</p>
+                        <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">
+                            Penawaran dikirim langsung oleh produsen UMKM tanpa perantara dan dibandingkan langsung terhadap budget maksimal Anda (saat ini tercatat {{ $marketStats['total_offers_count'] }} penawaran di sistem).
+                        </p>
+                    @endif
+
+                    <dl class="mt-3 space-y-2 rounded-xl border border-forest/20 bg-white px-3.5 py-3 text-xs">
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-muted">UMKM sesuai kategori:</dt>
+                            <dd class="font-bold text-forest"><span x-text="matchingUmkmCount()">{{ $marketStats['active_umkm_count'] }}</span> UMKM</dd>
+                        </div>
+                        <div x-show="budget > 0 && totalQty() > 0" x-cloak class="flex justify-between gap-2 border-t border-line pt-2">
+                            <dt class="text-muted">Plafon rata-rata / unit:</dt>
+                            <dd class="font-bold text-forest" x-text="'Rp ' + Math.round(budget / totalQty()).toLocaleString('id-ID')"></dd>
+                        </div>
+                    </dl>
                 </div>
 
                 <div class="rounded-2xl bg-forest p-5 text-ivory">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Alur Multi-Produk &amp; Kolaborasi</p>
                     <ol class="mt-4 space-y-3 text-sm text-ivory/75">
                         <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">1</span> Daftarkan beberapa produk berbeda yang dibutuhkan.</li>
-                        <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">2</span> UMKM sesuai kategori &amp; kota berlomba memberi penawaran lebih murah.</li>
-                        <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">3</span> Anda memilih penawaran terbaik &amp; metode bayar (Sandbox / Transfer / COD).</li>
+                        <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">2</span> UMKM sesuai kategori &amp; kota bersaing memberi penawaran langsung.</li>
+                        <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">3</span> Anda bandingkan selisih nyata terhadap budget &amp; estimasi waktu.</li>
                         <li class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">4</span> Pesanan otomatis dibuat dengan perlindungan escrow.</li>
                     </ol>
                 </div>

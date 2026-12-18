@@ -14,9 +14,9 @@
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-amber-300 backdrop-blur">
                         <x-icon name="sparkles" class="h-3.5 w-3.5" /> Demand-to-Production &amp; Kolaborasi UMKM
                     </span>
-                    <h1 class="mt-3 font-serif text-3xl text-white sm:text-4xl">Ajukan Banyak Produk, Lebih Hemat Sekian Ribu Rupiah</h1>
+                    <h1 class="mt-3 font-serif text-3xl text-white sm:text-4xl">Ajukan Banyak Produk, Dapatkan Penawaran Kompetitif UMKM</h1>
                     <p class="mt-2.5 text-sm leading-relaxed text-ivory/80">
-                        Gabungkan berbagai produk berbeda (hampers, konsumsi acara, suvenir, bahan usaha) dalam 1 permintaan. UMKM Bogor bersaing memberi harga grosir <strong>10–25% lebih murah (hemat puluhan hingga ratusan ribu rupiah)</strong> lewat skema produksi kolaboratif.
+                        Gabungkan berbagai produk berbeda (hampers, konsumsi acara, suvenir, bahan usaha) dalam 1 permintaan. Sebanyak <strong>{{ $marketStats['active_umkm_count'] }} UMKM terverifikasi</strong> dapat menawar langsung tanpa perantara sehingga harga transparan dan kompetitif di bawah budget Anda.
                     </p>
                 </div>
 
@@ -30,11 +30,16 @@
             <div class="relative mt-6 grid gap-3 border-t border-white/15 pt-5 sm:grid-cols-3">
                 <div class="flex items-start gap-3 rounded-2xl bg-white/10 p-3.5 backdrop-blur-sm">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber/20 text-amber-300">
-                        <x-icon name="percent" class="h-4 w-4" />
+                        <x-icon name="trending-down" class="h-4 w-4" />
                     </span>
                     <div>
-                        <p class="text-xs font-bold text-white">Lebih Murah Rp 50rb–250rb+</p>
-                        <p class="mt-0.5 text-[11px] text-ivory/75">Harga penawaran grosir langsung dari produsen UMKM tanpa perantara.</p>
+                        @if ($marketStats['accepted_count'] > 0 && $marketStats['avg_saved_rp'] > 0)
+                            <p class="text-xs font-bold text-white">Rata-rata Hemat {{ rupiah($marketStats['avg_saved_rp']) }}</p>
+                            <p class="mt-0.5 text-[11px] text-ivory/75">Selisih nyata penawaran terpilih vs budget dari {{ $marketStats['accepted_count'] }} pengadaan selesai ({{ number_format($marketStats['avg_saved_pct'], 1, ',', '.') }}%).</p>
+                        @else
+                            <p class="text-xs font-bold text-white">Transparan vs Budget Anda</p>
+                            <p class="mt-0.5 text-[11px] text-ivory/75">{{ $marketStats['total_offers_count'] }} penawaran tercatat di sistem langsung dari produsen UMKM tanpa markup perantara.</p>
+                        @endif
                     </div>
                 </div>
                 <div class="flex items-start gap-3 rounded-2xl bg-white/10 p-3.5 backdrop-blur-sm">
@@ -94,7 +99,8 @@
                 <div class="space-y-4">
                     @foreach ($demands as $demand)
                         @php
-                            $estSavings = round((float) $demand->max_budget * 0.15, -3);
+                            $lowestOffer = $demand->offers_min_price !== null ? (float) $demand->offers_min_price : null;
+                            $realSaved = $lowestOffer !== null ? max(0.0, (float) $demand->max_budget - $lowestOffer) : 0.0;
                             $daysLeft = (int) now()->startOfDay()->diffInDays($demand->deadline, false);
                         @endphp
                         <article class="card reveal group overflow-hidden border border-line bg-white transition duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-elevated">
@@ -106,9 +112,9 @@
                                             @if (is_array($demand->items) && count($demand->items) > 1)
                                                 <x-badge tone="sage">{{ count($demand->items) }} jenis produk kolaborasi</x-badge>
                                             @endif
-                                            @if ($estSavings >= 1000)
+                                            @if ($lowestOffer !== null && $realSaved > 0)
                                                 <span class="inline-flex items-center gap-1 rounded-full bg-forest/10 px-2.5 py-0.5 text-[11px] font-semibold text-forest">
-                                                    <x-icon name="trending-down" class="h-3 w-3" /> Potensi hemat ±{{ rupiah($estSavings) }}
+                                                    <x-icon name="trending-down" class="h-3 w-3" /> Hemat nyata {{ rupiah($realSaved) }} dari budget
                                                 </span>
                                             @endif
                                         </div>

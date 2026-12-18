@@ -107,151 +107,177 @@
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[1fr_21rem]">
             <div class="space-y-5">
-                <div id="live-tracking-panel" class="space-y-5">
-                    <section class="card p-5">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <h2 class="font-serif text-xl text-forest">Status pesanan</h2>
-                                @if ($order->delivery_method === 'delivery' && $order->status !== 'cancelled' && $order->status !== 'completed')
-                                    <p class="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-forest">
+                <div id="live-tracking-panel">
+                    @if ($order->delivery_method === 'delivery' && $order->status !== 'cancelled')
+                        @php
+                            $activeTrackParts = $order->orderBusinesses->where('status', '!=', 'cancelled')->values();
+                            $checkpoints = [
+                                ['key' => 'packed', 'label' => 'Dikemas'],
+                                ['key' => 'picked_up', 'label' => 'Diambil Kurir'],
+                                ['key' => 'in_transit', 'label' => 'Dalam Perjalanan'],
+                                ['key' => 'near_destination', 'label' => 'Mendekati Tujuan'],
+                                ['key' => 'arrived', 'label' => 'Tiba di Lokasi'],
+                            ];
+                        @endphp
+                        <section class="card overflow-hidden border border-forest/20 bg-gradient-to-br from-white via-ivory/40 to-sage/25 p-5">
+                            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+                                <div>
+                                    <p class="eyebrow">Status &amp; Pelacakan Pesanan</p>
+                                    <h2 class="mt-0.5 font-serif text-xl text-forest">{{ $order->statusLabel() }}</h2>
+                                </div>
+                                @if ($order->status !== 'completed')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-forest/10 px-3 py-1 text-[11px] font-semibold text-forest">
                                         <span class="relative flex h-2 w-2">
                                             <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest opacity-60"></span>
                                             <span class="relative inline-flex h-2 w-2 rounded-full bg-forest"></span>
                                         </span>
-                                        Pembaruan pelacakan realtime aktif
-                                    </p>
+                                        Pelacakan realtime aktif
+                                    </span>
+                                @else
+                                    <x-badge tone="forest">Selesai Diterima</x-badge>
                                 @endif
                             </div>
-                            @if ($order->status === 'cancelled')
-                                <x-badge tone="red">Dibatalkan</x-badge>
-                            @endif
-                        </div>
 
-                        @if ($order->status !== 'cancelled')
-                            <ol class="mt-5 grid grid-cols-4 gap-2">
-                                @foreach ($steps as $index => $step)
-                                    @php
-                                        $isDone = $currentIndex !== false && $index <= $currentIndex;
-                                        $isCurrent = $currentIndex === $index;
-                                    @endphp
-                                    <li class="flex flex-col items-center gap-2 text-center">
-                                        <span class="{{ $isDone ? 'bg-forest text-ivory' : 'bg-ivory text-muted' }} flex h-8 w-8 items-center justify-center rounded-full border {{ $isCurrent ? 'border-amber ring-4 ring-amber/20' : 'border-line' }}">
-                                            @if ($isDone)
-                                                <x-icon name="check" class="h-4 w-4" />
-                                            @else
-                                                <span class="text-xs font-semibold">{{ $index + 1 }}</span>
-                                            @endif
-                                        </span>
-                                        <span class="{{ $isCurrent ? 'font-semibold text-forest' : 'text-muted' }} text-[11px] sm:text-xs">{{ $step['label'] }}</span>
-                                    </li>
-                                @endforeach
-                            </ol>
-                            <div class="progress-track mt-4">
-                                <div class="progress-bar" data-progress="{{ $progress }}"></div>
-                            </div>
-                        @endif
-
-                        @if ($hasCancelledParts && $order->status !== 'cancelled')
-                            <p class="mt-3 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2 text-xs text-amber-600">
-                                Sebagian bagian UMKM dalam pesanan ini dibatalkan. Total tagihan telah disesuaikan otomatis.
-                            </p>
-                        @endif
-
-                        @if ((float) $order->refund_due > 0)
-                            <div class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-                                <p class="font-semibold">Pengembalian dana: {{ rupiah($order->refund_due) }}</p>
-                                <p class="mt-0.5">Status: {{ $order->refundStatusLabel() }}</p>
-                            </div>
-                        @endif
-
-                        <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                            @if ($order->source === 'demand')
-                                Pesanan ini berasal dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest?->title }}</span>.
-                            @else
-                                Pesanan ini dibuat dari katalog. Setiap UMKM memperbarui status &amp; lokasi pengantaran bagiannya secara langsung.
-                            @endif
-                        </p>
-                    </section>
-
-                    @if ($order->delivery_method === 'delivery' && $order->status !== 'cancelled')
-                        @foreach ($order->orderBusinesses as $trackPart)
-                            @continue($trackPart->status === 'cancelled')
-                            @php
-                                $trackIdx = $trackPart->trackingProgressIndex();
-                                $checkpoints = [
-                                    ['key' => 'packed', 'label' => 'Dikemas'],
-                                    ['key' => 'picked_up', 'label' => 'Diambil Kurir'],
-                                    ['key' => 'in_transit', 'label' => 'Dalam Perjalanan'],
-                                    ['key' => 'near_destination', 'label' => 'Mendekati Tujuan'],
-                                    ['key' => 'arrived', 'label' => 'Tiba di Lokasi'],
-                                ];
-                            @endphp
-                            <section class="card overflow-hidden border border-forest/20 bg-gradient-to-br from-white via-ivory/40 to-sage/25 p-5">
-                                <div class="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <p class="eyebrow">Pelacakan Pengantaran Realtime · {{ $trackPart->business->name }}</p>
-                                        <h3 class="mt-1 font-serif text-xl text-forest">{{ $trackPart->trackingStageLabel() }}</h3>
-                                        @if ($trackPart->tracking_location)
-                                            <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
-                                                <x-icon name="map-pin" class="h-3.5 w-3.5 text-forest" /> Lokasi terkini: {{ $trackPart->tracking_location }}
-                                            </p>
-                                        @else
-                                            <p class="mt-1 text-xs text-muted">Menunggu titik lokasi terbaru dari kurir {{ $trackPart->business->name }}.</p>
-                                        @endif
-                                    </div>
-                                    <div class="text-right text-xs">
-                                        @if ($trackPart->courier_name || $trackPart->tracking_number)
-                                            <p class="font-semibold text-forest">{{ $trackPart->courier_name ?: 'Kurir UMKM' }}</p>
-                                            @if ($trackPart->tracking_number)
-                                                <p class="font-mono text-[11px] text-muted">{{ $trackPart->tracking_number }}</p>
-                                            @endif
-                                        @endif
-                                        @if ($trackPart->tracking_updated_at)
-                                            <p class="mt-1 text-[11px] text-muted">Diperbarui {{ $trackPart->tracking_updated_at->diffForHumans() }}</p>
-                                        @endif
-                                    </div>
-                                </div>
-
-                                <ol class="mt-5 grid grid-cols-5 gap-1.5 sm:gap-2">
-                                    @foreach ($checkpoints as $cIdx => $cp)
-                                        @php
-                                            $done = $trackIdx >= $cIdx;
-                                            $curr = $trackIdx === $cIdx;
-                                        @endphp
-                                        <li class="flex flex-col items-center gap-1.5 text-center">
-                                            <span class="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition {{ $done ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-muted' }} {{ $curr ? 'ring-4 ring-amber/30' : '' }}">
-                                                @if ($done)
-                                                    <x-icon name="check" class="h-3.5 w-3.5" />
+                            <div class="mt-4 space-y-5">
+                                @foreach ($activeTrackParts as $trackPart)
+                                    @php $trackIdx = $trackPart->trackingProgressIndex(); @endphp
+                                    <div class="{{ $activeTrackParts->count() > 1 ? 'rounded-2xl border border-line bg-white/80 p-4' : '' }}">
+                                        <div class="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                @if ($activeTrackParts->count() > 1)
+                                                    <p class="text-xs font-bold text-forest">{{ $trackPart->business->name }}</p>
+                                                @endif
+                                                <p class="text-sm font-semibold text-charcoal">{{ $trackPart->trackingStageLabel() }}</p>
+                                                @if ($trackPart->tracking_location)
+                                                    <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-forest">
+                                                        <x-icon name="map-pin" class="h-3.5 w-3.5" /> Lokasi terkini: {{ $trackPart->tracking_location }}
+                                                    </p>
                                                 @else
-                                                    {{ $cIdx + 1 }}
+                                                    <p class="mt-1 text-xs text-muted">Menunggu pembaruan titik lokasi dari kurir {{ $trackPart->business->name }}.</p>
+                                                @endif
+                                            </div>
+                                            <div class="text-right text-xs">
+                                                @if ($trackPart->courier_name || $trackPart->tracking_number)
+                                                    <p class="font-semibold text-forest">{{ $trackPart->courier_name ?: 'Kurir UMKM' }}</p>
+                                                    @if ($trackPart->tracking_number)
+                                                        <p class="font-mono text-[11px] text-muted">{{ $trackPart->tracking_number }}</p>
+                                                    @endif
+                                                @endif
+                                                @if ($trackPart->tracking_updated_at)
+                                                    <p class="mt-1 text-[11px] text-muted">Diperbarui {{ $trackPart->tracking_updated_at->diffForHumans() }}</p>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <ol class="mt-5 grid grid-cols-5 gap-1.5 sm:gap-2">
+                                            @foreach ($checkpoints as $cIdx => $cp)
+                                                @php
+                                                    $done = $trackIdx >= $cIdx;
+                                                    $curr = $trackIdx === $cIdx;
+                                                @endphp
+                                                <li class="flex flex-col items-center gap-1.5 text-center">
+                                                    <span class="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition {{ $done ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-muted' }} {{ $curr ? 'ring-4 ring-amber/30' : '' }}">
+                                                        @if ($done)
+                                                            <x-icon name="check" class="h-3.5 w-3.5" />
+                                                        @else
+                                                            {{ $cIdx + 1 }}
+                                                        @endif
+                                                    </span>
+                                                    <span class="text-[10px] leading-tight sm:text-[11px] {{ $curr ? 'font-bold text-forest' : ($done ? 'font-medium text-charcoal' : 'text-muted') }}">{{ $cp['label'] }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ol>
+
+                                        @if (! empty($trackPart->tracking_history))
+                                            <div class="mt-4 rounded-xl border border-line bg-white/90 p-3.5">
+                                                <p class="text-[11px] font-bold uppercase tracking-wider text-muted">Riwayat Rute Pengantaran</p>
+                                                <ul class="mt-2.5 space-y-2 border-l-2 border-forest/25 pl-3.5 text-xs">
+                                                    @foreach (array_reverse($trackPart->tracking_history) as $entry)
+                                                        <li class="relative">
+                                                            <span class="absolute -left-[1.2rem] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white {{ $loop->first ? 'bg-forest' : 'bg-sage' }}"></span>
+                                                            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                                                <span class="font-semibold text-forest">{{ $entry['label'] ?? '' }} — {{ $entry['location'] ?? '' }}</span>
+                                                                <span class="text-[11px] text-muted">{{ $entry['time_label'] ?? '' }}</span>
+                                                            </div>
+                                                            @if (! empty($entry['note']))
+                                                                <p class="mt-0.5 text-[11px] text-muted">{{ $entry['note'] }}</p>
+                                                            @endif
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            @if ($hasCancelledParts)
+                                <p class="mt-4 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2 text-xs text-amber-600">
+                                    Sebagian bagian UMKM dalam pesanan ini dibatalkan. Total tagihan telah disesuaikan otomatis.
+                                </p>
+                            @endif
+
+                            @if ((float) $order->refund_due > 0)
+                                <div class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                                    <p class="font-semibold">Pengembalian dana: {{ rupiah($order->refund_due) }}</p>
+                                    <p class="mt-0.5">Status: {{ $order->refundStatusLabel() }}</p>
+                                </div>
+                            @endif
+                        </section>
+                    @else
+                        <section class="card p-5">
+                            <div class="flex items-center justify-between gap-3">
+                                <h2 class="font-serif text-xl text-forest">Status pesanan</h2>
+                                @if ($order->status === 'cancelled')
+                                    <x-badge tone="red">Dibatalkan</x-badge>
+                                @endif
+                            </div>
+
+                            @if ($order->status !== 'cancelled')
+                                <ol class="mt-5 grid grid-cols-4 gap-2">
+                                    @foreach ($steps as $index => $step)
+                                        @php
+                                            $isDone = $currentIndex !== false && $index <= $currentIndex;
+                                            $isCurrent = $currentIndex === $index;
+                                        @endphp
+                                        <li class="flex flex-col items-center gap-2 text-center">
+                                            <span class="{{ $isDone ? 'bg-forest text-ivory' : 'bg-ivory text-muted' }} flex h-8 w-8 items-center justify-center rounded-full border {{ $isCurrent ? 'border-amber ring-4 ring-amber/20' : 'border-line' }}">
+                                                @if ($isDone)
+                                                    <x-icon name="check" class="h-4 w-4" />
+                                                @else
+                                                    <span class="text-xs font-semibold">{{ $index + 1 }}</span>
                                                 @endif
                                             </span>
-                                            <span class="text-[10px] leading-tight sm:text-[11px] {{ $curr ? 'font-bold text-forest' : ($done ? 'font-medium text-charcoal' : 'text-muted') }}">{{ $cp['label'] }}</span>
+                                            <span class="{{ $isCurrent ? 'font-semibold text-forest' : 'text-muted' }} text-[11px] sm:text-xs">{{ $step['label'] }}</span>
                                         </li>
                                     @endforeach
                                 </ol>
+                                <div class="progress-track mt-4">
+                                    <div class="progress-bar" data-progress="{{ $progress }}"></div>
+                                </div>
+                            @endif
 
-                                @if (! empty($trackPart->tracking_history))
-                                    <div class="mt-4 rounded-xl border border-line bg-white/90 p-3.5">
-                                        <p class="text-[11px] font-bold uppercase tracking-wider text-muted">Riwayat Rute Pengantaran</p>
-                                        <ul class="mt-2.5 space-y-2 border-l-2 border-forest/25 pl-3.5 text-xs">
-                                            @foreach (array_reverse($trackPart->tracking_history) as $entry)
-                                                <li class="relative">
-                                                    <span class="absolute -left-[1.2rem] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white {{ $loop->first ? 'bg-forest' : 'bg-sage' }}"></span>
-                                                    <div class="flex flex-wrap items-baseline justify-between gap-2">
-                                                        <span class="font-semibold text-forest">{{ $entry['label'] ?? '' }} — {{ $entry['location'] ?? '' }}</span>
-                                                        <span class="text-[11px] text-muted">{{ $entry['time_label'] ?? '' }}</span>
-                                                    </div>
-                                                    @if (! empty($entry['note']))
-                                                        <p class="mt-0.5 text-[11px] text-muted">{{ $entry['note'] }}</p>
-                                                    @endif
-                                                </li>
-                                            @endforeach
-                                        </ul>
-                                    </div>
+                            @if ($hasCancelledParts && $order->status !== 'cancelled')
+                                <p class="mt-3 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2 text-xs text-amber-600">
+                                    Sebagian bagian UMKM dalam pesanan ini dibatalkan. Total tagihan telah disesuaikan otomatis.
+                                </p>
+                            @endif
+
+                            @if ((float) $order->refund_due > 0)
+                                <div class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                                    <p class="font-semibold">Pengembalian dana: {{ rupiah($order->refund_due) }}</p>
+                                    <p class="mt-0.5">Status: {{ $order->refundStatusLabel() }}</p>
+                                </div>
+                            @endif
+
+                            <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                                @if ($order->source === 'demand')
+                                    Pesanan ini berasal dari permintaan <span class="font-semibold text-charcoal">{{ $order->demandRequest?->title }}</span>.
+                                @else
+                                    Pesanan ini dibuat dari katalog. Setiap UMKM memperbarui status bagiannya sendiri.
                                 @endif
-                            </section>
-                        @endforeach
+                            </p>
+                        </section>
                     @endif
                 </div>
 
@@ -322,19 +348,30 @@
                             </div>
                         @endif
 
+                        @php
+                            $partItemsSubtotal = (float) $order->items->where('business_id', $part->business_id)->sum('subtotal');
+                            $partDiscount = $order->discountForPart($part);
+                            $partFinalTotal = $order->payableSubtotalForPart($part);
+                        @endphp
                         <div class="border-t border-line/70 px-5 py-3">
                             <dl class="space-y-1.5 text-sm">
                                 <div class="flex justify-between gap-3">
                                     <dt class="text-muted">Subtotal produk</dt>
-                                    <dd class="font-medium text-charcoal">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</dd>
+                                    <dd class="font-medium text-charcoal {{ $part->status === 'cancelled' ? 'line-through text-muted' : '' }}">{{ rupiah($partItemsSubtotal) }}</dd>
                                 </div>
                                 <div class="flex justify-between gap-3">
                                     <dt class="text-muted">Ongkos kirim</dt>
-                                    <dd class="font-medium text-charcoal">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</dd>
+                                    <dd class="font-medium text-charcoal {{ $part->status === 'cancelled' ? 'line-through text-muted' : '' }}">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</dd>
                                 </div>
+                                @if ($partDiscount > 0)
+                                    <div class="flex justify-between gap-3 text-forest">
+                                        <dt>Diskon ({{ $order->voucher_code }})</dt>
+                                        <dd class="font-medium">−{{ rupiah($partDiscount) }}</dd>
+                                    </div>
+                                @endif
                                 <div class="flex justify-between gap-3 border-t border-line/70 pt-1.5">
                                     <dt class="font-semibold text-charcoal">Total bagian</dt>
-                                    <dd class="font-semibold text-forest">{{ rupiah($part->subtotal()) }}</dd>
+                                    <dd class="font-semibold text-forest">{{ $part->status === 'cancelled' ? rupiah(0).' (Dibatalkan)' : rupiah($partFinalTotal) }}</dd>
                                 </div>
                             </dl>
                         </div>
@@ -540,7 +577,7 @@
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <p class="text-sm font-semibold text-forest">{{ $part->business->name }}</p>
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <span class="text-sm font-semibold text-charcoal">{{ rupiah($part->subtotal()) }}</span>
+                                        <span class="text-sm font-semibold text-charcoal">{{ rupiah($order->payableSubtotalForPart($part)) }}</span>
                                         <x-badge :tone="$part->paymentStatusColor()">{{ $part->paymentStatusLabel() }}</x-badge>
                                     </div>
                                 </div>
@@ -627,7 +664,7 @@
                                 <dd class="line-through">{{ rupiah($cancelledSubtotal) }}</dd>
                             </div>
                         @endif
-                        @if ((float) $order->discount_amount > 0)
+                        @if ((float) $order->discount_amount > 0 && $order->status !== 'cancelled')
                             <div class="flex justify-between gap-3 text-forest">
                                 <dt>Diskon ({{ $order->voucher_code }})</dt>
                                 <dd class="font-medium">−{{ rupiah($order->discount_amount) }}</dd>

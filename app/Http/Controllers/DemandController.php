@@ -26,6 +26,7 @@ class DemandController extends Controller
         $demands = DemandRequest::query()
             ->with(['category'])
             ->withCount('offers')
+            ->withMin('offers', 'price')
             ->where('user_id', $request->user()->id)
             ->when($status !== '', fn ($q) => $q->where('status', $status))
             ->when($search !== '', fn ($q) => $q->where('title', 'like', '%'.$search.'%'))
@@ -37,14 +38,59 @@ class DemandController extends Controller
             'demands' => $demands,
             'status' => $status,
             'search' => $search,
+            'marketStats' => $this->marketStats(),
         ]);
     }
 
     public function create(): View
     {
+        $categoryUmkmCounts = BusinessProfile::query()
+            ->where('status', BusinessProfile::STATUS_APPROVED)
+            ->selectRaw('category_id, count(*) as total')
+            ->groupBy('category_id')
+            ->pluck('total', 'category_id')
+            ->map(fn ($v) => (int) $v)
+            ->all();
+
         return view('demands.create', [
             'categories' => Category::query()->orderBy('name')->get(),
+            'marketStats' => $this->marketStats(),
+            'categoryUmkmCounts' => $categoryUmkmCounts,
         ]);
+    }
+
+    /**
+     * Compute real, auditable Demand-to-Production statistics directly from persisted database records.
+     *
+     * @return array{active_umkm_count: int, total_offers_count: int, accepted_count: int, avg_saved_rp: float, avg_saved_pct: float}
+     */
+    private function marketStats(): array
+    {
+        $acceptedOffers = DemandOffer::query()
+            ->with('demandRequest:id,max_budget')
+            ->where('status', DemandOffer::STATUS_ACCEPTED)
+            ->get();
+
+        $savingsRows = $acceptedOffers
+            ->filter(fn (DemandOffer $offer): bool => $offer->demandRequest !== null && (float) $offer->demandRequest->max_budget > 0)
+            ->map(function (DemandOffer $offer): array {
+                $budget = (float) $offer->demandRequest->max_budget;
+                $price = (float) $offer->price;
+                $saved = max(0.0, $budget - $price);
+                $pct = ($saved / $budget) * 100;
+
+                return ['saved' => $saved, 'pct' => $pct];
+            });
+
+        $acceptedCount = $savingsRows->count();
+
+        return [
+            'active_umkm_count' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_APPROVED)->count(),
+            'total_offers_count' => DemandOffer::query()->count(),
+            'accepted_count' => $acceptedCount,
+            'avg_saved_rp' => $acceptedCount > 0 ? round((float) $savingsRows->avg('saved'), 0) : 0.0,
+            'avg_saved_pct' => $acceptedCount > 0 ? round((float) $savingsRows->avg('pct'), 1) : 0.0,
+        ];
     }
 
     public function store(Request $request): RedirectResponse

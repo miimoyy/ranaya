@@ -28,22 +28,25 @@ class SandboxPaymentController extends Controller
             return redirect()->route('orders.show', $order)->with('success', 'Pesanan ini sudah dibayar.');
         }
 
-        $order->load(['orderBusinesses.business', 'items.product']);
+        $order->load(['orderBusinesses.business', 'items.product', 'voucher']);
+
+        $techcomfestIgUrl = 'https://www.instagram.com/techcomfest/';
+        $techcomfestQrSrc = $qrCodeService->dataUri($techcomfestIgUrl, 'svg', 260);
 
         $qrisCards = $order->orderBusinesses
             ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->map(function ($part) use ($order, $qrCodeService): array {
+            ->map(function ($part) use ($order, $techcomfestIgUrl, $techcomfestQrSrc): array {
                 $uploadedPath = $part->business?->payment_qris_image;
                 $hasUploaded = filled($uploadedPath);
 
                 return [
                     'business_id' => $part->business_id,
                     'business_name' => $part->business?->name ?? 'UMKM Mitra',
-                    'subtotal' => (float) $part->subtotal(),
+                    'subtotal' => (float) $order->payableSubtotalForPart($part),
                     'is_uploaded' => $hasUploaded,
-                    'image_src' => $hasUploaded
-                        ? Storage::disk('public')->url($uploadedPath)
-                        : $qrCodeService->dataUri('RANAYA-SANDBOX|'.$order->code.'|UMKM-'.$part->business_id.'|RP-'.(int) $part->subtotal(), 'svg', 240),
+                    'image_src' => $hasUploaded ? Storage::disk('public')->url($uploadedPath) : $techcomfestQrSrc,
+                    'techcomfest_qr_src' => $techcomfestQrSrc,
+                    'techcomfest_url' => $techcomfestIgUrl,
                 ];
             })
             ->values();
@@ -53,6 +56,8 @@ class SandboxPaymentController extends Controller
         return view('orders.sandbox', [
             'order' => $order,
             'qrisCards' => $qrisCards,
+            'techcomfestIgUrl' => $techcomfestIgUrl,
+            'techcomfestQrSrc' => $techcomfestQrSrc,
             'firstProductId' => $firstProductId,
             'channels' => [
                 'qris' => ['label' => 'QRIS RANAYA (Instan)', 'code' => 'QRIS-'.strtoupper(substr(md5($order->code), 0, 8))],

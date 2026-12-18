@@ -129,7 +129,6 @@
                                     $isTooLate = $offer->estimated_days > $daysToDeadline;
                                     $isCheapest = $loop->first;
                                     $savedVsBudget = max(0, (float) $demand->max_budget - (float) $offer->price);
-                                    $estRetailSavings = round((float) $offer->price * 0.15, -3);
                                 @endphp
 
                                 <article class="card overflow-hidden transition hover:border-forest/35" x-data="{ open: false }">
@@ -158,7 +157,7 @@
                                                             <x-badge tone="neutral">Tidak dipilih</x-badge>
                                                         @endif
                                                     </div>
-                                                    <p class="mt-1 text-xs text-muted">{{ $offer->business->category?->name }} · {{ $offer->business->city }} @if ($estRetailSavings >= 1000) · Lebih murah ±{{ rupiah($estRetailSavings) }} vs harga satuan @endif</p>
+                                                    <p class="mt-1 text-xs text-muted">{{ $offer->business->category?->name }} · {{ $offer->business->city }}</p>
                                                 </div>
                                             </div>
 
@@ -293,9 +292,9 @@
 
             <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
                 <div class="rounded-2xl border border-amber/30 bg-gradient-to-br from-amber/15 via-white to-sage/40 p-5 shadow-soft">
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-forest">Keunggulan Penawaran</p>
-                    <p class="mt-2 font-serif text-lg text-forest">Kolaborasi &amp; Harga Grosir</p>
-                    <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">UMKM yang menawar biasanya memberikan potongan khusus puluhan hingga ratusan ribu rupiah untuk pemesanan paket atau kolaborasi produksi.</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-forest">Transparansi Penawaran</p>
+                    <p class="mt-2 font-serif text-lg text-forest">Bandingkan Selisih vs Budget</p>
+                    <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">Setiap penawaran dibandingkan langsung terhadap budget maksimal Anda ({{ rupiah($demand->max_budget) }}) tanpa biaya perantara tersembunyi.</p>
                 </div>
 
                 <div class="rounded-2xl bg-forest p-5 text-ivory">

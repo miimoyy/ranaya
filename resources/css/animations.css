@@ -74,6 +74,57 @@ html.js .reveal.is-visible {
     animation: pulse-soft 1.8s ease-in-out infinite;
 }
 
+.animate-orbit {
+    animation: orbit-drift 14s ease-in-out infinite;
+}
+
+.animate-orbit-reverse {
+    animation: orbit-drift-reverse 18s ease-in-out infinite;
+}
+
+.luxury-sheen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 25%, rgb(255 255 255 / 0.14) 50%, transparent 75%);
+    transform: translateX(-120%);
+    animation: silk-sheen 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    pointer-events: none;
+}
+
+@keyframes orbit-drift {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    50% {
+        transform: translate3d(24px, -18px, 0) scale(1.06);
+    }
+}
+
+@keyframes orbit-drift-reverse {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    50% {
+        transform: translate3d(-22px, 16px, 0) scale(0.95);
+    }
+}
+
+@keyframes silk-sheen {
+    0%,
+    55% {
+        transform: translateX(-120%);
+    }
+
+    100% {
+        transform: translateX(130%);
+    }
+}
+
 @keyframes fade-in {
     from {
         opacity: 0;
@@ -132,6 +183,9 @@ html.js .reveal.is-visible {
     .animate-scale-in,
     .animate-float,
     .animate-float-delayed,
+    .animate-orbit,
+    .animate-orbit-reverse,
+    .luxury-sheen::before,
     .pulse-dot,
     .skeleton::after {
         animation: none;

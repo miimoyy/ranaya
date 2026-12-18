@@ -542,12 +542,21 @@ class FrontendAuditFixesTest extends TestCase
         $this->assertGreaterThan(0, (float) $order->discount_amount);
         $this->assertEquals(30000.0, (float) $order->total);
 
-        // Cart should still keep remaining qty = 2
+        // Order show left part total and right summary card total must match (both Rp 30.000)
+        $expectedUnformattedMismatch = rupiah(30000 + (float) $order->discount_amount);
+        $this->actingAs($customer)
+            ->get(route('orders.show', $order))
+            ->assertOk()
+            ->assertDontSee($expectedUnformattedMismatch);
+
+        // Cart should still keep remaining qty = 2 with only ONE qty input on the cart page
         $this->actingAs($customer)
             ->get(route('cart.index'))
             ->assertOk()
             ->assertSee('Teh Herbal Bogor')
-            ->assertSee('Beli 2');
+            ->assertDontSee('name="checkout_qty" class="input', false);
+
+        $this->assertSame(2, app(\App\Services\CartService::class)->count());
     }
 
     public function test_sandbox_qris_image_chat_product_context_and_realtime_tracking(): void
@@ -606,7 +615,16 @@ class FrontendAuditFixesTest extends TestCase
             ->get(route('orders.sandbox', $order))
             ->assertOk()
             ->assertSee('QRIS Resmi UMKM')
+            ->assertSee('https://www.instagram.com/techcomfest/')
             ->assertSee('umkm-test-qris.png');
+
+        $this->actingAs($customer)
+            ->post(route('orders.sandbox.simulate', $order), [
+                'channel' => 'qris',
+                'outcome' => 'failed',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
 
         $this->actingAs($customer)
             ->post(route('orders.sandbox.simulate', $order), [
@@ -637,7 +655,37 @@ class FrontendAuditFixesTest extends TestCase
         $this->actingAs($customer)
             ->get(route('orders.show', $order))
             ->assertOk()
+            ->assertSee('Status &amp; Pelacakan Pesanan', false)
+            ->assertDontSee('Pelacakan Pengantaran Realtime ·')
             ->assertSee('Simpang Tugu Kujang, Bogor')
             ->assertSee('Kurir mendekati lokasi Anda');
+    }
+
+    public function test_demand_create_displays_real_database_savings_stats(): void
+    {
+        $customer = User::factory()->create();
+        $category = Category::factory()->create();
+        $business = BusinessProfile::factory()->create(['category_id' => $category->id]);
+
+        $demand = DemandRequest::factory()->create([
+            'user_id' => $customer->id,
+            'category_id' => $category->id,
+            'max_budget' => 1000000,
+        ]);
+
+        DemandOffer::create([
+            'demand_request_id' => $demand->id,
+            'business_id' => $business->id,
+            'price' => 800000,
+            'estimated_days' => 3,
+            'status' => DemandOffer::STATUS_ACCEPTED,
+        ]);
+
+        $this->actingAs($customer)
+            ->get(route('demands.create'))
+            ->assertOk()
+            ->assertSee('Data Nyata Penawaran di RANAYA')
+            ->assertSee('Rata-rata lebih hemat Rp 200.000')
+            ->assertSee('20,0% di bawah budget maksimal');
     }
 }

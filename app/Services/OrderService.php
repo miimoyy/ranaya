@@ -1031,9 +1031,9 @@ class OrderService
             ->where('status', '!=', Order::STATUS_CANCELLED)
             ->sum('shipping_fee');
 
-        $discount = min((float) $order->discount_amount, $itemsTotal);
+        $discount = min((float) $order->discount_amount, $itemsTotal + $shippingTotal);
 
-        $order->update(['total' => max(0, ($itemsTotal - $discount) + $shippingTotal)]);
+        $order->update(['total' => max(0, ($itemsTotal + $shippingTotal) - $discount)]);
     }
 
     private function generateCode(): string

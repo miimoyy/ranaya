@@ -73,19 +73,9 @@
 
                                         <p class="w-28 text-right font-serif text-lg text-forest">{{ rupiah($item['subtotal']) }}</p>
 
-                                        <form method="POST" action="{{ route('cart.checkout-item') }}" class="flex items-center gap-2">
+                                        <form method="POST" action="{{ route('cart.checkout-item') }}">
                                             @csrf
                                             <input type="hidden" name="cart_key" value="{{ $item['key'] }}">
-                                            @if ($item['quantity'] > 1)
-                                                <label class="sr-only" for="checkout-qty-{{ md5($item['key']) }}">Jumlah yang akan di-checkout</label>
-                                                <select id="checkout-qty-{{ md5($item['key']) }}" name="checkout_qty" class="input h-10 w-20 bg-white px-2 text-xs font-semibold text-forest" title="Pilih jumlah yang ingin dibeli sekarang (sisa tetap di keranjang)">
-                                                    @for ($n = 1; $n <= min($item['quantity'], max(1, $item['available_stock'])); $n++)
-                                                        <option value="{{ $n }}" @selected($n === 1)>Beli {{ $n }}</option>
-                                                    @endfor
-                                                </select>
-                                            @else
-                                                <input type="hidden" name="checkout_qty" value="1">
-                                            @endif
                                             <button type="submit" class="btn-primary px-4 py-2.5 text-xs" @disabled($stockBad)>
                                                 Checkout Produk Ini <x-icon name="arrow-right" class="h-3.5 w-3.5" />
                                             </button>

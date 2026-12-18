@@ -222,7 +222,62 @@ class Order extends Model
             ? $this->orderBusinesses
             : $this->orderBusinesses()->get();
 
-        return (float) $parts->sum('shipping_fee');
+        $activeParts = $parts->reject(fn (OrderBusiness $part): bool => $part->status === self::STATUS_CANCELLED);
+
+        return (float) $activeParts->sum('shipping_fee');
+    }
+
+    public function discountForPart(OrderBusiness $part): float
+    {
+        $totalDiscount = (float) $this->discount_amount;
+
+        if ($totalDiscount <= 0 || $part->status === self::STATUS_CANCELLED) {
+            return 0.0;
+        }
+
+        $parts = $this->relationLoaded('orderBusinesses')
+            ? $this->orderBusinesses
+            : $this->orderBusinesses()->get();
+
+        $activeParts = $parts->reject(fn (OrderBusiness $p): bool => $p->status === self::STATUS_CANCELLED)->values();
+
+        if ($activeParts->isEmpty()) {
+            return 0.0;
+        }
+
+        if ($activeParts->count() === 1) {
+            return $activeParts->first()->id === $part->id ? $totalDiscount : 0.0;
+        }
+
+        $voucher = $this->relationLoaded('voucher') ? $this->voucher : $this->voucher()->first();
+
+        if ($voucher?->business_id !== null) {
+            return $voucher->business_id === $part->business_id ? $totalDiscount : 0.0;
+        }
+
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $activeGrossTotal = (float) $activeParts->sum(fn (OrderBusiness $p): float => (float) $items->where('business_id', $p->business_id)->sum('subtotal') + (float) $p->shipping_fee);
+
+        if ($activeGrossTotal <= 0) {
+            return 0.0;
+        }
+
+        $partGross = (float) $items->where('business_id', $part->business_id)->sum('subtotal') + (float) $part->shipping_fee;
+
+        return round($totalDiscount * ($partGross / $activeGrossTotal), 2);
+    }
+
+    public function payableSubtotalForPart(OrderBusiness $part): float
+    {
+        if ($part->status === self::STATUS_CANCELLED) {
+            return 0.0;
+        }
+
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $partItems = (float) $items->where('business_id', $part->business_id)->sum('subtotal');
+        $partGross = $partItems + (float) $part->shipping_fee;
+
+        return max(0.0, round($partGross - $this->discountForPart($part), 2));
     }
 
     public function paymentStatusLabel(): string

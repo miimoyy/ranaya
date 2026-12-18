@@ -70,7 +70,7 @@ class OrderController extends Controller
         $orders->expireOverdueOrders($order);
         $order->refresh();
 
-        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews', 'disputes']);
+        $order->load(['items.business', 'orderBusinesses.business', 'demandRequest', 'customer', 'reviews', 'disputes', 'voucher']);
 
         return view('orders.show', ['order' => $order]);
     }
