@@ -101,6 +101,13 @@ resources/views/      # Blade: home, katalog, peta, pesanan, umkm, admin
 tests/Feature/        # 146 feature test
 ```
 
+## Tim
+
+| Kontributor | Peran |
+|---|---|
+| [@miimoyy](https://github.com/miimoyy) | Backend & arsitektur |
+| [@Frakenste1n](https://github.com/Frakenste1n) | Frontend |
+
 ## Peta jalan
 
 - Payment gateway dengan split payment (satu pembayaran, terbagi otomatis ke banyak UMKM)
