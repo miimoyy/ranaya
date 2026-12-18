@@ -34,6 +34,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderDisputeController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReviewController;
@@ -91,6 +92,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 });
 
 Route::middleware(['auth', 'role:customer'])->group(function (): void {
+    Route::post('/produk/{product}/ulasan', [ProductReviewController::class, 'store'])->middleware('throttle:15,1')->name('products.reviews.store');
     Route::post('/alamat', [UserAddressController::class, 'store'])->name('addresses.store');
     Route::patch('/alamat/{address}/utama', [UserAddressController::class, 'setDefault'])->name('addresses.default');
     Route::delete('/alamat/{address}', [UserAddressController::class, 'destroy'])->name('addresses.destroy');
@@ -103,6 +105,7 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
 
     Route::get('/keranjang', [CartController::class, 'index'])->name('cart.index');
     Route::post('/keranjang/pilih', [CartController::class, 'select'])->name('cart.select');
+    Route::post('/keranjang/checkout-item', [CartController::class, 'checkoutItem'])->name('cart.checkout-item');
     Route::post('/keranjang/voucher', [CartController::class, 'applyVoucher'])->name('cart.voucher.apply');
     Route::delete('/keranjang/voucher', [CartController::class, 'removeVoucher'])->name('cart.voucher.remove');
     Route::post('/keranjang/{product}', [CartController::class, 'store'])->name('cart.store');
@@ -158,6 +161,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::get('/pesanan/{order}', [UmkmOrderController::class, 'show'])->name('orders.show');
     Route::get('/pesanan/{order}/label-kirim', [UmkmOrderController::class, 'packingSlip'])->name('orders.packing-slip');
     Route::patch('/pesanan/{order}/status', [UmkmOrderController::class, 'updateStatus'])->name('orders.status');
+    Route::patch('/pesanan/{order}/tracking', [UmkmOrderController::class, 'updateTracking'])->name('orders.tracking');
     Route::patch('/pesanan/{order}/pembayaran/konfirmasi', [UmkmOrderController::class, 'confirmPayment'])->name('orders.payment.confirm');
     Route::patch('/pesanan/{order}/pembayaran/cod', [UmkmOrderController::class, 'confirmCodPayment'])->name('orders.payment.cod');
     Route::patch('/pesanan/{order}/pembayaran/tolak', [UmkmOrderController::class, 'rejectPayment'])->name('orders.payment.reject');

@@ -13,6 +13,8 @@ class CartService
 
     private const SELECTED_KEY = 'cart_selected';
 
+    private const CHECKOUT_QTY_KEY = 'cart_checkout_qty';
+
     private const VOUCHER_KEY = 'cart_voucher';
 
     public function keyFor(int $productId, ?int $variantId = null): string
@@ -49,8 +51,12 @@ class CartService
             ->keyBy('id');
 
         $selectedSession = session()->get(self::SELECTED_KEY);
+        $checkoutQtyOverride = session()->get(self::CHECKOUT_QTY_KEY);
+        $singleSelectedKey = (is_array($selectedSession) && count($selectedSession) === 1)
+            ? (string) $selectedSession[0]
+            : null;
 
-        $items = $parsed->map(function (array $entry) use ($products, $selectedSession): ?array {
+        $items = $parsed->map(function (array $entry) use ($products, $selectedSession, $onlySelected, $checkoutQtyOverride, $singleSelectedKey): ?array {
             /** @var Product|null $product */
             $product = $products->get($entry['product_id']);
 
@@ -70,13 +76,18 @@ class CartService
 
             $unitPrice = (float) ($variant ? $variant->price : $product->price);
             $availableStock = (int) ($variant ? $variant->stock : $product->stock);
-            $quantity = $entry['quantity'];
+            $cartQuantity = $entry['quantity'];
 
-            if ($quantity <= 0) {
+            if ($cartQuantity <= 0) {
                 return null;
             }
 
             $isSelected = $selectedSession === null || in_array($entry['key'], (array) $selectedSession, true);
+
+            $effectiveQuantity = $cartQuantity;
+            if ($onlySelected && $isSelected && $checkoutQtyOverride !== null && ($singleSelectedKey === null || $singleSelectedKey === $entry['key'])) {
+                $effectiveQuantity = max(1, min((int) $checkoutQtyOverride, $cartQuantity, max(1, $availableStock)));
+            }
 
             return [
                 'key' => $entry['key'],
@@ -84,8 +95,9 @@ class CartService
                 'variant' => $variant,
                 'unit_price' => $unitPrice,
                 'available_stock' => $availableStock,
-                'quantity' => $quantity,
-                'subtotal' => $unitPrice * $quantity,
+                'cart_quantity' => $cartQuantity,
+                'quantity' => $effectiveQuantity,
+                'subtotal' => $unitPrice * $effectiveQuantity,
                 'selected' => $isSelected,
             ];
         })->filter()->values();
@@ -105,7 +117,7 @@ class CartService
         return $this->items($onlySelected)->groupBy(fn (array $item): string => (string) $item['product']->business_id);
     }
 
-    public function add(Product $product, int $quantity = 1, ?ProductVariant $variant = null): void
+    public function add(Product $product, int $quantity = 1, ?ProductVariant $variant = null): int
     {
         $cart = session()->get(self::SESSION_KEY, []);
         $key = $this->keyFor($product->id, $variant?->id);
@@ -120,6 +132,8 @@ class CartService
             $selected[] = $key;
             session()->put(self::SELECTED_KEY, $selected);
         }
+
+        return (int) $cart[$key];
     }
 
     public function updateQuantityByKey(string $key, int $quantity, int $maxStock): void
@@ -168,6 +182,48 @@ class CartService
         session()->put(self::SELECTED_KEY, $filtered);
     }
 
+    public function setCheckoutQty(?int $qty): void
+    {
+        if ($qty === null) {
+            session()->forget(self::CHECKOUT_QTY_KEY);
+
+            return;
+        }
+
+        session()->put(self::CHECKOUT_QTY_KEY, max(1, $qty));
+    }
+
+    public function getCheckoutQty(): ?int
+    {
+        $val = session()->get(self::CHECKOUT_QTY_KEY);
+
+        return $val !== null ? (int) $val : null;
+    }
+
+    /**
+     * @param  iterable<int, array{key: string, quantity: int}>  $orderedItems
+     */
+    public function consumeOrderedItems(iterable $orderedItems): void
+    {
+        $cart = session()->get(self::SESSION_KEY, []);
+
+        foreach ($orderedItems as $item) {
+            $key = $item['key'];
+            $orderedQty = max(1, (int) $item['quantity']);
+            $currentQty = (int) ($cart[$key] ?? 0);
+            $remaining = $currentQty - $orderedQty;
+
+            if ($remaining > 0) {
+                $cart[$key] = $remaining;
+            } else {
+                unset($cart[$key]);
+            }
+        }
+
+        session()->put(self::SESSION_KEY, $cart);
+        session()->forget([self::SELECTED_KEY, self::CHECKOUT_QTY_KEY, self::VOUCHER_KEY]);
+    }
+
     public function clearSelectedOrAll(): void
     {
         $selected = session()->get(self::SELECTED_KEY);
@@ -185,12 +241,12 @@ class CartService
         }
 
         session()->put(self::SESSION_KEY, $cart);
-        session()->forget([self::SELECTED_KEY, self::VOUCHER_KEY]);
+        session()->forget([self::SELECTED_KEY, self::CHECKOUT_QTY_KEY, self::VOUCHER_KEY]);
     }
 
     public function clear(): void
     {
-        session()->forget([self::SESSION_KEY, self::SELECTED_KEY, self::VOUCHER_KEY]);
+        session()->forget([self::SESSION_KEY, self::SELECTED_KEY, self::CHECKOUT_QTY_KEY, self::VOUCHER_KEY]);
     }
 
     public function applyVoucherCode(?string $code): void
@@ -234,7 +290,7 @@ class CartService
         return (float) $items->sum('subtotal');
     }
 
-    public function voucherDiscount(bool $onlySelected = true): float
+    public function voucherDiscount(bool $onlySelected = true, float $shippingTotal = 0.0): float
     {
         $voucher = $this->currentVoucher($onlySelected);
 
@@ -242,7 +298,7 @@ class CartService
             return 0.0;
         }
 
-        return $voucher->calculateDiscount($this->voucherEligibleSubtotal($voucher, $onlySelected));
+        return $voucher->calculateDiscount($this->voucherEligibleSubtotal($voucher, $onlySelected), $shippingTotal);
     }
 
     public function count(): int

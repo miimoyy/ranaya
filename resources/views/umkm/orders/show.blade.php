@@ -134,6 +134,89 @@
                 @endif
             </section>
 
+            @if (! $isPickup && in_array($part->status, ['processing', 'shipped'], true))
+                <section class="card reveal border-forest/25 bg-gradient-to-br from-white to-sage/20 p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p class="eyebrow">Pelacakan Pengantaran Langsung</p>
+                            <h2 class="mt-0.5 font-serif text-xl text-forest">Update posisi pengantaran untuk pembeli</h2>
+                        </div>
+                        @if ($part->tracking_updated_at)
+                            <span class="rounded-full bg-forest/10 px-3 py-1 text-[11px] font-semibold text-forest">
+                                Update terakhir {{ $part->tracking_updated_at->diffForHumans() }}
+                            </span>
+                        @endif
+                    </div>
+
+                    @if ($part->tracking_location)
+                        <div class="mt-3 rounded-xl border border-line bg-white px-4 py-3 text-xs">
+                            <span class="font-semibold text-forest">{{ $part->trackingStageLabel() }}</span>
+                            <span class="text-muted"> · Lokasi terkini: </span>
+                            <span class="font-semibold text-charcoal">{{ $part->tracking_location }}</span>
+                        </div>
+                    @endif
+
+                    <form method="POST" action="{{ route('umkm.orders.tracking', $order) }}" class="mt-4 space-y-3">
+                        @csrf
+                        @method('PATCH')
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="label">Tahap pengantaran</label>
+                                <select name="tracking_stage" class="input bg-white text-xs" required>
+                                    @foreach (\App\Models\OrderBusiness::TRACKING_STAGES as $stageKey => $stageLabel)
+                                        <option value="{{ $stageKey }}" @selected(old('tracking_stage', $part->tracking_stage ?: 'in_transit') === $stageKey)>{{ $stageLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="label">Lokasi / titik pengantaran saat ini</label>
+                                <input type="text" name="tracking_location" value="{{ old('tracking_location', $part->tracking_location) }}" class="input bg-white text-xs" placeholder="Mis. Jl. Malioboro / Gerbang Perumahan Asri" required>
+                            </div>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="label">Kurir / nama pengantar <span class="font-normal text-muted">(opsional)</span></label>
+                                <input type="text" name="courier_name" value="{{ old('courier_name', $part->courier_name) }}" class="input bg-white text-xs" placeholder="Mis. Kurir Toko / Pak Budi">
+                            </div>
+                            <div>
+                                <label class="label">Nomor resi / HP kurir <span class="font-normal text-muted">(opsional)</span></label>
+                                <input type="text" name="tracking_number" value="{{ old('tracking_number', $part->tracking_number) }}" class="input bg-white text-xs" placeholder="Mis. RNY-KRM-001 / 0812...">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="label">Catatan rute / estimasi tiba <span class="font-normal text-muted">(opsional)</span></label>
+                            <input type="text" name="delivery_notes" value="{{ old('delivery_notes') }}" class="input bg-white text-xs" placeholder="Mis. Estimasi tiba 15 menit lagi">
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <p class="text-[11px] text-muted">Pembaruan ini langsung muncul secara realtime di halaman pesanan customer.</p>
+                            <button type="submit" class="btn-primary px-4 py-2 text-xs">
+                                <x-icon name="map-pin" class="h-3.5 w-3.5" /> Kirim update lokasi
+                            </button>
+                        </div>
+                    </form>
+
+                    @if (! empty($part->tracking_history))
+                        <div class="mt-4 border-t border-line pt-3">
+                            <p class="text-xs font-semibold text-muted">Riwayat titik pengantaran:</p>
+                            <ul class="mt-2 space-y-1.5 text-xs">
+                                @foreach (array_reverse($part->tracking_history) as $entry)
+                                    <li class="flex items-start justify-between gap-2 rounded-lg bg-white/80 px-3 py-1.5">
+                                        <div>
+                                            <span class="font-semibold text-forest">{{ $entry['label'] ?? '' }}</span>
+                                            <span class="text-charcoal"> — {{ $entry['location'] ?? '' }}</span>
+                                            @if (! empty($entry['note']))
+                                                <span class="text-muted"> ({{ $entry['note'] }})</span>
+                                            @endif
+                                        </div>
+                                        <span class="shrink-0 text-[11px] text-muted">{{ $entry['time_label'] ?? '' }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+                </section>
+            @endif
+
             <section class="card reveal overflow-hidden">
                 <div class="border-b border-line px-5 py-4">
                     <h2 class="font-serif text-xl text-forest">Item bagian Anda</h2>

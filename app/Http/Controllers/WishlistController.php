@@ -14,18 +14,22 @@ class WishlistController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
+        $search = trim($request->string('q')->toString());
 
         $wishlists = Wishlist::query()
-            ->with(['product' => fn ($query) => $query->with(['business', 'primaryImage', 'category'])])
+            ->with(['product' => fn ($query) => $query->with(['business', 'primaryImage', 'category', 'variants'])])
             ->where('user_id', $user->id)
             ->whereHas('product', fn ($query) => $query
                 ->where('status', Product::STATUS_ACTIVE)
+                ->when($search !== '', fn ($inner) => $inner->where('name', 'like', '%'.$search.'%'))
                 ->whereHas('business', fn ($b) => $b->where('status', BusinessProfile::STATUS_APPROVED)))
             ->latest()
-            ->paginate(12);
+            ->paginate(12)
+            ->withQueryString();
 
         $followedBusinesses = $user->followedBusinesses()
-            ->with(['business' => fn ($q) => $q->with('category')])
+            ->with(['business' => fn ($q) => $q->with('category')->withCount(['products' => fn ($p) => $p->where('status', Product::STATUS_ACTIVE), 'followers'])])
+            ->when($search !== '', fn ($q) => $q->whereHas('business', fn ($b) => $b->where('name', 'like', '%'.$search.'%')->orWhere('city', 'like', '%'.$search.'%')))
             ->latest()
             ->get()
             ->pluck('business')
@@ -34,6 +38,7 @@ class WishlistController extends Controller
         return view('wishlist.index', [
             'wishlists' => $wishlists,
             'followedBusinesses' => $followedBusinesses,
+            'search' => $search,
         ]);
     }
 

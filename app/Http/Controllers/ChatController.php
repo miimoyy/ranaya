@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\BusinessProfile;
 use App\Models\Conversation;
+use App\Models\Order;
+use App\Models\Product;
 use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,17 +17,19 @@ class ChatController extends Controller
     {
         $user = $request->user();
 
-        $conversations = $user->isUmkm() && $user->businessProfile
-            ? Conversation::query()
-                ->with(['customer', 'business'])
-                ->where('business_id', $user->businessProfile->id)
-                ->orderByDesc('last_message_at')
-                ->paginate(20)
-            : Conversation::query()
-                ->with(['customer', 'business'])
-                ->where('user_id', $user->id)
-                ->orderByDesc('last_message_at')
-                ->paginate(20);
+        $base = $user->isUmkm() && $user->businessProfile
+            ? Conversation::query()->where('business_id', $user->businessProfile->id)
+            : Conversation::query()->where('user_id', $user->id);
+
+        $conversations = $base
+            ->with(['customer', 'business', 'latestMessage'])
+            ->withCount([
+                'messages as unread_count' => fn ($q) => $q
+                    ->whereNull('read_at')
+                    ->where('sender_id', '!=', $user->id),
+            ])
+            ->orderByDesc('last_message_at')
+            ->paginate(20);
 
         return view('chat.index', [
             'conversations' => $conversations,
@@ -38,33 +42,99 @@ class ChatController extends Controller
         abort_unless($request->user()->isCustomer(), 403);
         abort_unless($business->isApproved() || $business->isSuspended(), 404);
 
+        $productId = null;
+        if ($request->filled('product_id')) {
+            $productId = Product::query()
+                ->where('business_id', $business->id)
+                ->whereKey($request->integer('product_id'))
+                ->value('id');
+        }
+
+        $orderId = null;
+        if ($request->filled('order_id')) {
+            $orderId = Order::query()
+                ->where('user_id', $request->user()->id)
+                ->whereKey($request->integer('order_id'))
+                ->value('id');
+        }
+
         $conversation = Conversation::query()->firstOrCreate(
             [
                 'user_id' => $request->user()->id,
                 'business_id' => $business->id,
             ],
             [
+                'order_id' => $orderId,
                 'last_message_at' => now(),
             ],
         );
 
-        return redirect()->route('chat.show', $conversation);
+        if ($orderId && ! $conversation->order_id) {
+            $conversation->update(['order_id' => $orderId]);
+        }
+
+        $params = array_filter([
+            'conversation' => $conversation,
+            'product_id' => $productId,
+            'order_id' => $orderId,
+        ]);
+
+        return redirect()->route('chat.show', $params);
     }
 
     public function show(Request $request, Conversation $conversation): View
     {
         $this->authorizeConversation($request->user(), $conversation);
 
+        $user = $request->user();
+
         $conversation->messages()
-            ->where('sender_id', '!=', $request->user()->id)
+            ->where('sender_id', '!=', $user->id)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
 
-        $conversation->load(['customer', 'business.user', 'messages.sender']);
+        $conversation->load([
+            'customer',
+            'business.user',
+            'messages.sender',
+            'messages.product.primaryImage',
+            'messages.order',
+        ]);
+
+        $contextProduct = null;
+        if ($request->filled('product_id')) {
+            $contextProduct = Product::query()
+                ->with('primaryImage')
+                ->where('business_id', $conversation->business_id)
+                ->find($request->integer('product_id'));
+        }
+
+        $contextOrder = null;
+        if ($request->filled('order_id')) {
+            $contextOrder = Order::query()
+                ->where('user_id', $conversation->user_id)
+                ->find($request->integer('order_id'));
+        }
+
+        $sidebarConversations = ($user->isUmkm() && $user->businessProfile
+            ? Conversation::query()->where('business_id', $user->businessProfile->id)
+            : Conversation::query()->where('user_id', $user->id))
+            ->with(['customer', 'business', 'latestMessage'])
+            ->withCount([
+                'messages as unread_count' => fn ($q) => $q
+                    ->whereNull('read_at')
+                    ->where('sender_id', '!=', $user->id),
+            ])
+            ->orderByDesc('last_message_at')
+            ->take(20)
+            ->get();
 
         return view('chat.show', [
             'conversation' => $conversation,
-            'isUmkm' => $request->user()->isUmkm(),
+            'conversations' => $sidebarConversations,
+            'isUmkm' => $user->isUmkm(),
+            'contextProduct' => $contextProduct,
+            'contextOrder' => $contextOrder,
         ]);
     }
 
@@ -74,10 +144,22 @@ class ChatController extends Controller
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'min:1', 'max:2000'],
+            'product_id' => ['nullable', 'integer'],
+            'order_id' => ['nullable', 'integer'],
         ], [], ['body' => 'pesan']);
+
+        $productId = ! empty($validated['product_id'])
+            ? Product::query()->where('business_id', $conversation->business_id)->whereKey((int) $validated['product_id'])->value('id')
+            : null;
+
+        $orderId = ! empty($validated['order_id'])
+            ? Order::query()->where('user_id', $conversation->user_id)->whereKey((int) $validated['order_id'])->value('id')
+            : null;
 
         $conversation->messages()->create([
             'sender_id' => $request->user()->id,
+            'product_id' => $productId,
+            'order_id' => $orderId,
             'body' => $validated['body'],
         ]);
 

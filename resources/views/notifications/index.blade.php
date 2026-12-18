@@ -5,19 +5,23 @@
 @section('subheading', 'Pembaruan pesanan, penawaran, ulasan, dan laporan Anda.')
 
 @section('content')
-    <div class="mx-auto w-full max-w-3xl">
+    <div class="mx-auto w-full max-w-3xl {{ auth()->user()->isCustomer() ? 'py-10 px-5 sm:px-0' : '' }}">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="font-serif text-3xl text-forest">Notifikasi</h1>
                 <p class="mt-1 text-sm text-muted">Pembaruan terbaru seputar aktivitas akun Anda.</p>
             </div>
-            <form method="POST" action="{{ route('notifications.read-all') }}">
-                @csrf
-                <button type="submit" class="btn-outline px-3.5 py-2 text-xs">Tandai semua dibaca</button>
-            </form>
+            <div class="flex flex-wrap items-center gap-2" id="notif-filter-bar">
+                <a href="{{ route('notifications.index') }}" data-realtime-link="#notif-list-panel,#notif-filter-bar" class="{{ ($filter ?? '') !== 'unread' ? 'pill-filter-active' : 'pill-filter' }}">Semua</a>
+                <a href="{{ route('notifications.index', ['filter' => 'unread']) }}" data-realtime-link="#notif-list-panel,#notif-filter-bar" class="{{ ($filter ?? '') === 'unread' ? 'pill-filter-active' : 'pill-filter' }}">Belum dibaca ({{ $unreadCount ?? 0 }})</a>
+                <form method="POST" action="{{ route('notifications.read-all') }}">
+                    @csrf
+                    <button type="submit" class="btn-outline px-3.5 py-1.5 text-xs">Tandai semua dibaca</button>
+                </form>
+            </div>
         </div>
 
-        <div class="card mt-6 divide-y divide-line overflow-hidden">
+        <div id="notif-list-panel" class="card mt-6 divide-y divide-line overflow-hidden">
             @forelse ($notifications as $notification)
                 @php
                     $data = $notification->data;
@@ -47,8 +51,9 @@
                     <p class="mt-1 text-sm text-muted">Kami akan memberi tahu Anda saat ada aktivitas baru.</p>
                 </div>
             @endforelse
+            @if ($notifications->hasPages())
+                <div class="p-4">{{ $notifications->links() }}</div>
+            @endif
         </div>
-
-        <div class="mt-6">{{ $notifications->links() }}</div>
     </div>
 @endsection

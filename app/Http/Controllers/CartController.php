@@ -17,28 +17,10 @@ class CartController extends Controller
     public function index(): View
     {
         $items = $this->cart->items();
-        $selectedItems = $this->cart->items(true);
-        $voucher = $this->cart->currentVoucher(true);
-        $discount = $this->cart->voucherDiscount(true);
-
-        $availableVouchers = Voucher::query()
-            ->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
-            ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
-            ->latest()
-            ->take(4)
-            ->get();
 
         return view('cart.index', [
             'items' => $items,
             'grouped' => $this->cart->groupedByBusiness(),
-            'total' => $this->cart->total(),
-            'selectedTotal' => $this->cart->total(true),
-            'selectedCount' => $selectedItems->sum('quantity'),
-            'voucher' => $voucher,
-            'discount' => $discount,
-            'availableVouchers' => $availableVouchers,
         ]);
     }
 
@@ -55,7 +37,8 @@ class CartController extends Controller
                 ->where('is_active', true)
                 ->findOrFail($request->integer('variant_id'));
         } elseif ($product->activeVariants()->exists()) {
-            $variant = $product->activeVariants()->first();
+            $variant = $product->activeVariants()->where('stock', '>', 0)->first()
+                ?? $product->activeVariants()->first();
         }
 
         $availableStock = $variant ? $variant->stock : $product->stock;
@@ -66,11 +49,20 @@ class CartController extends Controller
             'quantity' => ['nullable', 'integer', 'min:1', 'max:'.$availableStock],
         ], [], ['quantity' => 'jumlah']);
 
-        $this->cart->add($product, (int) ($validated['quantity'] ?? 1), $variant);
+        $orderedQty = (int) ($validated['quantity'] ?? 1);
+        $newQty = $this->cart->add($product, $orderedQty, $variant);
+
+        if ($request->boolean('buy_now')) {
+            $key = $this->cart->keyFor($product->id, $variant?->id);
+            $this->cart->setSelectedKeys([$key]);
+            $this->cart->setCheckoutQty($orderedQty);
+
+            return redirect()->route('checkout.index');
+        }
 
         $label = $variant ? "{$product->name} ({$variant->name})" : $product->name;
 
-        return back()->with('success', "{$label} ditambahkan ke keranjang.");
+        return back()->with('success', "{$label} tersimpan di keranjang (jumlah: {$newQty}).");
     }
 
     public function update(Request $request, Product $product): RedirectResponse
@@ -110,6 +102,32 @@ class CartController extends Controller
         $this->cart->setSelectedKeys($validated['selected_keys'] ?? []);
 
         return redirect()->route('cart.index')->with('success', 'Pilihan item checkout diperbarui.');
+    }
+
+    public function checkoutItem(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cart_key' => ['required', 'string'],
+            'checkout_qty' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $item = $this->cart->items()->firstWhere('key', $validated['cart_key']);
+
+        if (! $item) {
+            return redirect()->route('cart.index')->with('error', 'Produk tidak ditemukan atau toko sedang libur.');
+        }
+
+        $desiredQty = (int) ($validated['checkout_qty'] ?? 1);
+        $desiredQty = max(1, min($desiredQty, $item['quantity']));
+
+        if ($item['available_stock'] < $desiredQty) {
+            return redirect()->route('cart.index')->with('error', "Stok {$item['product']->name} tinggal {$item['available_stock']}. Sesuaikan jumlah terlebih dahulu.");
+        }
+
+        $this->cart->setSelectedKeys([$item['key']]);
+        $this->cart->setCheckoutQty($desiredQty);
+
+        return redirect()->route('checkout.index');
     }
 
     public function applyVoucher(Request $request): RedirectResponse

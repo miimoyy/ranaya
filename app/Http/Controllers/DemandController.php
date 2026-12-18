@@ -20,14 +20,24 @@ class DemandController extends Controller
     {
         DemandRequest::closeExpired();
 
+        $status = $request->string('status')->toString();
+        $search = trim($request->string('q')->toString());
+
         $demands = DemandRequest::query()
             ->with(['category'])
             ->withCount('offers')
             ->where('user_id', $request->user()->id)
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', fn ($q) => $q->where('title', 'like', '%'.$search.'%'))
             ->latest()
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('demands.index', ['demands' => $demands]);
+        return view('demands.index', [
+            'demands' => $demands,
+            'status' => $status,
+            'search' => $search,
+        ]);
     }
 
     public function create(): View
@@ -43,10 +53,15 @@ class DemandController extends Controller
             'title' => ['required', 'string', 'max:150'],
             'category_id' => ['required', 'exists:categories,id'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'max_budget' => ['required', 'numeric', 'min:1000'],
             'deadline' => ['required', 'date', 'after:today'],
             'city' => ['required', 'string', 'max:60'],
+            'items' => ['nullable', 'array', 'max:20'],
+            'items.*.name' => ['required_with:items', 'string', 'max:120'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1', 'max:100000'],
+            'items.*.unit' => ['nullable', 'string', 'max:30'],
+            'items.*.notes' => ['nullable', 'string', 'max:200'],
         ], [
             'deadline.after' => 'Deadline harus setelah hari ini.',
             'max_budget.min' => 'Budget minimal Rp 1.000.',
@@ -59,10 +74,35 @@ class DemandController extends Controller
             'city' => 'kota',
         ]);
 
+        $cleanItems = collect($validated['items'] ?? [])
+            ->filter(fn (array $item) => filled(trim((string) ($item['name'] ?? ''))))
+            ->map(fn (array $item): array => [
+                'name' => trim((string) $item['name']),
+                'quantity' => max(1, (int) ($item['quantity'] ?? 1)),
+                'unit' => trim((string) ($item['unit'] ?? 'pcs')) ?: 'pcs',
+                'notes' => trim((string) ($item['notes'] ?? '')) ?: null,
+            ])
+            ->values()
+            ->all();
+
+        $totalQuantity = ! empty($cleanItems)
+            ? array_sum(array_column($cleanItems, 'quantity'))
+            : (int) ($validated['quantity'] ?? 0);
+
+        if ($totalQuantity < 1) {
+            return back()->withInput()->withErrors(['quantity' => 'Isi jumlah kebutuhan atau minimal 1 item produk.']);
+        }
+
         $normalizedCity = normalize_city($validated['city']);
 
         $demand = DemandRequest::create([
-            ...$validated,
+            'title' => $validated['title'],
+            'category_id' => $validated['category_id'],
+            'description' => $validated['description'] ?? null,
+            'items' => ! empty($cleanItems) ? $cleanItems : null,
+            'quantity' => $totalQuantity,
+            'max_budget' => $validated['max_budget'],
+            'deadline' => $validated['deadline'],
             'city' => $normalizedCity,
             'user_id' => $request->user()->id,
             'status' => DemandRequest::STATUS_OPEN,
@@ -113,6 +153,26 @@ class DemandController extends Controller
         $addresses = $isOwner ? $user->addresses()->get() : collect();
         $defaultAddress = $addresses->firstWhere('is_default', true) ?? $addresses->first();
 
+        $offerShippingMap = [];
+        if ($isOwner) {
+            $orderService = app(OrderService::class);
+            foreach ($demand->offers as $offer) {
+                $perOffer = ['default' => [
+                    'sandbox' => $orderService->shippingFeeFor('sandbox', 'delivery', $offer->business),
+                    'transfer' => $orderService->shippingFeeFor('transfer', 'delivery', $offer->business),
+                    'cod' => $orderService->shippingFeeFor('cod', 'delivery', $offer->business),
+                ]];
+                foreach ($addresses as $addr) {
+                    $perOffer[$addr->id] = [
+                        'sandbox' => $orderService->shippingFeeFor('sandbox', 'delivery', $offer->business, $addr),
+                        'transfer' => $orderService->shippingFeeFor('transfer', 'delivery', $offer->business, $addr),
+                        'cod' => $orderService->shippingFeeFor('cod', 'delivery', $offer->business, $addr),
+                    ];
+                }
+                $offerShippingMap[$offer->id] = $perOffer;
+            }
+        }
+
         return view('demands.show', [
             'demand' => $demand,
             'offers' => $demand->offers->sortBy('price'),
@@ -120,6 +180,7 @@ class DemandController extends Controller
             'addresses' => $addresses,
             'defaultAddress' => $defaultAddress,
             'shippingFees' => config('payment.shipping_fee'),
+            'offerShippingMap' => $offerShippingMap,
         ]);
     }
 

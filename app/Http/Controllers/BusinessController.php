@@ -4,30 +4,48 @@ namespace App\Http\Controllers;
 
 use App\Models\BusinessProfile;
 use App\Models\Product;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class BusinessController extends Controller
 {
-    public function show(BusinessProfile $business): View
+    public function show(Request $request, BusinessProfile $business): View
     {
         abort_unless($business->isApproved() || $business->isSuspended(), 404);
 
         $business->load('category');
         $frozen = $business->isSuspended();
+        $search = trim($request->string('q')->toString());
+        $sort = $request->string('urut')->toString();
+        $ratingFilter = $request->integer('ulasan_rating') ?: null;
 
         $products = Product::query()
-            ->with(['primaryImage', 'category'])
+            ->with(['primaryImage', 'category', 'variants'])
             ->where('business_id', $business->id)
             ->where('status', Product::STATUS_ACTIVE)
             ->when($frozen, fn ($query) => $query->whereRaw('1 = 0'))
-            ->latest()
-            ->paginate(12);
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
+            ->when($sort === 'harga-rendah', fn ($query) => $query->orderBy('price'))
+            ->when($sort === 'harga-tinggi', fn ($query) => $query->orderByDesc('price'))
+            ->when($sort === 'terlaris', fn ($query) => $query->orderByDesc('sold_count')->latest())
+            ->when(! in_array($sort, ['harga-rendah', 'harga-tinggi', 'terlaris'], true), fn ($query) => $query->latest())
+            ->paginate(12)
+            ->withQueryString();
+
+        $reviews = $business->reviews()
+            ->with(['customer', 'product'])
+            ->when($ratingFilter, fn ($q, $r) => $q->where('rating', $r))
+            ->take(12)
+            ->get();
 
         return view('business.show', [
             'business' => $business,
             'products' => $products,
             'frozen' => $frozen,
-            'reviews' => $business->reviews()->with('customer')->take(12)->get(),
+            'search' => $search,
+            'sort' => $sort,
+            'ratingFilter' => $ratingFilter,
+            'reviews' => $reviews,
             'averageRating' => $business->averageRating(),
             'reviewCount' => $business->reviewsCount(),
             'followersCount' => $business->followers()->count(),

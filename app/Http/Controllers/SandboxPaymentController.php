@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
+use App\Services\QrCodeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SandboxPaymentController extends Controller
 {
-    public function show(Request $request, Order $order, OrderService $orders): View|RedirectResponse
+    public function show(Request $request, Order $order, OrderService $orders, QrCodeService $qrCodeService): View|RedirectResponse
     {
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
@@ -26,10 +28,32 @@ class SandboxPaymentController extends Controller
             return redirect()->route('orders.show', $order)->with('success', 'Pesanan ini sudah dibayar.');
         }
 
-        $order->load(['orderBusinesses.business', 'items']);
+        $order->load(['orderBusinesses.business', 'items.product']);
+
+        $qrisCards = $order->orderBusinesses
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->map(function ($part) use ($order, $qrCodeService): array {
+                $uploadedPath = $part->business?->payment_qris_image;
+                $hasUploaded = filled($uploadedPath);
+
+                return [
+                    'business_id' => $part->business_id,
+                    'business_name' => $part->business?->name ?? 'UMKM Mitra',
+                    'subtotal' => (float) $part->subtotal(),
+                    'is_uploaded' => $hasUploaded,
+                    'image_src' => $hasUploaded
+                        ? Storage::disk('public')->url($uploadedPath)
+                        : $qrCodeService->dataUri('RANAYA-SANDBOX|'.$order->code.'|UMKM-'.$part->business_id.'|RP-'.(int) $part->subtotal(), 'svg', 240),
+                ];
+            })
+            ->values();
+
+        $firstProductId = $order->items->first()?->product_id;
 
         return view('orders.sandbox', [
             'order' => $order,
+            'qrisCards' => $qrisCards,
+            'firstProductId' => $firstProductId,
             'channels' => [
                 'qris' => ['label' => 'QRIS RANAYA (Instan)', 'code' => 'QRIS-'.strtoupper(substr(md5($order->code), 0, 8))],
                 'va_bca' => ['label' => 'Virtual Account BCA', 'code' => '88012'.str_pad((string) $order->id, 8, '0', STR_PAD_LEFT)],

@@ -28,6 +28,24 @@ class OrderBusiness extends Model
 
     public const ESCROW_REFUNDED = 'refunded';
 
+    public const TRACKING_PACKED = 'packed';
+
+    public const TRACKING_PICKED_UP = 'picked_up';
+
+    public const TRACKING_IN_TRANSIT = 'in_transit';
+
+    public const TRACKING_NEAR_DESTINATION = 'near_destination';
+
+    public const TRACKING_ARRIVED = 'arrived';
+
+    public const TRACKING_STAGES = [
+        self::TRACKING_PACKED => 'Pesanan dikemas',
+        self::TRACKING_PICKED_UP => 'Kurir mengambil paket',
+        self::TRACKING_IN_TRANSIT => 'Dalam perjalanan menuju tujuan',
+        self::TRACKING_NEAR_DESTINATION => 'Kurir mendekati lokasi Anda',
+        self::TRACKING_ARRIVED => 'Tiba di alamat tujuan',
+    ];
+
     protected $fillable = [
         'order_id',
         'business_id',
@@ -39,6 +57,10 @@ class OrderBusiness extends Model
         'tracking_number',
         'delivery_notes',
         'shipped_at',
+        'tracking_stage',
+        'tracking_location',
+        'tracking_history',
+        'tracking_updated_at',
         'buyer_confirmed_at',
         'auto_complete_at',
         'platform_fee',
@@ -53,6 +75,8 @@ class OrderBusiness extends Model
             'platform_fee' => 'decimal:2',
             'seller_net_amount' => 'decimal:2',
             'shipped_at' => 'datetime',
+            'tracking_history' => 'array',
+            'tracking_updated_at' => 'datetime',
             'buyer_confirmed_at' => 'datetime',
             'auto_complete_at' => 'datetime',
         ];
@@ -108,6 +132,39 @@ class OrderBusiness extends Model
             self::PAYMENT_PAID => 'forest',
             self::PAYMENT_REJECTED => 'red',
             default => 'amber',
+        };
+    }
+
+    public function trackingStageLabel(?string $stage = null): string
+    {
+        $key = $stage ?? $this->tracking_stage;
+
+        if (! $key) {
+            return match ($this->status) {
+                Order::STATUS_COMPLETED => 'Tiba & selesai diterima',
+                Order::STATUS_SHIPPED => 'Sedang dalam pengantaran',
+                Order::STATUS_PROCESSING => 'Sedang dikemas UMKM',
+                Order::STATUS_CANCELLED => 'Dibatalkan',
+                default => 'Menunggu konfirmasi toko',
+            };
+        }
+
+        return self::TRACKING_STAGES[$key] ?? ucfirst(str_replace('_', ' ', $key));
+    }
+
+    public function trackingProgressIndex(): int
+    {
+        if ($this->status === Order::STATUS_COMPLETED) {
+            return 4;
+        }
+
+        return match ($this->tracking_stage) {
+            self::TRACKING_ARRIVED => 4,
+            self::TRACKING_NEAR_DESTINATION => 3,
+            self::TRACKING_IN_TRANSIT => 2,
+            self::TRACKING_PICKED_UP => 1,
+            self::TRACKING_PACKED => 0,
+            default => $this->status === Order::STATUS_SHIPPED ? 2 : ($this->status === Order::STATUS_PROCESSING ? 0 : -1),
         };
     }
 }

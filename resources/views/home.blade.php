@@ -1,101 +1,118 @@
 @extends('layouts.app')
 
 @section('title', 'RANAYA — Local Roots. Greater Possibilities.')
-@section('description', 'Platform UMKM Bogor: temukan produk lokal, ajukan permintaan dalam jumlah besar, dan kelola usaha dalam satu dashboard.')
+@section('description', 'Platform UMKM Bogor: temukan produk lokal, ajukan permintaan dalam jumlah besar, dan tumbuh bersama UMKM lokal.')
 
 @section('content')
-    <section class="border-b border-line">
-        <div class="container-page grid items-center gap-12 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:py-20">
+    <section class="relative overflow-hidden border-b border-line bg-gradient-to-b from-ivory via-ivory to-white">
+        <div class="container-page grid items-center gap-10 py-12 lg:grid-cols-[1.08fr_0.92fr] lg:py-20">
             <div class="animate-rise">
-                <span class="inline-flex items-center gap-2 rounded-full border border-forest/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-forest">
-                    <span class="h-1.5 w-1.5 rounded-full bg-amber"></span>
-                    UMKM lokal Bogor · Demand-to-Production Matching
+                <span class="inline-flex items-center gap-2 rounded-full border border-forest/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-forest shadow-sm">
+                    <span class="h-2 w-2 rounded-full bg-amber"></span>
+                    UMKM Lokal Bogor · Kurasi &amp; Demand Matching
                 </span>
 
-                <h1 class="mt-6 font-serif text-4xl leading-[1.08] text-forest sm:text-5xl xl:text-6xl">
+                <h1 class="mt-6 font-serif text-4xl leading-[1.06] tracking-tight text-forest sm:text-5xl xl:text-6xl">
                     Dari Bogor,<br>
                     untuk <span class="text-amber-600">tumbuh</span> bersama.
                 </h1>
 
-                <p class="mt-6 max-w-xl text-base leading-relaxed text-charcoal/75 sm:text-lg">
-                    RANAYA menghubungkan pelaku usaha, konsumen, dan komunitas. Belanja produk lokal, ajukan kebutuhan dalam jumlah besar, lalu biarkan UMKM yang tepat menawar.
+                <p class="mt-5 max-w-xl text-base leading-relaxed text-charcoal/75 sm:text-lg">
+                    Belanja produk autentik langsung dari pengrajin dan produsen Bogor. Untuk kebutuhan acara atau banyak produk sekaligus, ajukan permintaan dan biarkan UMKM terverifikasi menawar.
                 </p>
 
-                <div class="mt-8 flex flex-wrap gap-3">
+                <form method="GET" action="{{ route('catalog.index') }}" class="mt-7 flex max-w-xl items-center gap-2 rounded-2xl border border-forest/20 bg-white p-2 shadow-soft">
+                    <div class="relative flex-1">
+                        <x-icon name="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                        <input type="search" name="q" placeholder="Cari lapis talas, kopi Bogor, hampers, atau nama toko..." class="w-full rounded-xl bg-transparent py-2.5 pl-10 pr-3 text-sm text-charcoal placeholder:text-muted/70 focus:outline-none" aria-label="Cari produk di beranda">
+                    </div>
+                    <button type="submit" class="btn-primary px-5 py-2.5 text-xs sm:text-sm">Cari</button>
+                </form>
+
+                <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-muted">Populer:</span>
+                    @foreach ($categories->take(4) as $popularCategory)
+                        <a href="{{ route('catalog.index', ['kategori' => $popularCategory->slug]) }}" class="rounded-full border border-line bg-white px-3 py-1 font-medium text-charcoal/80 transition hover:border-forest/35 hover:text-forest">
+                            {{ $popularCategory->name }}
+                        </a>
+                    @endforeach
+                </div>
+
+                <div class="mt-7 flex flex-wrap gap-3">
                     <a href="{{ route('catalog.index') }}" class="btn-primary">
                         <x-icon name="shopping-bag" class="h-4 w-4" /> Jelajahi katalog
                     </a>
-                    <x-demand-link class="btn-outline" />
+                    <x-demand-link class="btn-outline bg-white" />
                 </div>
 
                 <dl class="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-line pt-6">
                     <div>
                         <dt class="text-xs text-muted">UMKM terverifikasi</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $approvedBusinessCount }}">{{ $approvedBusinessCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest sm:text-3xl" data-count-up="{{ $approvedBusinessCount }}">{{ $approvedBusinessCount }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Produk aktif</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $activeProductCount }}">{{ $activeProductCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest sm:text-3xl" data-count-up="{{ $activeProductCount }}">{{ $activeProductCount }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted">Permintaan terbuka</dt>
-                        <dd class="mt-1 font-serif text-2xl text-forest" data-count-up="{{ $openDemandCount }}">{{ $openDemandCount }}</dd>
+                        <dd class="mt-1 font-serif text-2xl text-forest sm:text-3xl" data-count-up="{{ $openDemandCount }}">{{ $openDemandCount }}</dd>
                     </div>
                 </dl>
             </div>
 
-            <div class="relative animate-rise">
-                <div class="absolute -inset-4 rounded-[32px] bg-sage/50" aria-hidden="true"></div>
+            <div class="relative animate-rise space-y-4">
+                <div class="absolute -inset-6 -z-10 rounded-[36px] bg-sage/45 blur-sm" aria-hidden="true"></div>
 
-                <div class="relative overflow-hidden rounded-3xl bg-forest p-6 text-ivory sm:p-8">
+                <div class="overflow-hidden rounded-3xl bg-forest p-6 text-ivory shadow-soft transition-transform duration-300 hover:-translate-y-0.5 sm:p-8">
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Ilustrasi alur</p>
-                            <h2 class="mt-2 font-serif text-2xl leading-snug sm:text-3xl">100 hampers untuk acara kantor</h2>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Demand-to-Production</p>
+                            <h2 class="mt-2 font-serif text-2xl leading-snug sm:text-3xl">Pengadaan banyak produk dalam satu permintaan</h2>
                         </div>
-                        <span class="rounded-full bg-ivory/10 px-2.5 py-1 text-[11px] font-semibold text-ivory/80">Terbuka</span>
+                        <span class="shrink-0 rounded-full bg-ivory/15 px-3 py-1 text-[11px] font-semibold text-ivory ring-1 ring-ivory/20">Khusus acara &amp; B2B</span>
                     </div>
 
-                    <dl class="mt-6 grid grid-cols-3 gap-3 border-y border-ivory/15 py-4 text-sm">
-                        <div>
-                            <dt class="text-[11px] uppercase tracking-wide text-ivory/50">Jumlah</dt>
-                            <dd class="mt-1 font-semibold">100 kotak</dd>
-                        </div>
-                        <div>
-                            <dt class="text-[11px] uppercase tracking-wide text-ivory/50">Deadline</dt>
-                            <dd class="mt-1 font-semibold">7 hari</dd>
-                        </div>
-                        <div>
-                            <dt class="text-[11px] uppercase tracking-wide text-ivory/50">Kota</dt>
-                            <dd class="mt-1 font-semibold">Bogor</dd>
-                        </div>
-                    </dl>
+                    <p class="mt-3 text-sm leading-relaxed text-ivory/75">
+                        Belanja reguler difokuskan per produk agar pesanan presisi. Saat butuh banyak jenis produk sekaligus, buat daftar permintaan dan bandingkan penawaran UMKM Bogor.
+                    </p>
 
-                    <ol class="mt-5 space-y-3 text-sm text-ivory/75">
-                        <li class="flex items-start gap-3">
-                            <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">1</span>
-                            Customer mengajukan permintaan dengan budget dan deadline.
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">2</span>
-                            UMKM dengan kategori dan kota yang cocok mengirim penawaran.
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-amber">3</span>
-                            Penawaran terpilih otomatis menjadi pesanan. Produksi baru dimulai.
-                        </li>
-                    </ol>
+                    <div class="mt-5 grid grid-cols-3 gap-3 rounded-2xl bg-white/10 p-4 text-xs backdrop-blur-sm">
+                        <div>
+                            <p class="text-ivory/60">1. Daftar item</p>
+                            <p class="mt-1 font-semibold">Banyak produk</p>
+                        </div>
+                        <div>
+                            <p class="text-ivory/60">2. UMKM menawar</p>
+                            <p class="mt-1 font-semibold">Harga &amp; estimasi</p>
+                        </div>
+                        <div>
+                            <p class="text-ivory/60">3. Produksi</p>
+                            <p class="mt-1 font-semibold">Escrow aman</p>
+                        </div>
+                    </div>
 
-                    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-ivory/15 pt-4">
-                        <span class="text-xs text-ivory/75">Punya kebutuhan acara atau pengadaan khusus?</span>
-                        <x-demand-link class="inline-flex items-center gap-1.5 rounded-xl bg-amber px-3.5 py-2 text-xs font-semibold text-charcoal transition hover:bg-amber/90" icon="arrow-right" />
+                    <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ivory/15 pt-4">
+                        <span class="text-xs text-ivory/75">Mulai dari hampers, konsumsi, hingga suvenir</span>
+                        <x-demand-link class="inline-flex items-center gap-1.5 rounded-xl bg-amber px-4 py-2 text-xs font-semibold text-forest-800 transition-all hover:bg-amber-600 active:scale-[0.98]" icon="arrow-right" />
                     </div>
                 </div>
 
-                <div class="relative mt-4 hidden max-w-sm rounded-2xl border border-line bg-white p-4 shadow-soft sm:block">
-                    <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Satu pesanan</p>
-                    <p class="mt-1 text-sm font-semibold text-forest">Balon + kue + konsumsi</p>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">Pesanan gabungan dari beberapa UMKM: satu pesanan, pembayaran per UMKM.</p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="animate-float rounded-2xl border border-line bg-white p-4 shadow-soft">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-forest">
+                            <x-icon name="shield-check" class="h-4 w-4 text-amber" />
+                            Perlindungan Escrow
+                        </div>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted">Dana ditahan aman di RANAYA sampai produk Anda terima dalam kondisi baik.</p>
+                    </div>
+                    <div class="animate-float-delayed rounded-2xl border border-line bg-white p-4 shadow-soft">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-forest">
+                            <x-icon name="store" class="h-4 w-4 text-amber" />
+                            Pesanan Multi-UMKM
+                        </div>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted">Untuk pesanan lintas toko: satu pesanan, pembayaran per UMKM secara transparan.</p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -104,22 +121,22 @@
     <section class="container-page reveal py-14 sm:py-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-                <p class="eyebrow">Kategori lokal</p>
-                <h2 class="section-title mt-2">Mulai dari kebutuhan Anda</h2>
+                <p class="eyebrow">Kategori pilihan</p>
+                <h2 class="section-title mt-2">Jelajahi karya lokal Bogor</h2>
             </div>
-            <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm">Lihat semua produk <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm">Semua kategori <x-icon name="arrow-right" class="h-4 w-4" /></a>
         </div>
 
-        <div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div class="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
             @foreach ($categories as $category)
-                <a href="{{ route('catalog.index', ['kategori' => $category->slug]) }}" class="group flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 transition-colors hover:border-forest/25 hover:bg-sage/30">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest transition-colors group-hover:bg-forest group-hover:text-ivory">
+                <a href="{{ route('catalog.index', ['kategori' => $category->slug]) }}" class="group flex flex-col justify-between gap-4 rounded-2xl border border-line bg-white p-4 transition duration-300 hover:-translate-y-0.5 hover:border-forest/30 hover:shadow-soft">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-sage text-forest transition-colors group-hover:bg-forest group-hover:text-ivory">
                         <x-icon :name="$category->icon ?? 'package'" class="h-5 w-5" />
                     </span>
-                    <span>
-                        <span class="block text-sm font-semibold text-charcoal">{{ $category->name }}</span>
+                    <div>
+                        <span class="block text-sm font-semibold text-charcoal group-hover:text-forest">{{ $category->name }}</span>
                         <span class="mt-0.5 block text-xs text-muted">{{ $category->products_count }} produk</span>
-                    </span>
+                    </div>
                 </a>
             @endforeach
         </div>
@@ -128,10 +145,14 @@
     <section class="container-page reveal pb-14 sm:pb-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-                <p class="eyebrow">Pilihan minggu ini</p>
-                <h2 class="section-title mt-2">Produk dari UMKM Bogor</h2>
+                <p class="eyebrow">Kurasi minggu ini</p>
+                <h2 class="section-title mt-2">Produk unggulan UMKM</h2>
+                <p class="mt-1.5 text-sm text-muted">Klik produk untuk melihat varian, komentar diskusi, ulasan pembeli, dan beli langsung.</p>
             </div>
-            <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm">Katalog lengkap <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            <div class="flex items-center gap-3">
+                <a href="{{ route('catalog.index', ['promo' => 1]) }}" class="pill-filter">Promo diskon</a>
+                <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm">Katalog lengkap <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            </div>
         </div>
 
         @if ($products->isEmpty())
@@ -149,14 +170,14 @@
 
     @if ($bundles->isNotEmpty())
         <section class="container-page reveal pb-14 sm:pb-16">
-            <div class="rounded-3xl border border-forest/15 bg-sage/35 p-6 sm:p-8">
+            <div class="rounded-3xl border border-forest/15 bg-sage/40 p-6 sm:p-9">
                 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                     <div>
                         <p class="eyebrow">Kolaborasi UMKM Bogor</p>
-                        <h2 class="section-title mt-2">Paket bundling lintas toko, lebih hemat</h2>
-                        <p class="mt-2 max-w-2xl text-sm text-muted">Gabungan produk pilihan dari pelaku UMKM yang berkolaborasi—siap untuk hampers, acara kantor, maupun buah tangan.</p>
+                        <h2 class="section-title mt-2">Paket bundling spesial lintas pelaku usaha</h2>
+                        <p class="mt-2 max-w-2xl text-sm text-muted">Hampers dan paket hadiah hasil kolaborasi antar-UMKM dengan harga lebih hemat.</p>
                     </div>
-                    <a href="{{ route('catalog.index') }}" class="link inline-flex items-center gap-1 text-sm shrink-0">Jelajahi katalog <x-icon name="arrow-right" class="h-4 w-4" /></a>
+                    <a href="{{ route('catalog.index') }}" class="link shrink-0 inline-flex items-center gap-1 text-sm">Jelajahi katalog <x-icon name="arrow-right" class="h-4 w-4" /></a>
                 </div>
 
                 <div class="mt-6 grid gap-5 md:grid-cols-3">
@@ -164,6 +185,7 @@
                         @php
                             $normalPrice = $bundle->normalPrice();
                             $savings = max(0, $normalPrice - (float) $bundle->bundle_price);
+                            $bundleHasHoliday = $bundle->business->is_on_holiday || $bundle->partnerBusiness?->is_on_holiday;
                         @endphp
                         <article class="flex h-full flex-col justify-between rounded-2xl border border-line bg-white p-5 shadow-soft">
                             <div>
@@ -190,7 +212,7 @@
                                         </li>
                                     @endforeach
                                     @if ($bundle->items->count() > 3)
-                                        <li class="text-[11px] text-muted">+{{ $bundle->items->count() - 3 }} produk lainnya dalam paket</li>
+                                        <li class="text-[11px] text-muted">+{{ $bundle->items->count() - 3 }} produk lainnya</li>
                                     @endif
                                 </ul>
                             </div>
@@ -204,12 +226,16 @@
                                 </div>
 
                                 @if (auth()->check() && auth()->user()->isCustomer())
-                                    <form method="POST" action="{{ route('bundles.cart', $bundle) }}">
-                                        @csrf
-                                        <button type="submit" class="btn-primary px-3.5 py-2 text-xs">
-                                            <x-icon name="shopping-bag" class="h-3.5 w-3.5" /> Tambah paket
-                                        </button>
-                                    </form>
+                                    @if ($bundleHasHoliday)
+                                        <span class="badge-amber">Toko sedang libur</span>
+                                    @else
+                                        <form method="POST" action="{{ route('bundles.cart', $bundle) }}">
+                                            @csrf
+                                            <button type="submit" class="btn-primary px-3.5 py-2 text-xs">
+                                                <x-icon name="shopping-bag" class="h-3.5 w-3.5" /> Simpan ke keranjang
+                                            </button>
+                                        </form>
+                                    @endif
                                 @else
                                     <a href="{{ route('businesses.show', $bundle->business) }}" class="btn-outline px-3.5 py-2 text-xs">Lihat toko</a>
                                 @endif
@@ -222,21 +248,21 @@
     @endif
 
     <section class="reveal border-y border-line bg-white">
-        <div class="container-page grid gap-10 py-14 md:grid-cols-3">
-            <div>
+        <div class="container-page grid gap-8 py-14 md:grid-cols-3">
+            <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
                 <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="search" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Discover</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Temukan produk lokal lewat katalog yang bisa dicari dan difilter. Lihat profil usaha sebelum membeli.</p>
+                <h3 class="mt-4 font-serif text-xl text-forest">Belanja Fokus Per Produk</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">Filter instan tanpa tunggu, cek ulasan &amp; diskusi produk, lalu simpan di keranjang atau langsung beli satu produk dengan cepat.</p>
             </div>
-            <div>
-                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="layout-dashboard" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Manage</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Kelola produk, stok, pesanan, dan catatan keuangan. Status pesanan per UMKM tetap rapi dalam satu order.</p>
+            <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
+                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="clipboard-list" class="h-5 w-5" /></span>
+                <h3 class="mt-4 font-serif text-xl text-forest">Permintaan Multi-Produk</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">Butuh puluhan hingga ratusan paket berisi beragam produk sekaligus? Ajukan permintaan terperinci dan terima penawaran UMKM.</p>
             </div>
-            <div>
-                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="trending-up" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Grow</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Insight penjualan, prediksi stok, dan permintaan pelanggan membantu keputusan restock dan bundling.</p>
+            <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
+                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="shield-check" class="h-5 w-5" /></span>
+                <h3 class="mt-4 font-serif text-xl text-forest">Transaksi &amp; Escrow Aman</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">Bayar mudah lewat RANAYA Pay, transfer, atau COD. Dana diteruskan ke UMKM setelah Anda mengonfirmasi penerimaan.</p>
             </div>
         </div>
     </section>
@@ -283,29 +309,18 @@
         </div>
     </section>
 
-    <section class="container-page reveal py-14 sm:py-16">
-        <div class="overflow-hidden rounded-3xl bg-forest px-6 py-10 text-ivory sm:px-10 lg:flex lg:items-center lg:justify-between lg:gap-12">
-            <div class="max-w-2xl">
-                <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Pembeda RANAYA</p>
-                <h2 class="mt-3 font-serif text-3xl leading-tight sm:text-4xl">Punya kebutuhan besar? Jangan beli dari stok kosong.</h2>
-                <p class="mt-4 text-sm leading-relaxed text-ivory/70 sm:text-base">Ceritakan jumlah, budget, deadline, dan kota Anda. UMKM yang mampu memenuhi akan mengirim penawaran. Anda memilih satu, dan pesanan langsung dibuat.</p>
-            </div>
-            <div class="mt-7 flex flex-wrap gap-3 lg:mt-0">
-                <x-demand-link class="btn-amber" />
-                <x-demand-link type="list" class="inline-flex items-center justify-center gap-2 rounded-xl border border-ivory/25 px-5 py-3 text-sm font-semibold text-ivory transition-colors hover:bg-ivory/10" />
-            </div>
-        </div>
-    </section>
-
     <section class="container-page pb-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
                 <p class="eyebrow">Kenalan dengan pelakunya</p>
-                <h2 class="section-title mt-2">UMKM yang tumbuh di RANAYA</h2>
+                <h2 class="section-title mt-2">UMKM terverifikasi di RANAYA</h2>
             </div>
-            @guest
-                <a href="{{ route('register', ['role' => 'umkm']) }}" class="link inline-flex items-center gap-1 text-sm">Gabung sebagai UMKM <x-icon name="arrow-right" class="h-4 w-4" /></a>
-            @endguest
+            <div class="flex items-center gap-4">
+                <a href="{{ route('map.index') }}" class="link inline-flex items-center gap-1 text-sm">Lihat di peta <x-icon name="map-pin" class="h-4 w-4" /></a>
+                @guest
+                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="link inline-flex items-center gap-1 text-sm">Gabung UMKM <x-icon name="arrow-right" class="h-4 w-4" /></a>
+                @endguest
+            </div>
         </div>
 
         @if ($businesses->isEmpty())
@@ -315,9 +330,9 @@
         @else
             <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach ($businesses as $business)
-                    <a href="{{ route('businesses.show', $business) }}" class="card group flex flex-col gap-4 p-5 transition-colors hover:border-forest/25">
+                    <a href="{{ route('businesses.show', $business) }}" class="card group flex flex-col gap-4 p-5 transition duration-300 hover:-translate-y-0.5 hover:border-forest/25">
                         <div class="flex items-center gap-3">
-                            <span class="flex h-11 w-11 items-center justify-center rounded-full bg-sage font-serif text-lg text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
+                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sage font-serif text-lg text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
                             <div class="min-w-0">
                                 <p class="truncate font-semibold text-forest">{{ $business->name }}</p>
                                 <p class="truncate text-xs text-muted">{{ $business->category?->name }} · {{ $business->city }}</p>
@@ -325,7 +340,7 @@
                         </div>
                         <p class="line-clamp-2 text-sm leading-relaxed text-muted">{{ $business->description ?: 'UMKM lokal Bogor yang terverifikasi di RANAYA.' }}</p>
                         <p class="mt-auto flex items-center justify-between text-xs font-semibold text-forest">
-                            {{ $business->products_count }} produk
+                            <span>{{ $business->products_count }} produk</span>
                             <span class="flex items-center gap-1">Kunjungi <x-icon name="arrow-up-right" class="h-3.5 w-3.5" /></span>
                         </p>
                     </a>

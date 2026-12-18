@@ -23,6 +23,8 @@ class CatalogController extends Controller
         $minPrice = $request->filled('harga_min') ? (float) $request->input('harga_min') : null;
         $maxPrice = $request->filled('harga_max') ? (float) $request->input('harga_max') : null;
         $inStockOnly = $request->boolean('stok');
+        $promoOnly = $request->boolean('promo');
+        $preorderOnly = $request->boolean('po');
         $minRating = $request->filled('rating') ? (float) $request->input('rating') : null;
 
         $products = Product::query()
@@ -44,6 +46,8 @@ class CatalogController extends Controller
             ->when($minPrice !== null, fn ($query) => $query->where('price', '>=', $minPrice))
             ->when($maxPrice !== null, fn ($query) => $query->where('price', '<=', $maxPrice))
             ->when($inStockOnly, fn ($query) => $query->where(fn ($q) => $q->where('stock', '>', 0)->orWhereHas('variants', fn ($v) => $v->where('is_active', true)->where('stock', '>', 0))))
+            ->when($promoOnly, fn ($query) => $query->whereNotNull('compare_at_price')->whereColumn('compare_at_price', '>', 'price'))
+            ->when($preorderOnly, fn ($query) => $query->where('is_preorder', true))
             ->when($sort === 'harga-rendah', fn ($query) => $query->orderBy('price'))
             ->when($sort === 'harga-tinggi', fn ($query) => $query->orderByDesc('price'))
             ->when($sort === 'terlaris', fn ($query) => $query->orderByDesc('sold_count')->latest())
@@ -69,6 +73,8 @@ class CatalogController extends Controller
             'minPrice' => $minPrice,
             'maxPrice' => $maxPrice,
             'inStockOnly' => $inStockOnly,
+            'promoOnly' => $promoOnly,
+            'preorderOnly' => $preorderOnly,
             'minRating' => $minRating,
         ]);
     }

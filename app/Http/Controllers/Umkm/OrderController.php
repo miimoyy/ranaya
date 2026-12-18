@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Umkm;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
@@ -160,6 +161,39 @@ class OrderController extends Controller
         ));
 
         return back()->with('success', 'Status pesanan diperbarui.');
+    }
+
+    public function updateTracking(Request $request, Order $order, OrderService $orders): RedirectResponse
+    {
+        Gate::authorize('update', $order);
+
+        $business = $request->user()->businessProfile;
+
+        $validated = $request->validate([
+            'tracking_stage' => ['required', Rule::in(array_keys(OrderBusiness::TRACKING_STAGES))],
+            'tracking_location' => ['required', 'string', 'max:150'],
+            'delivery_notes' => ['nullable', 'string', 'max:300'],
+            'courier_name' => ['nullable', 'string', 'max:80'],
+            'tracking_number' => ['nullable', 'string', 'max:100'],
+        ], [], [
+            'tracking_stage' => 'tahap pengantaran',
+            'tracking_location' => 'lokasi terkini',
+            'delivery_notes' => 'catatan lokasi',
+            'courier_name' => 'kurir / pengantar',
+            'tracking_number' => 'nomor resi',
+        ]);
+
+        $orders->expireOverdueOrders($order);
+        $part = $orders->updatePartTracking($order->fresh(), $business, $validated);
+
+        $order->customer->notify(new SystemNotification(
+            'Update pengantaran '.$order->code,
+            $business->name.': '.$part->trackingStageLabel().' — Lokasi: '.$part->tracking_location,
+            route('orders.show', $order),
+            'truck',
+        ));
+
+        return back()->with('success', 'Tracking pengantaran berhasil diperbarui ('.$part->tracking_location.').');
     }
 
     public function confirmPayment(Request $request, Order $order, OrderService $orders): RedirectResponse

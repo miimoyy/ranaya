@@ -27,6 +27,7 @@ class DemandRequest extends Model
         'category_id',
         'title',
         'description',
+        'items',
         'quantity',
         'max_budget',
         'deadline',
@@ -37,6 +38,7 @@ class DemandRequest extends Model
     protected function casts(): array
     {
         return [
+            'items' => 'array',
             'max_budget' => 'decimal:2',
             'deadline' => 'date',
             'quantity' => 'integer',

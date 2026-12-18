@@ -169,22 +169,6 @@ class OrderService
                 ]);
             }
 
-            $discountAmount = 0.0;
-            $appliedVoucher = null;
-
-            if ($voucher) {
-                $lockedVoucher = Voucher::query()->lockForUpdate()->find($voucher->id);
-                $eligibleSum = $lockedVoucher?->business_id
-                    ? (float) ($businessSubtotals[$lockedVoucher->business_id] ?? 0)
-                    : $itemsSubtotal;
-
-                if ($lockedVoucher && $lockedVoucher->isValidForSubtotal($eligibleSum)) {
-                    $discountAmount = $lockedVoucher->calculateDiscount($eligibleSum);
-                    $lockedVoucher->increment('used_count');
-                    $appliedVoucher = $lockedVoucher;
-                }
-            }
-
             $feePercent = PlatformSetting::platformFeePercent();
             $shippingTotal = 0.0;
             $platformFeeTotal = 0.0;
@@ -209,7 +193,27 @@ class OrderService
                 $platformFeeTotal += $platformFee;
             }
 
-            $grandTotal = max(0, ($itemsSubtotal - $discountAmount) + $shippingTotal);
+            $discountAmount = 0.0;
+            $appliedVoucher = null;
+
+            if ($voucher) {
+                $lockedVoucher = Voucher::query()->lockForUpdate()->find($voucher->id);
+                $eligibleSum = $lockedVoucher?->business_id
+                    ? (float) ($businessSubtotals[$lockedVoucher->business_id] ?? 0)
+                    : $itemsSubtotal;
+
+                if ($lockedVoucher && $lockedVoucher->isValidForSubtotal($eligibleSum)) {
+                    $calculatedDiscount = $lockedVoucher->calculateDiscount($eligibleSum, $shippingTotal);
+
+                    if ($calculatedDiscount > 0) {
+                        $discountAmount = $calculatedDiscount;
+                        $lockedVoucher->increment('used_count');
+                        $appliedVoucher = $lockedVoucher;
+                    }
+                }
+            }
+
+            $grandTotal = max(0, ($itemsSubtotal + $shippingTotal) - $discountAmount);
 
             $order->update([
                 'voucher_id' => $appliedVoucher?->id,
@@ -219,7 +223,7 @@ class OrderService
                 'total' => $grandTotal,
             ]);
 
-            $this->cart->clearSelectedOrAll();
+            $this->cart->consumeOrderedItems($items);
 
             return $order;
         });
@@ -401,12 +405,48 @@ class OrderService
             $wasPaid = $part->payment_status === OrderBusiness::PAYMENT_PAID;
             $attributes = ['status' => $status];
 
+            if ($status === Order::STATUS_PROCESSING) {
+                $history = $this->buildTrackingHistory(
+                    $part->tracking_history ?? [],
+                    OrderBusiness::TRACKING_PACKED,
+                    $business->city ?: 'Workshop UMKM',
+                    'Pesanan mulai dikemas oleh '.$business->name.'.'
+                );
+                $attributes['tracking_stage'] = OrderBusiness::TRACKING_PACKED;
+                $attributes['tracking_location'] = $business->city ?: 'Workshop UMKM';
+                $attributes['tracking_history'] = $history;
+                $attributes['tracking_updated_at'] = now();
+            }
+
             if ($status === Order::STATUS_SHIPPED) {
+                $stage = $lockedOrder->delivery_method === 'pickup'
+                    ? OrderBusiness::TRACKING_ARRIVED
+                    : OrderBusiness::TRACKING_PICKED_UP;
+                $location = $shippingMeta['tracking_location'] ?? ($business->city ?: 'Lokasi UMKM');
+                $note = $shippingMeta['delivery_notes']
+                    ?? ($lockedOrder->delivery_method === 'pickup' ? 'Siap diambil di toko' : 'Paket diserahkan ke kurir');
+
                 $attributes['courier_name'] = $shippingMeta['courier_name'] ?? $part->courier_name ?? ($lockedOrder->delivery_method === 'pickup' ? 'Ambil di Toko' : 'Kurir UMKM');
                 $attributes['tracking_number'] = $shippingMeta['tracking_number'] ?? $part->tracking_number;
                 $attributes['delivery_notes'] = $shippingMeta['delivery_notes'] ?? $part->delivery_notes;
                 $attributes['shipped_at'] = now();
                 $attributes['auto_complete_at'] = now()->addDays(3);
+                $attributes['tracking_stage'] = $stage;
+                $attributes['tracking_location'] = $location;
+                $attributes['tracking_history'] = $this->buildTrackingHistory($part->tracking_history ?? [], $stage, $location, $note);
+                $attributes['tracking_updated_at'] = now();
+            }
+
+            if ($status === Order::STATUS_COMPLETED) {
+                $attributes['tracking_stage'] = OrderBusiness::TRACKING_ARRIVED;
+                $attributes['tracking_location'] = $part->tracking_location ?: 'Alamat Tujuan';
+                $attributes['tracking_history'] = $this->buildTrackingHistory(
+                    $part->tracking_history ?? [],
+                    OrderBusiness::TRACKING_ARRIVED,
+                    $attributes['tracking_location'],
+                    'Pesanan telah selesai diterima.'
+                );
+                $attributes['tracking_updated_at'] = now();
             }
 
             $part->update($attributes);
@@ -437,6 +477,86 @@ class OrderService
             $this->syncOrderStatus($freshOrder);
             $this->syncPaymentStatus($freshOrder);
         });
+    }
+
+    /**
+     * @param  array{tracking_stage: string, tracking_location: string, delivery_notes?: ?string, courier_name?: ?string, tracking_number?: ?string}  $data
+     */
+    public function updatePartTracking(Order $order, BusinessProfile $business, array $data): OrderBusiness
+    {
+        return DB::transaction(function () use ($order, $business, $data): OrderBusiness {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $part = $lockedOrder->orderBusinesses()
+                ->where('business_id', $business->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_unless(
+                in_array($part->status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED], true),
+                422,
+                'Tracking pengantaran hanya tersedia untuk pesanan yang sedang diproses atau dikirim.'
+            );
+
+            $stage = $data['tracking_stage'];
+            $location = trim($data['tracking_location']);
+            $note = filled($data['delivery_notes'] ?? null) ? trim((string) $data['delivery_notes']) : null;
+
+            $attributes = [
+                'tracking_stage' => $stage,
+                'tracking_location' => $location,
+                'tracking_history' => $this->buildTrackingHistory($part->tracking_history ?? [], $stage, $location, $note),
+                'tracking_updated_at' => now(),
+            ];
+
+            if (! empty($data['courier_name'])) {
+                $attributes['courier_name'] = trim((string) $data['courier_name']);
+            }
+            if (! empty($data['tracking_number'])) {
+                $attributes['tracking_number'] = trim((string) $data['tracking_number']);
+            }
+            if ($note !== null) {
+                $attributes['delivery_notes'] = $note;
+            }
+
+            if ($part->status === Order::STATUS_PROCESSING && $stage !== OrderBusiness::TRACKING_PACKED) {
+                $attributes['status'] = Order::STATUS_SHIPPED;
+                $attributes['shipped_at'] = $part->shipped_at ?? now();
+                $attributes['auto_complete_at'] = $part->auto_complete_at ?? now()->addDays(3);
+                $attributes['courier_name'] = $attributes['courier_name'] ?? $part->courier_name ?? 'Kurir UMKM';
+            }
+
+            $part->update($attributes);
+
+            $freshOrder = $lockedOrder->fresh('orderBusinesses');
+            $this->syncOrderStatus($freshOrder);
+
+            AuditLog::record('order.tracking_updated', $lockedOrder, [
+                'business_id' => $business->id,
+                'stage' => $stage,
+                'location' => $location,
+            ]);
+
+            return $part->fresh('business');
+        });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $existing
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildTrackingHistory(array $existing, string $stage, string $location, ?string $note = null): array
+    {
+        $now = now();
+        $existing[] = [
+            'stage' => $stage,
+            'label' => OrderBusiness::TRACKING_STAGES[$stage] ?? ucfirst(str_replace('_', ' ', $stage)),
+            'location' => $location,
+            'note' => $note,
+            'timestamp' => $now->toIso8601String(),
+            'time_label' => $now->translatedFormat('d M Y, H:i'),
+        ];
+
+        return array_slice($existing, -20);
     }
 
     public function confirmCodCashReceived(Order $order, BusinessProfile $business): void

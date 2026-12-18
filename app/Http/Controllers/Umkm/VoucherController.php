@@ -31,8 +31,13 @@ class VoucherController extends Controller
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:40', 'alpha_dash', 'unique:vouchers,code'],
             'name' => ['required', 'string', 'max:120'],
-            'type' => ['required', Rule::in([Voucher::TYPE_FIXED, Voucher::TYPE_PERCENT])],
-            'value' => ['required', 'numeric', 'min:1'],
+            'type' => ['required', Rule::in([Voucher::TYPE_FIXED, Voucher::TYPE_PERCENT, Voucher::TYPE_FREE_SHIPPING])],
+            'value' => [
+                Rule::requiredIf(fn () => $request->input('type') !== Voucher::TYPE_FREE_SHIPPING),
+                'nullable',
+                'numeric',
+                'min:0',
+            ],
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
@@ -48,11 +53,15 @@ class VoucherController extends Controller
             'min_order' => 'minimal belanja',
         ]);
 
+        if ($validated['type'] !== Voucher::TYPE_FREE_SHIPPING && (float) ($validated['value'] ?? 0) < 1) {
+            return back()->withInput()->withErrors(['value' => 'Nilai diskon harus minimal 1.']);
+        }
+
         $business->vouchers()->create([
             'code' => strtoupper(trim($validated['code'])),
             'name' => $validated['name'],
             'type' => $validated['type'],
-            'value' => $validated['value'],
+            'value' => (float) ($validated['value'] ?? 0),
             'min_order' => $validated['min_order'] ?? 0,
             'max_discount' => $validated['max_discount'] ?? null,
             'usage_limit' => $validated['usage_limit'] ?? null,

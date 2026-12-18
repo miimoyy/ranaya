@@ -19,6 +19,7 @@ class ReviewController extends Controller
 
         $validated = $request->validate([
             'business_id' => ['required', 'exists:business_profiles,id'],
+            'product_id' => ['nullable', 'exists:products,id'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:500'],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
@@ -59,8 +60,12 @@ class ReviewController extends Controller
             ? $request->file('photo')->store('reviews', 'public')
             : null;
 
+        $linkedProductId = $validated['product_id']
+            ?? $order->items()->where('business_id', $validated['business_id'])->whereNotNull('product_id')->value('product_id');
+
         Review::create([
             'order_id' => $order->id,
+            'product_id' => $linkedProductId,
             'business_id' => $validated['business_id'],
             'user_id' => $request->user()->id,
             'rating' => $validated['rating'],

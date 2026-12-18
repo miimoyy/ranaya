@@ -340,6 +340,7 @@ function initPaymentPolling() {
     });
 
     const initial = snapshot();
+    let lastTrackingSignature = container.dataset.trackingSignature || '';
 
     window.setInterval(async () => {
         if (document.hidden) {
@@ -367,16 +368,179 @@ function initPaymentPolling() {
 
             if (snapshot() !== initial) {
                 window.location.reload();
+                return;
+            }
+
+            const nextSignature = data.tracking_signature || '';
+            if (nextSignature && nextSignature !== lastTrackingSignature) {
+                lastTrackingSignature = nextSignature;
+                container.dataset.trackingSignature = nextSignature;
+                await applyRealtimeSwap(window.location.href, '#live-tracking-panel');
             }
         } catch (error) {
-            console.error('Gagal memeriksa status pembayaran', error);
+            console.error('Gagal memeriksa status pesanan', error);
         }
-    }, 10000);
+    }, 5000);
+}
+
+let realtimeAbortController = null;
+const realtimeTimers = new WeakMap();
+
+async function applyRealtimeSwap(url, targetSelector, focusId = null) {
+    const selectors = String(targetSelector || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    if (selectors.length === 0) {
+        window.location.assign(url);
+        return;
+    }
+
+    if (realtimeAbortController) {
+        realtimeAbortController.abort();
+    }
+    realtimeAbortController = new AbortController();
+
+    const targets = selectors.map((sel) => document.querySelector(sel)).filter(Boolean);
+    targets.forEach((el) => el.setAttribute('data-realtime-loading', 'true'));
+
+    try {
+        const response = await fetch(url, {
+            signal: realtimeAbortController.signal,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'text/html',
+            },
+        });
+
+        if (!response.ok) {
+            window.location.assign(url);
+            return;
+        }
+
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+
+        selectors.forEach((sel) => {
+            const current = document.querySelector(sel);
+            const incoming = doc.querySelector(sel);
+            if (!current || !incoming) {
+                return;
+            }
+            if (focusId && current.querySelector(`#${CSS.escape(focusId)}`)) {
+                return;
+            }
+            current.innerHTML = incoming.innerHTML;
+            Array.from(incoming.attributes).forEach((attr) => {
+                if (attr.name !== 'id') {
+                    current.setAttribute(attr.name, attr.value);
+                }
+            });
+        });
+
+        window.history.replaceState({}, '', url);
+        renderIcons();
+        initScrollReveal();
+        initCountdowns();
+        window.dispatchEvent(new CustomEvent('ranaya:realtime-updated', { detail: { url } }));
+    } catch (error) {
+        if (error?.name !== 'AbortError') {
+            console.error('Gagal memperbarui filter realtime', error);
+        }
+    } finally {
+        document.querySelectorAll('[data-realtime-loading="true"]').forEach((el) => {
+            el.removeAttribute('data-realtime-loading');
+        });
+    }
+}
+
+function buildFormUrl(form) {
+    const url = new URL(form.getAttribute('action') || window.location.href, window.location.origin);
+    const params = new URLSearchParams();
+    const formData = new FormData(form);
+
+    for (const [key, value] of formData.entries()) {
+        const trimmed = typeof value === 'string' ? value.trim() : '';
+        if (trimmed !== '') {
+            params.append(key, trimmed);
+        }
+    }
+
+    url.search = params.toString();
+    return url.toString();
+}
+
+function syncFormFromUrl(urlString) {
+    const parsed = new URL(urlString, window.location.origin);
+    document.querySelectorAll('form[data-realtime-filter]').forEach((form) => {
+        if (form.dataset.realtimeSync !== 'true') {
+            return;
+        }
+        form.querySelectorAll('[name]').forEach((field) => {
+            const name = field.getAttribute('name');
+            if (!name) return;
+            const val = parsed.searchParams.get(name);
+            if (field.type === 'checkbox') {
+                field.checked = val !== null && val !== '' && val !== '0';
+            } else if (field.type === 'radio') {
+                field.checked = (val ?? '') === field.value;
+            } else {
+                field.value = val ?? '';
+            }
+        });
+    });
+}
+
+function initRealtimeFilters() {
+    document.addEventListener('submit', (event) => {
+        const form = event.target.closest('form[data-realtime-filter]');
+        if (!form) return;
+        event.preventDefault();
+        applyRealtimeSwap(buildFormUrl(form), form.dataset.realtimeTarget);
+    });
+
+    document.addEventListener('change', (event) => {
+        const input = event.target;
+        const form = input?.closest?.('form[data-realtime-filter]');
+        if (!form) return;
+        if (input.matches('select, input[type="checkbox"], input[type="radio"]')) {
+            applyRealtimeSwap(buildFormUrl(form), form.dataset.realtimeTarget);
+        }
+    });
+
+    document.addEventListener('input', (event) => {
+        const input = event.target;
+        const form = input?.closest?.('form[data-realtime-filter]');
+        if (!form) return;
+        if (!input.matches('input[type="search"], input[type="text"], input[type="number"]')) {
+            return;
+        }
+        const prev = realtimeTimers.get(form);
+        if (prev) clearTimeout(prev);
+        realtimeTimers.set(
+            form,
+            setTimeout(() => {
+                applyRealtimeSwap(buildFormUrl(form), form.dataset.realtimeTarget, input.id || null);
+            }, 300),
+        );
+    });
+
+    document.addEventListener('click', (event) => {
+        const link = event.target.closest('a[data-realtime-link]');
+        if (!link) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const url = link.href;
+        syncFormFromUrl(url);
+        applyRealtimeSwap(url, link.dataset.realtimeLink);
+    });
 }
 
 window.Chart = Chart;
 window.Alpine = Alpine;
 window.renderIcons = renderIcons;
+window.applyRealtimeSwap = applyRealtimeSwap;
 
 Alpine.start();
 
@@ -388,6 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initProgressBars();
     initCountdowns();
     initPaymentPolling();
+    initRealtimeFilters();
 });
 
 document.addEventListener('alpine:initialized', () => {

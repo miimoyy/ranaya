@@ -14,6 +14,8 @@ class Voucher extends Model
 
     public const TYPE_PERCENT = 'percent';
 
+    public const TYPE_FREE_SHIPPING = 'free_shipping';
+
     protected $fillable = [
         'business_id',
         'code',
@@ -48,7 +50,7 @@ class Voucher extends Model
         return $this->belongsTo(BusinessProfile::class, 'business_id');
     }
 
-    public function isValidForSubtotal(float $subtotal): bool
+    public function isAvailable(): bool
     {
         if (! $this->is_active) {
             return false;
@@ -66,13 +68,28 @@ class Voucher extends Model
             return false;
         }
 
-        return $subtotal >= (float) $this->min_order;
+        return true;
     }
 
-    public function calculateDiscount(float $subtotal): float
+    public function isValidForSubtotal(float $subtotal): bool
+    {
+        return $this->isAvailable() && $subtotal >= (float) $this->min_order;
+    }
+
+    public function calculateDiscount(float $subtotal, float $shippingTotal = 0.0): float
     {
         if (! $this->isValidForSubtotal($subtotal)) {
             return 0.0;
+        }
+
+        if ($this->type === self::TYPE_FREE_SHIPPING) {
+            if ($shippingTotal <= 0) {
+                return 0.0;
+            }
+
+            $cap = (float) $this->value > 0 ? (float) $this->value : $shippingTotal;
+
+            return round(min($cap, $shippingTotal), 2);
         }
 
         if ($this->type === self::TYPE_PERCENT) {
@@ -86,5 +103,26 @@ class Voucher extends Model
         }
 
         return round(min((float) $this->value, $subtotal), 2);
+    }
+
+    public function typeLabel(): string
+    {
+        return match ($this->type) {
+            self::TYPE_FREE_SHIPPING => 'Gratis Ongkir',
+            self::TYPE_PERCENT => 'Diskon Persentase',
+            default => 'Potongan Nominal',
+        };
+    }
+
+    public function benefitLabel(): string
+    {
+        return match ($this->type) {
+            self::TYPE_FREE_SHIPPING => (float) $this->value > 0
+                ? 'Gratis Ongkir s.d. '.rupiah($this->value)
+                : 'Gratis Ongkir Penuh',
+            self::TYPE_PERCENT => 'Diskon '.(int) $this->value.'%'
+                .($this->max_discount ? ' maks. '.rupiah($this->max_discount) : ''),
+            default => 'Potongan '.rupiah($this->value),
+        };
     }
 }

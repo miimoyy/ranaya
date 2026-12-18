@@ -34,13 +34,23 @@ class OrderController extends Controller
                 Order::STATUS_CANCELLED,
             ])],
             'metode' => ['nullable', Rule::in(['sandbox', 'transfer', 'cod'])],
+            'q' => ['nullable', 'string', 'max:80'],
         ]);
 
+        $search = trim((string) ($filters['q'] ?? ''));
+
         $orders = Order::query()
-            ->with(['items', 'orderBusinesses.business'])
+            ->with(['items.product.primaryImage', 'orderBusinesses.business'])
             ->where('user_id', $request->user()->id)
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($filters['metode'] ?? null, fn ($query, $method) => $query->where('payment_method', $method))
+            ->when($search !== '', function ($query) use ($search): void {
+                $term = '%'.$search.'%';
+                $query->where(fn ($inner) => $inner
+                    ->where('code', 'like', $term)
+                    ->orWhereHas('items', fn ($i) => $i->where('name', 'like', $term))
+                    ->orWhereHas('orderBusinesses.business', fn ($b) => $b->where('name', 'like', $term)));
+            })
             ->latest()
             ->paginate(10)
             ->withQueryString();
@@ -49,6 +59,7 @@ class OrderController extends Controller
             'orders' => $orders,
             'status' => $filters['status'] ?? '',
             'paymentMethod' => $filters['metode'] ?? '',
+            'search' => $search,
         ]);
     }
 
@@ -244,6 +255,9 @@ class OrderController extends Controller
             'payment_deadline_passed' => $order->isPaymentDeadlinePassed(),
             'can_cancel' => $order->canBeCancelledByBuyer(),
             'can_download_receipt' => $order->isFullyPaid(),
+            'tracking_signature' => $order->orderBusinesses
+                ->map(fn (OrderBusiness $part): string => $part->id.':'.$part->status.':'.($part->tracking_stage ?? '').':'.($part->tracking_location ?? '').':'.count($part->tracking_history ?? []))
+                ->implode('|'),
             'parts' => $order->orderBusinesses->map(fn (OrderBusiness $part): array => [
                 'id' => $part->id,
                 'business' => $part->business?->name,
@@ -253,6 +267,16 @@ class OrderController extends Controller
                 'payment_status_label' => $part->paymentStatusLabel(),
                 'subtotal' => $part->subtotal(),
                 'shipping_fee' => (float) $part->shipping_fee,
+                'courier_name' => $part->courier_name,
+                'tracking_number' => $part->tracking_number,
+                'delivery_notes' => $part->delivery_notes,
+                'tracking_stage' => $part->tracking_stage,
+                'tracking_stage_label' => $part->trackingStageLabel(),
+                'tracking_progress_index' => $part->trackingProgressIndex(),
+                'tracking_location' => $part->tracking_location,
+                'tracking_updated_at' => $part->tracking_updated_at?->toIso8601String(),
+                'tracking_updated_human' => $part->tracking_updated_at?->diffForHumans(),
+                'tracking_history' => $part->tracking_history ?? [],
             ])->values(),
         ]);
     }

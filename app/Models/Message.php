@@ -10,6 +10,8 @@ class Message extends Model
     protected $fillable = [
         'conversation_id',
         'sender_id',
+        'product_id',
+        'order_id',
         'body',
         'read_at',
     ];
@@ -29,5 +31,15 @@ class Message extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sender_id');
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 }

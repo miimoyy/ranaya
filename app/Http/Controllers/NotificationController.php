@@ -12,10 +12,18 @@ class NotificationController extends Controller
 {
     public function index(Request $request): View
     {
+        $filter = $request->string('filter')->toString();
+        $user = $request->user();
+
+        $notifications = ($filter === 'unread'
+            ? $user->unreadNotifications()
+            : $user->notifications()
+        )->paginate(15)->withQueryString();
+
         return view('notifications.index', [
-            'notifications' => $request->user()
-                ->notifications()
-                ->paginate(15),
+            'notifications' => $notifications,
+            'filter' => $filter,
+            'unreadCount' => $user->unreadNotifications()->count(),
         ]);
     }
 

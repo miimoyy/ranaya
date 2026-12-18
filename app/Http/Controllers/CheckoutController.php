@@ -19,12 +19,36 @@ class CheckoutController extends Controller
 
     public function index(Request $request): View|RedirectResponse
     {
+        $allItems = $this->cart->items();
+
+        if ($allItems->isEmpty()) {
+            return redirect()->route('cart.index')->with('error', 'Keranjang masih kosong. Simpan produk atau klik Beli Sekarang dari halaman produk.');
+        }
+
+        if ($request->filled('item')) {
+            $requestedKey = $request->string('item')->toString();
+            if ($allItems->contains('key', $requestedKey)) {
+                $this->cart->setSelectedKeys([$requestedKey]);
+                $this->cart->setCheckoutQty($request->filled('checkout_qty') ? max(1, $request->integer('checkout_qty')) : 1);
+            }
+        } elseif ($request->filled('checkout_qty')) {
+            $this->cart->setCheckoutQty(max(1, $request->integer('checkout_qty')));
+        }
+
         $selectedItems = $this->cart->items(true);
 
         if ($selectedItems->isEmpty()) {
-            return redirect()->route('cart.index')->with('error', 'Pilih minimal satu produk di keranjang untuk checkout.');
+            $this->cart->setSelectedKeys([$allItems->first()['key']]);
+            $selectedItems = $this->cart->items(true);
         }
 
+        // Enforce single-product focus in customer checkout UI while keeping other saved items in cart.
+        if ($selectedItems->count() > 1) {
+            $this->cart->setSelectedKeys([$selectedItems->first()['key']]);
+            $selectedItems = $this->cart->items(true);
+        }
+
+        $focusedItem = $selectedItems->first();
         $grouped = $this->cart->groupedByBusiness(true);
         $addresses = $request->user()->addresses()->get();
         $defaultAddress = $addresses->firstWhere('is_default', true) ?? $addresses->first();
@@ -58,12 +82,32 @@ class CheckoutController extends Controller
             $addressShippingMap[$address->id] = $perMethod;
         }
 
+        $eligibleVouchers = \App\Models\Voucher::query()
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $focusedItem['product']->business_id))
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
+            ->latest()
+            ->take(8)
+            ->get();
+
+        $activeVoucher = $this->cart->currentVoucher(true);
+        $defaultShippingEstimate = $defaultAddress
+            ? ($addressShippingMap[$defaultAddress->id]['sandbox'] ?? (float) \App\Models\PlatformSetting::shippingBaseFee())
+            : (float) \App\Models\PlatformSetting::shippingBaseFee();
+
         return view('checkout.index', [
+            'focusedItem' => $focusedItem,
+            'savedOtherCount' => max(0, $allItems->count() - 1),
             'grouped' => $grouped,
             'total' => $this->cart->total(true),
-            'voucher' => $this->cart->currentVoucher(true),
-            'discount' => $this->cart->voucherDiscount(true),
+            'voucher' => $activeVoucher,
+            'discount' => $this->cart->voucherDiscount(true, $defaultShippingEstimate),
+            'eligibleVouchers' => $eligibleVouchers,
             'shippingFees' => config('payment.shipping_fee'),
+            'shippingBaseFee' => \App\Models\PlatformSetting::shippingBaseFee(),
+            'shippingPerKmFee' => \App\Models\PlatformSetting::shippingPerKmFee(),
             'addresses' => $addresses,
             'defaultAddress' => $defaultAddress,
             'addressShippingMap' => $addressShippingMap,
@@ -76,6 +120,7 @@ class CheckoutController extends Controller
         $validated = $request->validate([
             'payment_method' => ['required', 'in:transfer,cod,sandbox'],
             'delivery_method' => ['required', 'in:pickup,delivery'],
+            'checkout_qty' => ['nullable', 'integer', 'min:1'],
             'address_id' => ['nullable', 'integer'],
             'shipping_address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -85,9 +130,14 @@ class CheckoutController extends Controller
         ], [
             'payment_method' => 'metode pembayaran',
             'delivery_method' => 'metode pengiriman',
+            'checkout_qty' => 'jumlah checkout',
             'shipping_address' => 'alamat pengiriman',
             'notes' => 'catatan',
         ]);
+
+        if (! empty($validated['checkout_qty'])) {
+            $this->cart->setCheckoutQty((int) $validated['checkout_qty']);
+        }
 
         $addressModel = null;
 

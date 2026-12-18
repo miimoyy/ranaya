@@ -47,6 +47,20 @@
                     </div>
                 @endif
 
+                @if (is_array($demand->items) && count($demand->items) > 0)
+                    <div class="mt-5 border-t border-line pt-4">
+                        <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Daftar item diminta ({{ count($demand->items) }} produk)</p>
+                        <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-ivory/60">
+                            @foreach ($demand->items as $dItem)
+                                <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
+                                    <span><strong>{{ $dItem['name'] ?? 'Item' }}</strong> @if (! empty($dItem['notes'])) · {{ $dItem['notes'] }} @endif</span>
+                                    <span class="font-semibold">{{ $dItem['quantity'] ?? 1 }} {{ $dItem['unit'] ?? 'pcs' }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 @if ($demand->order)
                     <div class="mt-5 border-t border-line pt-4">
                         <a href="{{ route('admin.orders.show', $demand->order) }}" class="btn-primary text-xs">Lihat pesanan {{ $demand->order->code }}</a>

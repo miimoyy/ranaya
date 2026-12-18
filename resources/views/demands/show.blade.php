@@ -61,6 +61,25 @@
                         <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Catatan customer</p>
                         <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-charcoal/75">{{ $demand->description ?: 'Tidak ada catatan tambahan.' }}</p>
                     </div>
+
+                    @if (is_array($demand->items) && count($demand->items) > 0)
+                        <div class="mt-5 border-t border-line pt-4">
+                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Rincian daftar produk diminta ({{ count($demand->items) }} item)</p>
+                            <ul class="mt-3 divide-y divide-line rounded-xl border border-line bg-ivory/60">
+                                @foreach ($demand->items as $dItem)
+                                    <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                                        <div>
+                                            <span class="font-semibold text-forest">{{ $dItem['name'] ?? 'Item' }}</span>
+                                            @if (! empty($dItem['notes']))
+                                                <span class="ml-1 text-muted">· {{ $dItem['notes'] }}</span>
+                                            @endif
+                                        </div>
+                                        <span class="font-semibold text-charcoal">{{ $dItem['quantity'] ?? 1 }} {{ $dItem['unit'] ?? 'pcs' }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
                 </section>
 
                 @if ($demand->status === 'selected' || $demand->status === 'completed')
@@ -109,9 +128,11 @@
                                     $daysToDeadline = now()->startOfDay()->diffInDays($demand->deadline, false);
                                     $isTooLate = $offer->estimated_days > $daysToDeadline;
                                     $isCheapest = $loop->first;
+                                    $savedVsBudget = max(0, (float) $demand->max_budget - (float) $offer->price);
+                                    $estRetailSavings = round((float) $offer->price * 0.15, -3);
                                 @endphp
 
-                                <article class="card overflow-hidden" x-data="{ open: false }">
+                                <article class="card overflow-hidden transition hover:border-forest/35" x-data="{ open: false }">
                                     <div class="p-5">
                                         <div class="flex flex-wrap items-start justify-between gap-3">
                                             <div class="flex items-start gap-3">
@@ -123,6 +144,11 @@
                                                         @if ($isCheapest)
                                                             <x-badge tone="amber">Harga terendah</x-badge>
                                                         @endif
+                                                        @if ($savedVsBudget >= 1000)
+                                                            <span class="inline-flex items-center gap-1 rounded-full bg-forest/10 px-2.5 py-0.5 text-[11px] font-bold text-forest">
+                                                                <x-icon name="trending-down" class="h-3 w-3" /> Hemat {{ rupiah($savedVsBudget) }} dari budget
+                                                            </span>
+                                                        @endif
                                                         @if ((float) $offer->price > (float) $demand->max_budget)
                                                             <x-badge tone="red">Di atas anggaran</x-badge>
                                                         @endif
@@ -132,7 +158,7 @@
                                                             <x-badge tone="neutral">Tidak dipilih</x-badge>
                                                         @endif
                                                     </div>
-                                                    <p class="mt-1 text-xs text-muted">{{ $offer->business->category?->name }} · {{ $offer->business->city }}</p>
+                                                    <p class="mt-1 text-xs text-muted">{{ $offer->business->category?->name }} · {{ $offer->business->city }} @if ($estRetailSavings >= 1000) · Lebih murah ±{{ rupiah($estRetailSavings) }} vs harga satuan @endif</p>
                                                 </div>
                                             </div>
 
@@ -164,9 +190,17 @@
                                                     <span class="text-xs text-amber-600">Estimasi selesai ({{ $offer->estimated_days }} hari) melewati batas deadline.</span>
                                                 </div>
                                             @else
-                                                <button type="button" @click="open = !open" class="btn-primary mt-4">
-                                                    <x-icon name="check" class="h-4 w-4" /> <span x-text="open ? 'Tutup' : 'Pilih penawaran ini'">Pilih penawaran ini</span>
-                                                </button>
+                                                <div class="mt-4 flex flex-wrap items-center gap-2">
+                                                    <button type="button" @click="open = !open" class="btn-primary">
+                                                        <x-icon name="check" class="h-4 w-4" /> <span x-text="open ? 'Tutup' : 'Pilih penawaran ini'">Pilih penawaran ini</span>
+                                                    </button>
+                                                    <form method="POST" action="{{ route('chat.start', $offer->business) }}">
+                                                        @csrf
+                                                        <button type="submit" class="btn-outline px-3.5 py-2 text-xs">
+                                                            <x-icon name="message-square" class="h-3.5 w-3.5" /> Tanya UMKM
+                                                        </button>
+                                                    </form>
+                                                </div>
                                             @endif
                                         @endif
                                     </div>
@@ -179,11 +213,14 @@
                                             <form method="POST" action="{{ route('demands.select', [$demand, $offer]) }}" class="mt-4 space-y-4" x-data="{
                                                 payment: 'sandbox',
                                                 delivery: 'pickup',
-                                                fees: @js($shippingFees),
+                                                addressId: @js((string) ($defaultAddress?->id ?? '')),
+                                                shipMap: @js($offerShippingMap[$offer->id] ?? []),
                                                 offerPrice: {{ (float) $offer->price }},
                                                 shippingCost() {
                                                     if (this.delivery !== 'delivery') return 0;
-                                                    return Number(this.payment === 'cod' ? (this.fees.cod ?? 10000) : (this.fees.transfer ?? 15000));
+                                                    const key = this.addressId || 'default';
+                                                    const entry = this.shipMap[key] || this.shipMap.default || {};
+                                                    return Number(entry[this.payment] ?? 15000);
                                                 },
                                                 money(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(v)); },
                                             }">
@@ -219,17 +256,17 @@
                                                     @if ($addresses->isNotEmpty())
                                                         <div>
                                                             <label class="label" for="address-{{ $offer->id }}">Pilih dari buku alamat</label>
-                                                            <select id="address-{{ $offer->id }}" name="address_id" class="input bg-white text-xs">
+                                                            <select id="address-{{ $offer->id }}" name="address_id" x-model="addressId" class="input bg-white text-xs">
                                                                 <option value="">Ketik alamat manual di bawah</option>
                                                                 @foreach ($addresses as $address)
-                                                                    <option value="{{ $address->id }}" @selected($defaultAddress?->id === $address->id)>{{ $address->label }} — {{ $address->recipient_name }} ({{ $address->address }})</option>
+                                                                    <option value="{{ $address->id }}">{{ $address->label }} — {{ $address->recipient_name }} ({{ $address->address }})</option>
                                                                 @endforeach
                                                             </select>
                                                         </div>
                                                     @endif
-                                                    <div>
-                                                        <label class="label" for="shipping-{{ $offer->id }}">Alamat pengiriman {{ $addresses->isNotEmpty() ? '(opsional jika memilih buku alamat)' : '' }}</label>
-                                                        <textarea id="shipping-{{ $offer->id }}" name="shipping_address" rows="2" class="input bg-white" placeholder="Alamat lengkap di area Bogor">{{ $defaultAddress?->formattedFullAddress() }}</textarea>
+                                                    <div x-show="addressId === ''" x-cloak>
+                                                        <label class="label" for="shipping-{{ $offer->id }}">Alamat pengiriman manual</label>
+                                                        <textarea id="shipping-{{ $offer->id }}" name="shipping_address" :disabled="addressId !== ''" rows="2" class="input bg-white" placeholder="Alamat lengkap di area Bogor"></textarea>
                                                     </div>
                                                 </div>
 
@@ -255,9 +292,15 @@
             </div>
 
             <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <div class="rounded-2xl border border-amber/30 bg-gradient-to-br from-amber/15 via-white to-sage/40 p-5 shadow-soft">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-forest">Keunggulan Penawaran</p>
+                    <p class="mt-2 font-serif text-lg text-forest">Kolaborasi &amp; Harga Grosir</p>
+                    <p class="mt-1.5 text-xs leading-relaxed text-charcoal/80">UMKM yang menawar biasanya memberikan potongan khusus puluhan hingga ratusan ribu rupiah untuk pemesanan paket atau kolaborasi produksi.</p>
+                </div>
+
                 <div class="rounded-2xl bg-forest p-5 text-ivory">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Cara memilih</p>
-                    <p class="mt-3 text-sm leading-relaxed text-ivory/75">Bandingkan harga, estimasi selesai, dan catatan UMKM. Tidak ada skor otomatis — keputusan sepenuhnya milik Anda.</p>
+                    <p class="mt-3 text-sm leading-relaxed text-ivory/75">Bandingkan harga, penghematan budget, estimasi selesai, dan catatan UMKM. Tidak ada skor otomatis — keputusan sepenuhnya milik Anda.</p>
                 </div>
 
                 <div class="card p-5">

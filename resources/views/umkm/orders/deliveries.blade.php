@@ -35,6 +35,18 @@
                                 <input type="text" name="tracking_number" class="input w-36 py-1.5 text-xs" placeholder="Resi (opsional)">
                                 <button type="submit" class="btn-primary px-3 py-2 text-xs">Tandai dikirim</button>
                             </form>
+                        @elseif ($part?->status === 'shipped')
+                            <form method="POST" action="{{ route('umkm.orders.tracking', $order) }}" class="flex flex-wrap items-center gap-2">
+                                @csrf
+                                @method('PATCH')
+                                <select name="tracking_stage" class="input w-40 py-1.5 text-xs" required>
+                                    <option value="in_transit" @selected(($part->tracking_stage ?? '') === 'in_transit')>Dalam perjalanan</option>
+                                    <option value="near_destination" @selected(($part->tracking_stage ?? '') === 'near_destination')>Mendekati lokasi</option>
+                                    <option value="arrived" @selected(($part->tracking_stage ?? '') === 'arrived')>Tiba di tujuan</option>
+                                </select>
+                                <input type="text" name="tracking_location" value="{{ $part->tracking_location }}" class="input w-44 py-1.5 text-xs" placeholder="Lokasi terkini kurir" required>
+                                <button type="submit" class="btn-primary px-3 py-2 text-xs">Update posisi</button>
+                            </form>
                         @endif
                         <a href="{{ route('umkm.orders.packing-slip', $order) }}" class="btn-outline px-3 py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Label kirim</a>
                         <a href="{{ route('umkm.orders.show', $order) }}" class="btn-outline px-3 py-2 text-xs">Detail</a>

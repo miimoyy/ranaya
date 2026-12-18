@@ -9,6 +9,7 @@ class Review extends Model
 {
     protected $fillable = [
         'order_id',
+        'product_id',
         'business_id',
         'user_id',
         'rating',
@@ -29,6 +30,11 @@ class Review extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
     }
 
     public function business(): BelongsTo

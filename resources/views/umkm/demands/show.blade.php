@@ -42,6 +42,25 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Detail kebutuhan</p>
                     <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-charcoal/75">{{ $demand->description ?: 'Tidak ada catatan tambahan.' }}</p>
                 </div>
+
+                @if (is_array($demand->items) && count($demand->items) > 0)
+                    <div class="mt-5 border-t border-line pt-4">
+                        <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Daftar item diminta ({{ count($demand->items) }} produk)</p>
+                        <ul class="mt-2 divide-y divide-line rounded-xl border border-line bg-ivory/60">
+                            @foreach ($demand->items as $dItem)
+                                <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
+                                    <div>
+                                        <span class="font-semibold text-forest">{{ $dItem['name'] ?? 'Item' }}</span>
+                                        @if (! empty($dItem['notes']))
+                                            <span class="ml-1 text-muted">· {{ $dItem['notes'] }}</span>
+                                        @endif
+                                    </div>
+                                    <span class="font-semibold text-charcoal">{{ $dItem['quantity'] ?? 1 }} {{ $dItem['unit'] ?? 'pcs' }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
             </section>
 
             <section class="card p-6">

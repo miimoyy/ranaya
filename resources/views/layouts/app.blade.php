@@ -45,36 +45,41 @@
             }
         }
     @endphp
-    <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-ivory/95 backdrop-blur">
-        <div class="container-page flex h-16 items-center justify-between gap-3">
+    <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-ivory/95 backdrop-blur-md">
+        <div class="container-page flex h-[70px] items-center justify-between gap-4">
             <a href="{{ route('home') }}" class="group flex shrink-0 items-center gap-2.5" aria-label="RANAYA, kembali ke beranda">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory transition-colors group-hover:bg-forest-600">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm transition-colors group-hover:bg-forest-600">
                     <x-icon name="leaf" class="h-[18px] w-[18px]" />
                 </span>
-                <span class="font-serif text-2xl tracking-tight text-forest">RANAYA</span>
+                <span class="leading-none">
+                    <span class="block font-serif text-2xl tracking-tight text-forest">RANAYA</span>
+                    <span class="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-muted sm:block">Bogor Local Market</span>
+                </span>
             </a>
 
-            <form method="GET" action="{{ route('catalog.index') }}" class="relative hidden max-w-xs flex-1 xl:block">
-                <x-icon name="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input type="search" name="q" value="{{ request()->routeIs('catalog.*') ? request('q') : '' }}" placeholder="Cari produk atau UMKM Bogor..." class="w-full rounded-xl border border-line bg-white py-2 pl-10 pr-3 text-xs text-charcoal placeholder:text-muted/70 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/15" aria-label="Cari di RANAYA">
-            </form>
+            @if (! request()->routeIs('home'))
+                <form method="GET" action="{{ route('catalog.index') }}" class="relative hidden max-w-sm flex-1 lg:block">
+                    <x-icon name="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input type="search" name="q" value="{{ request()->routeIs('catalog.*') ? request('q') : '' }}" placeholder="Cari produk, hampers, atau UMKM Bogor..." class="w-full rounded-full border border-line bg-white py-2 pl-10 pr-4 text-xs text-charcoal placeholder:text-muted/70 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/15" aria-label="Cari di RANAYA">
+                </form>
+            @endif
 
             <nav class="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
-                <a href="{{ route('catalog.index') }}" class="{{ request()->routeIs('catalog.*', 'products.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3 py-2 text-sm font-medium transition-colors">Katalog</a>
-                <a href="{{ route('map.index') }}" class="{{ request()->routeIs('map.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3 py-2 text-sm font-medium transition-colors">Peta UMKM</a>
+                <a href="{{ route('catalog.index') }}" class="{{ request()->routeIs('catalog.*', 'products.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Katalog</a>
+                <a href="{{ route('map.index') }}" class="{{ request()->routeIs('map.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Peta UMKM</a>
                 @if (! auth()->check() || auth()->user()->isCustomer())
-                    <a href="{{ route('demands.index') }}" class="{{ request()->routeIs('demands.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3 py-2 text-sm font-medium transition-colors">Permintaan</a>
+                    <a href="{{ route('demands.index') }}" class="{{ request()->routeIs('demands.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Permintaan</a>
                 @endif
                 @auth
                     @if (auth()->user()->isUmkm())
-                        <a href="{{ route('umkm.dashboard') }}" class="rounded-xl px-3 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Dashboard UMKM</a>
+                        <a href="{{ route('umkm.dashboard') }}" class="rounded-full px-3.5 py-2 text-sm font-medium text-charcoal/75 transition-colors hover:bg-forest/5 hover:text-forest">Dashboard UMKM</a>
                     @elseif (auth()->user()->isAdmin())
-                        <a href="{{ route('admin.dashboard') }}" class="rounded-xl px-3 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Admin</a>
+                        <a href="{{ route('admin.dashboard') }}" class="rounded-full px-3.5 py-2 text-sm font-medium text-charcoal/75 transition-colors hover:bg-forest/5 hover:text-forest">Admin</a>
                     @else
-                        <a href="{{ route('orders.index') }}" class="{{ request()->routeIs('orders.*') ? 'bg-forest/5 text-forest' : 'text-charcoal/70 hover:text-forest' }} rounded-xl px-3 py-2 text-sm font-medium transition-colors">Pesanan</a>
+                        <a href="{{ route('orders.index') }}" class="{{ request()->routeIs('orders.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Pesanan</a>
                     @endif
                 @else
-                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-xl px-3 py-2 text-sm font-medium text-charcoal/70 transition-colors hover:text-forest">Jual di RANAYA</a>
+                    <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-full px-3.5 py-2 text-sm font-medium text-charcoal/75 transition-colors hover:bg-forest/5 hover:text-forest">Jual di RANAYA</a>
                 @endauth
             </nav>
 
@@ -90,6 +95,9 @@
                     @endif
                     <x-notification-bell />
                     @if (auth()->user()->isCustomer())
+                        <a href="{{ route('wishlist.index') }}" class="{{ request()->routeIs('wishlist.*') ? 'border-forest bg-sage/50' : 'border-line bg-white' }} relative flex h-10 w-10 items-center justify-center rounded-xl border text-forest transition-colors hover:border-forest/30" aria-label="Favorit & toko diikuti">
+                            <x-icon name="heart" class="h-[18px] w-[18px]" />
+                        </a>
                         <x-cart-button />
                     @endif
 
@@ -133,6 +141,9 @@
                 <div class="flex items-center gap-2 lg:hidden">
                     <x-notification-bell />
                     @if (auth()->user()->isCustomer())
+                        <a href="{{ route('wishlist.index') }}" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest transition-colors hover:border-forest/30" aria-label="Favorit & toko diikuti">
+                            <x-icon name="heart" class="h-[18px] w-[18px]" />
+                        </a>
                         <x-cart-button />
                     @endif
                 </div>
@@ -161,7 +172,12 @@
                         <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ app(\App\Services\CartService::class)->count() }})</a>
                         <a href="{{ route('orders.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesanan saya</a>
                         <a href="{{ route('wishlist.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Favorit &amp; toko</a>
-                        <a href="{{ route('chat.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesan masuk</a>
+                        <a href="{{ route('chat.index') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">
+                            <span>Pesan masuk</span>
+                            @if ($unreadChatCount > 0)
+                                <span class="rounded-full bg-forest px-2 py-0.5 text-[10px] font-bold text-ivory">{{ $unreadChatCount }}</span>
+                            @endif
+                        </a>
                         <a href="{{ route('profile.edit') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Profil &amp; alamat</a>
                     @elseif (auth()->user()->isUmkm())
                         <a href="{{ route('umkm.dashboard') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Dashboard UMKM</a>
