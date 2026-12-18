@@ -397,7 +397,7 @@
                             @endif
 
                             @if ((in_array($part->status, ['shipped', 'completed'], true) || ($part->status === 'processing' && $part->payment_status === 'paid')) && ! $hasOpenDispute)
-                                <div x-data="{ openDispute: false }" class="space-y-2">
+                                <div x-data="{ openDispute: false }" :data-keep-open-on-poll="openDispute ? '1' : '0'" class="space-y-2">
                                     <div class="flex flex-wrap items-center gap-3">
                                         @if ($part->payment_status === 'paid')
                                             <a href="{{ route('refunds.index', ['order_business_id' => $part->id]) }}" class="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber/10 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber/20">
@@ -481,10 +481,14 @@
                                 </div>
                             @elseif ($part->status === 'completed')
                                 @php $partProduct = $order->items->where('business_id', $part->business_id)->first()?->product_id; @endphp
-                                <div x-data="{ open: false }">
+                                <div
+                                    x-data="{ open: sessionStorage.getItem('ranaya_review_open_{{ $part->id }}') === '1' }"
+                                    x-init="$watch('open', (val) => sessionStorage.setItem('ranaya_review_open_{{ $part->id }}', val ? '1' : '0'))"
+                                    :data-keep-open-on-poll="open ? '1' : '0'"
+                                >
                                     <button type="button" @click="open = !open" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline"><x-icon name="star" class="h-3.5 w-3.5" /> Beri ulasan</button>
                                     <div x-cloak x-show="open" x-transition class="mt-2 rounded-xl border border-line bg-ivory p-4">
-                                        <form method="POST" action="{{ route('reviews.store', $order) }}" enctype="multipart/form-data" class="space-y-3">
+                                        <form method="POST" action="{{ route('reviews.store', $order) }}" enctype="multipart/form-data" @submit="sessionStorage.removeItem('ranaya_review_open_{{ $part->id }}')" class="space-y-3">
                                             @csrf
                                             <input type="hidden" name="business_id" value="{{ $part->business_id }}">
                                             @if ($partProduct)

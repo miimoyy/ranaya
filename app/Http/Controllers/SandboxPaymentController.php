@@ -37,15 +37,11 @@ class SandboxPaymentController extends Controller
         $qrisCards = $order->orderBusinesses
             ->where('status', '!=', Order::STATUS_CANCELLED)
             ->map(function ($part) use ($order, $techcomfestIgUrl, $techcomfestQrSrc): array {
-                $uploadedPath = $part->payment_qris_image ?? $part->business?->payment_qris_image;
-                $hasUploaded = filled($uploadedPath);
-
                 return [
                     'business_id' => $part->business_id,
                     'business_name' => $part->business?->name ?? 'UMKM Mitra',
                     'subtotal' => (float) $order->payableSubtotalForPart($part),
-                    'is_uploaded' => $hasUploaded,
-                    'image_src' => $hasUploaded ? Storage::disk('public')->url($uploadedPath) : $techcomfestQrSrc,
+                    'image_src' => $techcomfestQrSrc,
                     'techcomfest_qr_src' => $techcomfestQrSrc,
                     'techcomfest_url' => $techcomfestIgUrl,
                 ];

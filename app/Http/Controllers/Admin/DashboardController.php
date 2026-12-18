@@ -19,29 +19,33 @@ class DashboardController extends Controller
 {
     public function __invoke(): View
     {
-        $revenue = (float) OrderItem::query()
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->join('order_businesses', function ($join): void {
-                $join->on('order_businesses.order_id', '=', 'order_items.order_id')
-                    ->on('order_businesses.business_id', '=', 'order_items.business_id');
-            })
-            ->where('orders.is_sandbox', false)
-            ->where('orders.payment_method', '!=', 'sandbox')
-            ->where('order_businesses.status', Order::STATUS_COMPLETED)
-            ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID)
-            ->sum('order_items.subtotal');
-
-        $netUmkmRevenue = (float) OrderBusiness::query()
+        $paidParts = OrderBusiness::query()
+            ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
             ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
-            ->where('status', Order::STATUS_COMPLETED)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-            ->sum('seller_net_amount');
+            ->get();
 
-        $platformFeeTotal = (float) OrderBusiness::query()
-            ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
-            ->where('status', Order::STATUS_COMPLETED)
-            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-            ->sum('platform_fee');
+        $revenue = 0.0;
+        $netUmkmRevenue = 0.0;
+        $platformFeeTotal = 0.0;
+
+        foreach ($paidParts as $paidPart) {
+            $partOrder = $paidPart->order;
+            if (! $partOrder) {
+                continue;
+            }
+            $partItemsSum = (float) $partOrder->items->where('business_id', $paidPart->business_id)->sum('subtotal');
+            $partPayable = $partOrder->payableSubtotalForPart($paidPart);
+            $partFee = (float) $paidPart->platform_fee;
+            $partNet = (float) $paidPart->seller_net_amount > 0
+                ? (float) $paidPart->seller_net_amount
+                : max(0.0, $partPayable - $partFee);
+
+            $revenue += $partItemsSum;
+            $platformFeeTotal += $partFee;
+            $netUmkmRevenue += $partNet;
+        }
 
         $supplyGaps = Category::query()
             ->withCount([
@@ -74,17 +78,24 @@ class DashboardController extends Controller
 
         $days = collect(range(13, 0))->map(fn (int $offset) => now()->subDays($offset)->startOfDay());
         $recentOrdersWindow = Order::query()
+            ->with(['items', 'orderBusinesses', 'voucher'])
             ->where('created_at', '>=', now()->subDays(13)->startOfDay())
-            ->get(['created_at', 'total', 'status', 'payment_status', 'payment_method', 'is_sandbox']);
+            ->get();
 
         $gmvSeries = [
             'labels' => $days->map(fn ($day) => $day->translatedFormat('d M'))->values(),
-            'revenue' => $days->map(fn ($day) => (float) $recentOrdersWindow
-                ->filter(fn ($order) => ! $order->isSandbox()
-                    && $order->status !== Order::STATUS_CANCELLED
-                    && $order->payment_status === Order::PAYMENT_PAID
-                    && $order->created_at->isSameDay($day))
-                ->sum('total'))->values(),
+            'revenue' => $days->map(function ($day) use ($recentOrdersWindow): float {
+                return (float) $recentOrdersWindow
+                    ->filter(fn ($order) => ! $order->isSandbox() && $order->created_at->isSameDay($day))
+                    ->sum(function (Order $order): float {
+                        $paidBizIds = $order->orderBusinesses
+                            ->where('status', '!=', Order::STATUS_CANCELLED)
+                            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+                            ->pluck('business_id');
+
+                        return (float) $order->items->whereIn('business_id', $paidBizIds)->sum('subtotal');
+                    });
+            })->values(),
             'orders' => $days->map(fn ($day) => $recentOrdersWindow
                 ->filter(fn ($order) => $order->created_at->isSameDay($day))
                 ->count())->values(),

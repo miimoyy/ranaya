@@ -70,7 +70,6 @@
                             channel: @js(old('channel', 'qris')),
                             codes: @js(collect($channels)->mapWithKeys(fn ($v, $k) => [$k => $v['code']])),
                             copied: false,
-                            qrisView: 'demo',
                             clickedOutcome: '',
                             submitting: false,
                         }"
@@ -120,8 +119,8 @@
                         <div x-show="channel === 'qris'" x-transition class="rounded-2xl border border-forest/20 bg-gradient-to-br from-white via-ivory/60 to-sage/30 p-5">
                             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">
                                 <div>
-                                    <p class="text-xs font-bold uppercase tracking-wider text-forest">Scan QRIS Pembayaran</p>
-                                    <p class="mt-0.5 text-[11px] text-muted">Arahkan kamera ke QRIS Techcomfest 2026 (@techcomfest) atau QRIS resmi toko UMKM.</p>
+                                    <p class="text-xs font-bold uppercase tracking-wider text-forest">Scan QRIS Demo Sandbox</p>
+                                    <p class="mt-0.5 text-[11px] text-muted">Mode demo — tanpa pembayaran asli. QRIS menuju profil resmi @techcomfest (tidak memakai QRIS asli toko).</p>
                                 </div>
                                 <a href="{{ $techcomfestIgUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-full border border-forest/20 bg-white px-3 py-1 text-[11px] font-semibold text-forest hover:bg-sage/40">
                                     <x-icon name="external-link" class="h-3 w-3" /> IG @techcomfest
@@ -133,25 +132,12 @@
                                     <div class="flex flex-col items-center rounded-2xl border border-line bg-white p-5 text-center shadow-sm">
                                         <div class="flex w-full items-center justify-between gap-2 text-xs">
                                             <span class="truncate font-semibold text-charcoal">{{ $card['business_name'] }}</span>
-                                            <x-badge :tone="$card['is_uploaded'] ? 'forest' : 'amber'">
-                                                {{ $card['is_uploaded'] ? 'QRIS Resmi UMKM' : 'QRIS @techcomfest' }}
-                                            </x-badge>
+                                            <x-badge tone="amber">QRIS Demo @techcomfest</x-badge>
                                         </div>
 
-                                        @if ($card['is_uploaded'])
-                                            <div class="mt-3 inline-flex rounded-full border border-line bg-ivory p-1 text-[11px] font-semibold">
-                                                <button type="button" @click="qrisView = 'umkm'" :class="qrisView === 'umkm' ? 'bg-forest text-ivory' : 'text-muted hover:text-forest'" class="rounded-full px-3 py-1 transition">QRIS Toko</button>
-                                                <button type="button" @click="qrisView = 'demo'" :class="qrisView === 'demo' ? 'bg-forest text-ivory' : 'text-muted hover:text-forest'" class="rounded-full px-3 py-1 transition">QRIS Techcomfest</button>
-                                            </div>
-                                            <div class="mt-3 overflow-hidden rounded-2xl border-2 border-dashed border-forest/25 bg-ivory p-3">
-                                                <img x-show="qrisView === 'umkm'" src="{{ $card['image_src'] }}" alt="QRIS {{ $card['business_name'] }}" class="h-52 w-52 rounded-xl object-contain">
-                                                <img x-show="qrisView === 'demo'" x-cloak src="{{ $card['techcomfest_qr_src'] }}" alt="QRIS Instagram Techcomfest 2026" class="h-52 w-52 rounded-xl object-contain">
-                                            </div>
-                                        @else
-                                            <div class="mt-3 overflow-hidden rounded-2xl border-2 border-dashed border-forest/25 bg-ivory p-3">
-                                                <img src="{{ $card['techcomfest_qr_src'] }}" alt="QRIS Instagram Techcomfest 2026" class="h-52 w-52 rounded-xl object-contain">
-                                            </div>
-                                        @endif
+                                        <div class="mt-3 overflow-hidden rounded-2xl border-2 border-dashed border-forest/25 bg-ivory p-3">
+                                            <img src="{{ $card['techcomfest_qr_src'] }}" alt="QRIS Instagram Techcomfest 2026" class="h-52 w-52 rounded-xl object-contain">
+                                        </div>
 
                                         <a href="{{ $card['techcomfest_url'] }}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-forest hover:underline">
                                             <x-icon name="instagram" class="h-3 w-3" /> QR menuju instagram.com/techcomfest

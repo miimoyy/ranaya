@@ -97,9 +97,9 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifikasi/{notification}/baca', [NotificationController::class, 'read'])->name('notifications.read');
 
-    Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
-    Route::get('/chat/{conversation}', [ChatController::class, 'show'])->name('chat.show');
-    Route::post('/chat/{conversation}', [ChatController::class, 'store'])->middleware('throttle:30,1')->name('chat.store');
+    Route::get('/pesan', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/pesan/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+    Route::post('/pesan/{conversation}', [ChatController::class, 'store'])->middleware('throttle:30,1')->name('chat.store');
 
     Route::get('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
     Route::get('/komplain/{dispute}/bukti', [OrderDisputeController::class, 'showEvidence'])->name('disputes.evidence');
@@ -115,7 +115,7 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::post('/favorit/{product}', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
     Route::post('/toko/{business}/ikuti', [BusinessFollowController::class, 'toggle'])->name('businesses.follow');
     Route::post('/paket/{bundle}/keranjang', [BundleCartController::class, 'add'])->name('bundles.cart');
-    Route::post('/chat/mulai/{business}', [ChatController::class, 'start'])->name('chat.start');
+    Route::post('/pesan/mulai/{business}', [ChatController::class, 'start'])->name('chat.start');
 
     Route::get('/keranjang', [CartController::class, 'index'])->name('cart.index');
     Route::post('/keranjang/pilih', [CartController::class, 'select'])->name('cart.select');

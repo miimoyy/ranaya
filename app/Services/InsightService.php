@@ -24,7 +24,13 @@ class InsightService
             'revenue' => $this->revenueSummary($business),
             'revenueSeries' => $this->revenueSeries($business, 14),
             'topProducts' => $this->topProducts($business, 5),
-            'lowStock' => $business->products()->where('status', Product::STATUS_ACTIVE)->where('stock', '<=', 5)->orderBy('stock')->get(),
+            'lowStock' => $business->products()
+                ->with('variants')
+                ->where('status', Product::STATUS_ACTIVE)
+                ->get()
+                ->filter(fn (Product $product): bool => $product->totalStock() <= 5)
+                ->sortBy(fn (Product $product): int => $product->totalStock())
+                ->values(),
             'stockPredictions' => $this->stockPredictions($business),
             'productPerformance' => $this->productPerformance($business),
             'salesForecast' => $this->salesForecast($business),
@@ -107,7 +113,12 @@ class InsightService
      */
     public function stockPredictions(BusinessProfile $business, int $days = 7): array
     {
-        $products = $business->products()->where('status', Product::STATUS_ACTIVE)->orderBy('stock')->get();
+        $products = $business->products()
+            ->with('variants')
+            ->where('status', Product::STATUS_ACTIVE)
+            ->get()
+            ->sortBy(fn (Product $product): int => $product->totalStock())
+            ->values();
 
         if ($products->isEmpty()) {
             return [];
@@ -124,8 +135,9 @@ class InsightService
                 $avgDaily = round(((int) ($sales30[$product->id] ?? 0)) / 30, 2);
             }
 
-            $daysLeft = $avgDaily > 0 ? (int) floor($product->stock / $avgDaily) : null;
-            $restock = max(0, (int) ceil($avgDaily * 14) - $product->stock);
+            $effectiveStock = $product->totalStock();
+            $daysLeft = $avgDaily > 0 ? (int) floor($effectiveStock / $avgDaily) : null;
+            $restock = max(0, (int) ceil($avgDaily * 14) - $effectiveStock);
 
             return [
                 'product' => $product,
@@ -196,7 +208,7 @@ class InsightService
         $now = Carbon::now();
 
         foreach ($this->stockPredictions($business) as $row) {
-            if ($row['product']->stock === 0) {
+            if ($row['product']->totalStock() === 0) {
                 $warnings[] = [
                     'level' => 'danger',
                     'title' => 'Stok habis',

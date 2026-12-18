@@ -202,7 +202,7 @@
                                 <tr>
                                     <td>
                                         <p class="font-medium text-charcoal">{{ $row['product']->name }}</p>
-                                        <p class="text-xs text-muted">Stok {{ $row['product']->stock }}</p>
+                                        <p class="text-xs text-muted">Stok {{ $row['product']->totalStock() }}</p>
                                     </td>
                                     <td>{{ $row['avg_daily'] }}</td>
                                     <td>

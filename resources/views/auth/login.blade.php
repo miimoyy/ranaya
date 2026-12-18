@@ -6,15 +6,18 @@
 @section('content')
     <div x-data="{
         showPass: false,
-        showDemo: false,
         submitting: false,
         selectedDemo: '',
         email: @js(old('email', '')),
         password: '',
-        fillDemo(role, e) {
+        fillDemo(role, e, autoSubmit = true) {
             this.selectedDemo = role;
             this.email = e;
             this.password = 'password';
+            if (autoSubmit && this.$refs.loginForm) {
+                this.submitting = true;
+                this.$nextTick(() => this.$refs.loginForm.submit());
+            }
         }
     }">
         {{-- Top Auth Mode Switcher --}}
@@ -33,7 +36,7 @@
             <p class="mt-1.5 text-sm leading-relaxed text-muted">Lanjutkan belanja produk lokal, lacak pengiriman, atau kelola toko UMKM Anda.</p>
         </div>
 
-        <form method="POST" action="{{ route('login') }}" @submit="submitting = true" class="mt-6 space-y-4">
+        <form x-ref="loginForm" method="POST" action="{{ route('login') }}" @submit="submitting = true" class="mt-6 space-y-4">
             @csrf
 
             <div>
@@ -82,33 +85,37 @@
             <a href="{{ route('register') }}" class="link font-semibold">Daftar sekarang</a>
         </p>
 
-        {{-- Compact Quick Demo Access Drawer --}}
+        {{-- 1-Click Demo Access Cards (4 Akun Uji Coba) --}}
         <div class="mt-6 rounded-2xl border border-line bg-ivory/75 p-4">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-forest">
-                    <x-icon name="sparkles" class="h-3.5 w-3.5 text-amber" /> Akun Demo Cepat
+                    <x-icon name="sparkles" class="h-3.5 w-3.5 text-amber" /> Akses Cepat Akun Demo
                 </p>
-                <button type="button" @click="showDemo = !showDemo" class="text-[11px] font-semibold text-muted hover:text-forest" x-text="showDemo ? 'Tutup detail' : 'Lihat email'">Lihat email</button>
+                <span class="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-muted ring-1 ring-line">Sandi: <strong class="text-forest">password</strong></span>
             </div>
+            <p class="mt-1 text-[11px] text-muted">Klik kartu di bawah untuk mengisi email &amp; sandi lalu masuk otomatis.</p>
 
-            <div class="mt-3 grid grid-cols-3 gap-2">
-                <button type="button" @click="fillDemo('customer', 'customer@ranaya.id')" :class="selectedDemo === 'customer' ? 'border-forest bg-forest text-ivory shadow-sm' : 'border-line bg-white text-forest hover:border-forest/40 hover:bg-sage/40'" class="rounded-xl border px-2.5 py-2 text-center text-xs font-semibold transition">
-                    Customer
-                </button>
-                <button type="button" @click="fillDemo('umkm', 'umkm@ranaya.id')" :class="selectedDemo === 'umkm' ? 'border-forest bg-forest text-ivory shadow-sm' : 'border-line bg-white text-forest hover:border-forest/40 hover:bg-sage/40'" class="rounded-xl border px-2.5 py-2 text-center text-xs font-semibold transition">
-                    UMKM
-                </button>
-                <button type="button" @click="fillDemo('admin', 'admin@ranaya.id')" :class="selectedDemo === 'admin' ? 'border-forest bg-forest text-ivory shadow-sm' : 'border-line bg-white text-forest hover:border-forest/40 hover:bg-sage/40'" class="rounded-xl border px-2.5 py-2 text-center text-xs font-semibold transition">
-                    Admin
-                </button>
+            <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                @foreach ([
+                    ['key' => 'customer', 'label' => 'Pembeli — Bu Ani', 'email' => 'customer@ranaya.id', 'badge' => 'Customer'],
+                    ['key' => 'umkm1', 'label' => 'UMKM 1 — Rina Hampers', 'email' => 'umkm@ranaya.id', 'badge' => 'UMKM 1'],
+                    ['key' => 'umkm2', 'label' => 'UMKM 2 — Kopi & Kue Cipaku', 'email' => 'umkm2@ranaya.id', 'badge' => 'UMKM 2'],
+                    ['key' => 'admin', 'label' => 'Admin — Admin RANAYA', 'email' => 'admin@ranaya.id', 'badge' => 'Admin'],
+                ] as $demo)
+                    <button
+                        type="button"
+                        @click="fillDemo('{{ $demo['key'] }}', '{{ $demo['email'] }}')"
+                        :class="selectedDemo === '{{ $demo['key'] }}' ? 'border-forest bg-forest text-ivory shadow-sm' : 'border-line bg-white text-charcoal hover:border-forest/40 hover:bg-sage/35'"
+                        class="flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition"
+                    >
+                        <span class="flex w-full items-center justify-between gap-1.5">
+                            <span class="truncate text-xs font-bold" :class="selectedDemo === '{{ $demo['key'] }}' ? 'text-white' : 'text-forest'">{{ $demo['label'] }}</span>
+                            <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase" :class="selectedDemo === '{{ $demo['key'] }}' ? 'bg-amber text-forest-800' : 'bg-sage/70 text-forest'">{{ $demo['badge'] }}</span>
+                        </span>
+                        <span class="w-full truncate font-mono text-[10px]" :class="selectedDemo === '{{ $demo['key'] }}' ? 'text-ivory/80' : 'text-muted'">{{ $demo['email'] }} · password</span>
+                    </button>
+                @endforeach
             </div>
-
-            <dl x-show="showDemo" x-transition x-cloak class="mt-3 grid gap-1.5 border-t border-line pt-2.5 text-[11px] text-charcoal/75">
-                <div class="flex items-center justify-between gap-3"><dt>Customer</dt><dd class="font-mono">customer@ranaya.id</dd></div>
-                <div class="flex items-center justify-between gap-3"><dt>UMKM</dt><dd class="font-mono">umkm@ranaya.id</dd></div>
-                <div class="flex items-center justify-between gap-3"><dt>Admin</dt><dd class="font-mono">admin@ranaya.id</dd></div>
-                <div class="flex items-center justify-between gap-3 border-t border-line pt-1.5"><dt>Kata sandi</dt><dd class="font-mono">password</dd></div>
-            </dl>
         </div>
     </div>
 @endsection

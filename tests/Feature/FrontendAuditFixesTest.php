@@ -623,9 +623,9 @@ class FrontendAuditFixesTest extends TestCase
         $this->actingAs($customer)
             ->get(route('orders.sandbox', $order))
             ->assertOk()
-            ->assertSee('QRIS Resmi UMKM')
+            ->assertSee('QRIS Demo @techcomfest')
             ->assertSee('https://www.instagram.com/techcomfest/')
-            ->assertSee('umkm-test-qris.png');
+            ->assertDontSee('umkm-test-qris.png');
 
         $this->actingAs($customer)
             ->post(route('orders.sandbox.simulate', $order), [

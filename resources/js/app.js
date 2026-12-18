@@ -369,6 +369,9 @@ function initPaymentPolling() {
             container.dataset.currentCanDownloadReceipt = String(Boolean(data.can_download_receipt));
 
             if (snapshot() !== initial) {
+                if (document.querySelector('[data-keep-open-on-poll="1"]')) {
+                    return;
+                }
                 window.location.reload();
                 return;
             }

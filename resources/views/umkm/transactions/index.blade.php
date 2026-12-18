@@ -1,8 +1,8 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Riwayat Transaksi & Komisi')
-@section('heading', 'Riwayat transaksi & komisi platform')
-@section('subheading', $business->name.' · rincian transaksi langsung ke toko, potongan komisi %, dan pendapatan bersih.')
+@section('title', 'Riwayat Transaksi')
+@section('heading', 'Riwayat transaksi usaha')
+@section('subheading', $business->name.' · rincian transaksi langsung ke toko, biaya layanan (saat ini 0%), dan pendapatan bersih.')
 
 @section('content')
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

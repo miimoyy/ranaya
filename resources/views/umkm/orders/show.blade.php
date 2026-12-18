@@ -312,7 +312,7 @@
                             <dd class="font-semibold text-charcoal">{{ rupiah($partPayable) }}</dd>
                         </div>
                         <div class="flex justify-between gap-3 text-xs text-muted">
-                            <dt>Potongan komisi platform ({{ number_format($partFeePercent, 1, ',', '.') }}%)</dt>
+                            <dt>Estimasi biaya layanan platform ({{ number_format($partFeePercent, 1, ',', '.') }}%)</dt>
                             <dd>−{{ rupiah($part->platform_fee) }}</dd>
                         </div>
                     </dl>

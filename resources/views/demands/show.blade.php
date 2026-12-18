@@ -210,7 +210,7 @@
                                             <p class="mt-1 text-xs leading-relaxed text-muted">Memilih penawaran ini akan membuat pesanan dan menolak penawaran lain secara otomatis.</p>
 
                                             <form method="POST" action="{{ route('demands.select', [$demand, $offer]) }}" class="mt-4 space-y-4" x-data="{
-                                                payment: @js($sandboxEnabled ? 'sandbox' : 'transfer'),
+                                                payment: 'transfer',
                                                 delivery: 'pickup',
                                                 addressId: @js((string) ($defaultAddress?->id ?? '')),
                                                 shipMap: @js($offerShippingMap[$offer->id] ?? []),
@@ -227,13 +227,16 @@
 
                                                 <div class="grid gap-3 sm:grid-cols-3">
                                                     @if ($sandboxEnabled)
-                                                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" @checked($sandboxEnabled)>
-                                                        RANAYA Pay (Sandbox)
+                                                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
+                                                        <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-1 h-4 w-4 text-forest focus:ring-forest/30">
+                                                        <span>
+                                                            <span class="block font-medium">RANAYA Pay (Sandbox)</span>
+                                                            <span class="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Mode demo — tanpa pembayaran asli</span>
+                                                        </span>
                                                     </label>
                                                     @endif
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="transfer" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" @checked(! $sandboxEnabled)>
+                                                        <input type="radio" name="payment_method" value="transfer" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" checked>
                                                         Transfer manual
                                                     </label>
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">

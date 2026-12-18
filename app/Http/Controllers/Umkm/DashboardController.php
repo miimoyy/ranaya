@@ -29,13 +29,28 @@ class DashboardController extends Controller
             ->filter(fn (DemandRequest $demand): bool => normalize_city($demand->city) === $city)
             ->count();
 
-        $completedPaidParts = $business->orderParts()
-            ->where('status', Order::STATUS_COMPLETED)
+        $paidMonthParts = $business->orderParts()
+            ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
+            ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-            ->where('updated_at', '>=', now()->startOfMonth());
+            ->where('updated_at', '>=', now()->startOfMonth())
+            ->get();
 
-        $monthPlatformFee = (float) (clone $completedPaidParts)->sum('platform_fee');
-        $monthNetRevenue = (float) (clone $completedPaidParts)->sum('seller_net_amount');
+        $monthPlatformFee = 0.0;
+        $monthNetRevenue = 0.0;
+
+        foreach ($paidMonthParts as $paidPart) {
+            if (! $paidPart->order) {
+                continue;
+            }
+            $fee = (float) $paidPart->platform_fee;
+            $net = (float) $paidPart->seller_net_amount > 0
+                ? (float) $paidPart->seller_net_amount
+                : max(0.0, $paidPart->order->payableSubtotalForPart($paidPart) - $fee);
+            $monthPlatformFee += $fee;
+            $monthNetRevenue += $net;
+        }
 
         $tasks = [
             'pendingOrders' => $business->orderParts()->where('status', Order::STATUS_PENDING)->count(),

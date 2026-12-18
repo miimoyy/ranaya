@@ -27,7 +27,7 @@ return [
 
     'sandbox_enabled' => (bool) env(
         'PAYMENT_SANDBOX_ENABLED',
-        env('APP_ENV', 'production') !== 'production',
+        true,
     ),
 
     /*

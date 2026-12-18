@@ -119,13 +119,26 @@ class TransactionController extends Controller
                 ->where('status', '!=', Order::STATUS_CANCELLED)
                 ->sum('platform_fee');
 
-        $netSum = $realOrderIds === []
-            ? 0.0
-            : (float) OrderBusiness::query()
+        $activeRealParts = $realOrderIds === []
+            ? collect()
+            : OrderBusiness::query()
+                ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
                 ->where('business_id', $business->id)
                 ->whereIn('order_id', $realOrderIds)
                 ->where('status', '!=', Order::STATUS_CANCELLED)
-                ->sum('seller_net_amount');
+                ->get();
+
+        $netSum = (float) $activeRealParts->sum(function (OrderBusiness $part): float {
+            if ((float) $part->seller_net_amount > 0) {
+                return (float) $part->seller_net_amount;
+            }
+
+            if (! $part->order) {
+                return 0.0;
+            }
+
+            return max(0.0, $part->order->payableSubtotalForPart($part) - (float) $part->platform_fee);
+        });
 
         return [
             'count' => count($orderIds),

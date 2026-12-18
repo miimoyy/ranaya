@@ -596,4 +596,239 @@ class EnterpriseAuditFr37Test extends TestCase
             'order_id' => null,
         ]);
     }
+
+    public function test_uat_live_fixes_chat_route_sandbox_defaults_dashboard_metrics_review_lock_and_variant_stock(): void
+    {
+        $customer = User::factory()->create();
+        $admin = User::factory()->admin()->create();
+        $business = BusinessProfile::factory()->create([
+            'payment_qris_image' => 'qris/real-store-qr.png',
+        ]);
+        $product = Product::factory()->create([
+            'business_id' => $business->id,
+            'price' => 50000,
+            'stock' => 20, // base stock 20 vs active variant stock 7
+        ]);
+        $variant = \App\Models\ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Varian Hemat',
+            'sku' => 'VH-7',
+            'price' => 50000,
+            'stock' => 7,
+            'is_active' => true,
+        ]);
+
+        // #23 Chat routes moved away from InfinityFree-blocked /chat -> /pesan & accessible to both roles
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('chat.index'));
+        $this->assertStringContainsString('/pesan', route('chat.index'));
+
+        $conversation = Conversation::create([
+            'user_id' => $customer->id,
+            'business_id' => $business->id,
+            'last_message_at' => now(),
+        ]);
+
+        $this->actingAs($customer)->get(route('chat.index'))->assertOk();
+        $this->actingAs($customer)->get(route('chat.show', $conversation))->assertOk();
+        $this->actingAs($business->user)->get(route('chat.index'))->assertOk();
+        $this->actingAs($business->user)->get(route('chat.show', $conversation))->assertOk();
+
+        // #24 Sandbox active by default, NOT checked default on checkout/demand, and NO real store QRIS rendered
+        $this->assertTrue((bool) config('payment.sandbox_enabled'));
+        $this->actingAs($customer)->post(route('cart.store', $product), [
+            'variant_id' => $variant->id,
+            'quantity' => 1,
+        ]);
+        $this->actingAs($customer)
+            ->get(route('checkout.index'))
+            ->assertOk()
+            ->assertSee('Mode demo — tanpa pembayaran asli')
+            ->assertSee("payment: 'transfer'", false);
+
+        $this->actingAs($customer)->post(route('checkout.store'), [
+            'payment_method' => 'sandbox',
+            'delivery_method' => 'pickup',
+        ])->assertRedirect();
+
+        $sandboxOrder = Order::query()->where('payment_method', 'sandbox')->latest('id')->firstOrFail();
+        $this->actingAs($customer)
+            ->get(route('orders.sandbox', $sandboxOrder))
+            ->assertOk()
+            ->assertDontSee('real-store-qr.png')
+            ->assertDontSee('QRIS Toko');
+
+        // #25 Order-level refund flag syncs properly to refunded and moves across admin filters
+        $paidOrder = Order::factory()->create([
+            'user_id' => $customer->id,
+            'status' => Order::STATUS_PROCESSING,
+            'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'total' => 75000,
+        ]);
+        OrderItem::create([
+            'order_id' => $paidOrder->id,
+            'business_id' => $business->id,
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 1,
+            'price' => 75000,
+            'subtotal' => 75000,
+        ]);
+        $paidPart = OrderBusiness::create([
+            'order_id' => $paidOrder->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_PROCESSING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'seller_net_amount' => 0, // legacy row before migration!
+            'platform_fee' => 0,
+        ]);
+
+        // #26 Dashboard & UMKM revenue cards are NOT Rp0 on paid non-sandbox orders (even legacy seller_net_amount = 0)
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('stats', fn (array $stats): bool => (float) $stats['revenue'] === 75000.0
+                && (float) $stats['netUmkmRevenue'] === 75000.0
+                && (float) $stats['platformFeePercent'] === 0.0);
+
+        $this->actingAs($business->user)
+            ->get(route('umkm.transactions.index'))
+            ->assertOk()
+            ->assertViewHas('summary', fn (array $summary): bool => (float) $summary['gross'] === 75000.0
+                && (float) $summary['net'] === 75000.0);
+
+        $this->actingAs($business->user)->patch(route('umkm.orders.status', $paidOrder), ['status' => Order::STATUS_CANCELLED]);
+        $this->actingAs($admin)->get(route('admin.orders.index', ['refund' => 'pending']))->assertSee($paidOrder->code);
+        $this->actingAs($business->user)->patch(route('umkm.orders.refunded', $paidOrder), ['refund_reference' => 'TRF-DONE-25']);
+
+        $this->assertSame(Order::REFUND_REFUNDED, $paidOrder->fresh()->refund_status);
+        $this->actingAs($admin)->get(route('admin.orders.index', ['refund' => 'pending']))->assertDontSee($paidOrder->code);
+        $this->actingAs($admin)->get(route('admin.orders.index', ['refund' => 'refunded']))->assertSee($paidOrder->code);
+
+        // #27 Completed order show page protects open review dialog from polling reloads
+        $completedOrder = Order::factory()->create([
+            'user_id' => $customer->id,
+            'status' => Order::STATUS_COMPLETED,
+            'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'total' => 50000,
+        ]);
+        OrderItem::create([
+            'order_id' => $completedOrder->id,
+            'business_id' => $business->id,
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 1,
+            'price' => 50000,
+            'subtotal' => 50000,
+        ]);
+        OrderBusiness::create([
+            'order_id' => $completedOrder->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_COMPLETED,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+        ]);
+
+        $this->actingAs($customer)
+            ->get(route('orders.show', $completedOrder))
+            ->assertOk()
+            ->assertSee('ranaya_review_open_', false)
+            ->assertSee('data-keep-open-on-poll', false);
+
+        // #28 Dashboard variant stock matches product totalStock() (7 instead of base stock 20)
+        $variantOnlyProduct = Product::factory()->create([
+            'business_id' => $business->id,
+            'name' => 'Produk Varian Stok 7',
+            'price' => 40000,
+            'stock' => 20,
+        ]);
+        \App\Models\ProductVariant::create([
+            'product_id' => $variantOnlyProduct->id,
+            'name' => 'Ukuran S',
+            'sku' => 'VS-7',
+            'price' => 40000,
+            'stock' => 7,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($business->user)
+            ->get(route('umkm.dashboard'))
+            ->assertOk()
+            ->assertSee('Stok 7')
+            ->assertDontSee('Stok 20');
+    }
+
+    public function test_demo_seeder_two_umkm_login_shortcuts_and_cross_umkm_privacy(): void
+    {
+        $this->seed();
+
+        // #29 & #31 Strictly 2 approved demo UMKM accounts with >= 6 products each (>= 12 total, >= 1 variant each)
+        $approvedBusinesses = BusinessProfile::query()
+            ->with(['user', 'products.variants'])
+            ->where('status', BusinessProfile::STATUS_APPROVED)
+            ->get();
+
+        $this->assertCount(2, $approvedBusinesses);
+        $emails = $approvedBusinesses->pluck('user.email')->sort()->values()->all();
+        $this->assertSame(['umkm2@ranaya.id', 'umkm@ranaya.id'], $emails);
+
+        foreach ($approvedBusinesses as $biz) {
+            $activeProducts = $biz->products->where('status', Product::STATUS_ACTIVE);
+            $this->assertGreaterThanOrEqual(6, $activeProducts->count());
+            $this->assertGreaterThanOrEqual(1, $activeProducts->filter(fn ($p) => $p->variants->isNotEmpty())->count());
+        }
+
+        // #30 Login page exposes clickable 1-click demo cards for all 4 accounts
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('customer@ranaya.id')
+            ->assertSee('umkm@ranaya.id')
+            ->assertSee('umkm2@ranaya.id')
+            ->assertSee('admin@ranaya.id')
+            ->assertSee('Rina Hampers')
+            ->assertSee('Kopi &amp; Kue Cipaku', false)
+            ->assertSee('fillDemo(', false);
+
+        // #32 Cross-UMKM privacy & mixed 2-UMKM cart distance shipping
+        $customer = User::query()->where('email', 'customer@ranaya.id')->firstOrFail();
+        $umkm1 = $approvedBusinesses->first(fn ($b) => $b->user->email === 'umkm@ranaya.id');
+        $umkm2 = $approvedBusinesses->first(fn ($b) => $b->user->email === 'umkm2@ranaya.id');
+
+        $prod1 = $umkm1->products()->where('status', Product::STATUS_ACTIVE)->firstOrFail();
+        $prod2 = $umkm2->products()->where('status', Product::STATUS_ACTIVE)->firstOrFail();
+
+        $address = $customer->addresses()->firstOrFail();
+        $service = app(OrderService::class);
+
+        $order1 = Order::factory()->create(['user_id' => $customer->id, 'payment_method' => 'transfer', 'total' => $prod1->price]);
+        OrderItem::create([
+            'order_id' => $order1->id,
+            'business_id' => $umkm1->id,
+            'product_id' => $prod1->id,
+            'name' => $prod1->name,
+            'quantity' => 1,
+            'price' => $prod1->price,
+            'subtotal' => $prod1->price,
+        ]);
+        $part1 = OrderBusiness::create([
+            'order_id' => $order1->id,
+            'business_id' => $umkm1->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_WAITING,
+            'payment_proof' => 'payment-proofs/secret1.jpg',
+        ]);
+
+        // UMKM-2 cannot view/update/confirm payment or view proof of UMKM-1's order
+        $this->actingAs($umkm2->user)->get(route('umkm.orders.show', $order1))->assertForbidden();
+        $this->actingAs($umkm2->user)->patch(route('umkm.orders.status', $order1), ['status' => Order::STATUS_PROCESSING])->assertForbidden();
+        $this->actingAs($umkm2->user)->get(route('orders.proof.show', [$order1, $part1]))->assertForbidden();
+
+        // Mixed 2-UMKM cart yields 2 parts with independent distance-based shipping
+        $fee1 = $service->shippingFeeFor('transfer', 'delivery', $umkm1, $address);
+        $fee2 = $service->shippingFeeFor('transfer', 'delivery', $umkm2, $address);
+        $this->assertGreaterThanOrEqual(8000.0, $fee1);
+        $this->assertGreaterThanOrEqual(8000.0, $fee2);
+    }
 }
