@@ -793,7 +793,8 @@ class OrderService
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
             $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedPart->payment_status === OrderBusiness::PAYMENT_PAID) {
+            if ($lockedPart->payment_status === OrderBusiness::PAYMENT_PAID
+                && $lockedPart->escrow_status !== OrderBusiness::ESCROW_REFUNDED) {
                 $refundableAmount = $lockedOrder->payableSubtotalForPart($lockedPart);
                 $lockedOrder->update([
                     'refund_due' => (float) $lockedOrder->refund_due + $refundableAmount,

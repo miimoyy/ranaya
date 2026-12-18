@@ -11,7 +11,9 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\UserAddress;
+use App\Services\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class BugFixRegressionTest extends TestCase
@@ -217,5 +219,88 @@ class BugFixRegressionTest extends TestCase
         ])->assertSessionHasErrors('value');
 
         $this->assertDatabaseMissing('vouchers', ['code' => 'EXTREME200']);
+    }
+
+    public function test_public_storage_fallback_route_serves_uploaded_files_and_blocks_traversal(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('products/test-foto.txt', 'hello-ranaya');
+
+        $this->get('/storage/products/test-foto.txt')
+            ->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        $this->get('/storage/../.env')->assertNotFound();
+    }
+
+    public function test_refund_disputed_part_is_idempotent_against_double_refund_due(): void
+    {
+        $customer = User::factory()->create();
+        $business = BusinessProfile::factory()->create();
+
+        $order = Order::factory()->create([
+            'user_id' => $customer->id,
+            'status' => Order::STATUS_PROCESSING,
+            'payment_status' => Order::PAYMENT_PAID,
+            'total' => 50000,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'name' => 'Produk Uji',
+            'quantity' => 1,
+            'price' => 50000,
+            'subtotal' => 50000,
+        ]);
+
+        $part = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_PROCESSING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+        ]);
+
+        $service = app(OrderService::class);
+        $service->refundDisputedPart($order, $part, 'barang_rusak');
+        $service->refundDisputedPart($order->fresh(), $part->fresh(), 'barang_rusak');
+
+        $this->assertEquals(50000.0, (float) $order->fresh()->refund_due);
+    }
+
+    public function test_umkm_transaction_summary_excludes_cancelled_items_from_gross(): void
+    {
+        $customer = User::factory()->create();
+        $business = BusinessProfile::factory()->create();
+
+        $cancelledOrder = Order::factory()->create([
+            'user_id' => $customer->id,
+            'status' => Order::STATUS_CANCELLED,
+            'total' => 0,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $cancelledOrder->id,
+            'business_id' => $business->id,
+            'name' => 'Batal',
+            'quantity' => 1,
+            'price' => 30000,
+            'subtotal' => 30000,
+        ]);
+
+        OrderBusiness::create([
+            'order_id' => $cancelledOrder->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_CANCELLED,
+            'payment_status' => OrderBusiness::PAYMENT_UNPAID,
+            'shipping_fee' => 10000,
+            'platform_fee' => 0,
+            'seller_net_amount' => 0,
+        ]);
+
+        $this->actingAs($business->user)
+            ->get(route('umkm.transactions.index'))
+            ->assertOk()
+            ->assertViewHas('summary', fn (array $summary): bool => (float) $summary['gross'] === 0.0);
     }
 }

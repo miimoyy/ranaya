@@ -53,6 +53,19 @@ use App\Http\Controllers\Umkm\VoucherController as UmkmVoucherController;
 use App\Http\Controllers\UserAddressController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+
+Route::get('/storage/{path}', function (string $path) {
+    abort_if(str_contains($path, '..') || str_contains($path, "\0"), 404);
+
+    $disk = Storage::disk('public');
+    abort_unless($disk->exists($path), 404);
+
+    return $disk->response($path, null, [
+        'Cache-Control' => 'public, max-age=31536000',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+})->where('path', '.*')->name('storage.public');
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/peta', [MapController::class, 'index'])->name('map.index');
