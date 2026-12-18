@@ -67,6 +67,7 @@ class Order extends Model
         'refund_status',
         'refunded_at',
         'refunded_by',
+        'refund_reference',
         'deadline',
         'notes',
         'completed_at',

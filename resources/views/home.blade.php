@@ -9,16 +9,15 @@
             <div class="animate-rise">
                 <span class="inline-flex items-center gap-2 rounded-full border border-forest/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-forest shadow-sm">
                     <span class="h-2 w-2 rounded-full bg-amber"></span>
-                    UMKM Lokal Bogor · Kurasi &amp; Demand Matching
+                    {{ $cms['hero_eyebrow'] }}
                 </span>
 
                 <h1 class="mt-6 font-serif text-4xl leading-[1.06] tracking-tight text-forest sm:text-5xl xl:text-6xl">
-                    Dari Bogor,<br>
-                    untuk <span class="text-amber-600">tumbuh</span> bersama.
+                    {{ $cms['hero_title'] }} <span class="text-amber-600">{{ $cms['hero_highlight'] }}</span>
                 </h1>
 
                 <p class="mt-5 max-w-xl text-base leading-relaxed text-charcoal/75 sm:text-lg">
-                    Belanja produk autentik langsung dari pengrajin dan produsen Bogor. Untuk kebutuhan acara atau banyak produk sekaligus, ajukan permintaan dan biarkan UMKM terverifikasi menawar.
+                    {{ $cms['hero_subtitle'] }}
                 </p>
 
                 <form method="GET" action="{{ route('catalog.index') }}" class="mt-7 flex max-w-xl items-center gap-2 rounded-2xl border border-forest/20 bg-white p-2 shadow-soft">
@@ -39,10 +38,16 @@
                 </div>
 
                 <div class="mt-7 flex flex-wrap gap-3">
-                    <a href="{{ route('catalog.index') }}" class="btn-primary">
-                        <x-icon name="shopping-bag" class="h-4 w-4" /> Jelajahi katalog
+                    <a href="{{ $cms['hero_primary_cta_url'] }}" class="btn-primary">
+                        <x-icon name="shopping-bag" class="h-4 w-4" /> {{ $cms['hero_primary_cta_text'] }}
                     </a>
-                    <x-demand-link class="btn-outline bg-white" />
+                    @if (! auth()->check() || auth()->user()->isCustomer())
+                        <a href="{{ $cms['hero_secondary_cta_url'] }}" class="btn-outline bg-white">
+                            <x-icon name="clipboard-list" class="h-4 w-4" /> {{ $cms['hero_secondary_cta_text'] }}
+                        </a>
+                    @else
+                        <x-demand-link class="btn-outline bg-white" />
+                    @endif
                 </div>
 
                 <dl class="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-line pt-6">
@@ -64,31 +69,37 @@
             <div class="relative animate-rise space-y-4">
                 <div class="absolute -inset-6 -z-10 rounded-[36px] bg-sage/45 blur-sm" aria-hidden="true"></div>
 
+                @if (! empty($cms['hero_image_path']))
+                    <div class="overflow-hidden rounded-3xl border border-line bg-white shadow-soft">
+                        <img src="{{ Storage::url($cms['hero_image_path']) }}" alt="{{ $cms['hero_title'] }}" class="h-48 w-full object-cover sm:h-56" />
+                    </div>
+                @endif
+
                 <div class="overflow-hidden rounded-3xl bg-forest p-6 text-ivory shadow-soft transition-transform duration-300 hover:-translate-y-0.5 sm:p-8">
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Demand-to-Production</p>
-                            <h2 class="mt-2 font-serif text-2xl leading-snug sm:text-3xl">Pengadaan banyak produk dalam satu permintaan</h2>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">{{ $cms['hero_card_eyebrow'] }}</p>
+                            <h2 class="mt-2 font-serif text-2xl leading-snug sm:text-3xl">{{ $cms['hero_card_title'] }}</h2>
                         </div>
                         <span class="shrink-0 rounded-full bg-ivory/15 px-3 py-1 text-[11px] font-semibold text-ivory ring-1 ring-ivory/20">Khusus acara &amp; B2B</span>
                     </div>
 
                     <p class="mt-3 text-sm leading-relaxed text-ivory/75">
-                        Belanja reguler difokuskan per produk agar pesanan presisi. Saat butuh banyak jenis produk sekaligus, buat daftar permintaan dan bandingkan penawaran UMKM Bogor.
+                        {{ $cms['hero_card_desc'] }}
                     </p>
 
                     <div class="mt-5 grid grid-cols-3 gap-3 rounded-2xl bg-white/10 p-4 text-xs backdrop-blur-sm">
                         <div>
-                            <p class="text-ivory/60">1. Daftar item</p>
-                            <p class="mt-1 font-semibold">Banyak produk</p>
+                            <p class="text-ivory/60">{{ $cms['hero_step_1_label'] }}</p>
+                            <p class="mt-1 font-semibold">{{ $cms['hero_step_1_value'] }}</p>
                         </div>
                         <div>
-                            <p class="text-ivory/60">2. UMKM menawar</p>
-                            <p class="mt-1 font-semibold">Harga &amp; estimasi</p>
+                            <p class="text-ivory/60">{{ $cms['hero_step_2_label'] }}</p>
+                            <p class="mt-1 font-semibold">{{ $cms['hero_step_2_value'] }}</p>
                         </div>
                         <div>
-                            <p class="text-ivory/60">3. Produksi</p>
-                            <p class="mt-1 font-semibold">Escrow aman</p>
+                            <p class="text-ivory/60">{{ $cms['hero_step_3_label'] }}</p>
+                            <p class="mt-1 font-semibold">{{ $cms['hero_step_3_value'] }}</p>
                         </div>
                     </div>
 
@@ -102,9 +113,9 @@
                     <div class="animate-float rounded-2xl border border-line bg-white p-4 shadow-soft">
                         <div class="flex items-center gap-2 text-xs font-semibold text-forest">
                             <x-icon name="shield-check" class="h-4 w-4 text-amber" />
-                            Perlindungan Escrow
+                            {{ $cms['hero_floating_title'] }}
                         </div>
-                        <p class="mt-1.5 text-xs leading-relaxed text-muted">Dana ditahan aman di RANAYA sampai produk Anda terima dalam kondisi baik.</p>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ $cms['hero_floating_desc'] }}</p>
                     </div>
                     <div class="animate-float-delayed rounded-2xl border border-line bg-white p-4 shadow-soft">
                         <div class="flex items-center gap-2 text-xs font-semibold text-forest">
@@ -117,6 +128,60 @@
             </div>
         </div>
     </section>
+
+    @if (! empty($cms['event_section_enabled']) && isset($activeEvents) && $activeEvents->isNotEmpty())
+        <section class="border-b border-amber/30 bg-gradient-to-r from-amber/15 via-ivory to-sage/30">
+            <div class="container-page py-8">
+                <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-forest px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-amber">
+                            <x-icon name="sparkles" class="h-3 w-3" /> Event Tahunan Resmi
+                        </span>
+                        <h2 class="mt-2 font-serif text-2xl text-forest sm:text-3xl">{{ $cms['event_section_title'] }}</h2>
+                        <p class="mt-1 text-sm text-charcoal/75">{{ $cms['event_section_subtitle'] }}</p>
+                    </div>
+                    <a href="{{ route('catalog.index') }}" class="btn-outline bg-white !py-2 !text-xs self-start sm:self-auto">
+                        Belanja Produk Event <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                    </a>
+                </div>
+
+                <div class="mt-5 grid gap-4 md:grid-cols-3">
+                    @foreach ($activeEvents as $event)
+                        <div class="card flex flex-col justify-between gap-3 border-amber/40 bg-white p-5 shadow-xs">
+                            <div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="badge-amber">{{ $event->event_badge ?: 'Event Tahunan' }}</span>
+                                    <span class="text-[11px] font-semibold text-forest">{{ $event->participating_businesses_count }} UMKM bergabung</span>
+                                </div>
+                                <h3 class="mt-3 font-serif text-xl text-forest">{{ $event->event_title ?: $event->name }}</h3>
+                                @if ($event->event_tagline)
+                                    <p class="mt-1 text-xs leading-relaxed text-muted">{{ $event->event_tagline }}</p>
+                                @endif
+                            </div>
+
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-dashed border-forest/25 bg-ivory/70 px-3.5 py-2.5" x-data="{ copied: false }">
+                                <div>
+                                    <p class="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                                        {{ $event->type === 'percent' ? 'Diskon '.number_format((float) $event->value, 0).'%' : 'Potongan Rp'.number_format((float) $event->value, 0, ',', '.') }}
+                                        @if ((float) $event->min_order > 0) · Min. Rp{{ number_format((float) $event->min_order, 0, ',', '.') }} @endif
+                                    </p>
+                                    <p class="font-mono text-sm font-bold tracking-wider text-forest">{{ $event->code }}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="navigator.clipboard?.writeText('{{ $event->code }}'); copied = true; setTimeout(() => copied = false, 2000)"
+                                    class="rounded-lg bg-forest px-3 py-1.5 text-[11px] font-semibold text-ivory transition hover:bg-forest-dark"
+                                >
+                                    <span x-show="!copied">Salin Kode</span>
+                                    <span x-show="copied" x-cloak>Tersalin!</span>
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
 
     <section class="container-page reveal py-14 sm:py-16">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -251,18 +316,18 @@
         <div class="container-page grid gap-8 py-14 md:grid-cols-3">
             <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
                 <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="search" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Belanja Fokus Per Produk</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Filter instan tanpa tunggu, cek ulasan &amp; diskusi produk, lalu simpan di keranjang atau langsung beli satu produk dengan cepat.</p>
+                <h3 class="mt-4 font-serif text-xl text-forest">{{ $cms['pillar_1_title'] }}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">{{ $cms['pillar_1_desc'] }}</p>
             </div>
             <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
                 <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="clipboard-list" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Permintaan Multi-Produk</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Butuh puluhan hingga ratusan paket berisi beragam produk sekaligus? Ajukan permintaan terperinci dan terima penawaran UMKM.</p>
+                <h3 class="mt-4 font-serif text-xl text-forest">{{ $cms['pillar_2_title'] }}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">{{ $cms['pillar_2_desc'] }}</p>
             </div>
             <div class="rounded-2xl border border-line/70 bg-ivory/60 p-6">
                 <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sage text-forest"><x-icon name="shield-check" class="h-5 w-5" /></span>
-                <h3 class="mt-4 font-serif text-xl text-forest">Transaksi &amp; Escrow Aman</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">Bayar mudah lewat RANAYA Pay, transfer, atau COD. Dana diteruskan ke UMKM setelah Anda mengonfirmasi penerimaan.</p>
+                <h3 class="mt-4 font-serif text-xl text-forest">{{ $cms['pillar_3_title'] }}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted">{{ $cms['pillar_3_desc'] }}</p>
             </div>
         </div>
     </section>

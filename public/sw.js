@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'ranaya-v1';
+const CACHE_VERSION = 'ranaya-v2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = '/offline.html';
 
@@ -34,12 +34,15 @@ self.addEventListener('activate', (event) => {
 });
 
 function isStaticAsset(url) {
+    if (url.pathname.startsWith('/build/')) {
+        return false;
+    }
+
     return (
-        url.pathname.startsWith('/build/') ||
         url.pathname.startsWith('/icons/') ||
         url.pathname.startsWith('/images/') ||
         url.pathname.startsWith('/storage/') ||
-        /\.(?:css|js|png|jpe?g|webp|svg|gif|ico|woff2?|ttf)$/i.test(url.pathname)
+        /\.(?:png|jpe?g|webp|svg|gif|ico|woff2?|ttf)$/i.test(url.pathname)
     );
 }
 

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\DemandRequest;
 use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
@@ -45,8 +44,6 @@ class DemandController extends Controller
         abort_unless($demand->isOpen(), 422, 'Hanya permintaan berstatus terbuka yang dapat ditutup.');
 
         $demand->update(['status' => DemandRequest::STATUS_CANCELLED]);
-
-        AuditLog::record('demand.force_closed', $demand, ['title' => $demand->title]);
 
         $demand->customer?->notify(new SystemNotification(
             'Permintaan '.$demand->title.' ditutup admin',

@@ -12,7 +12,14 @@
     @if ($movements->isEmpty())
         <x-empty-state icon="history" title="Belum ada riwayat stok" description="Pergerakan stok dari penyesuaian manual, checkout, dan pembatalan akan tercatat di sini." />
     @else
-        <div class="card overflow-hidden">
+        <div class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Mutasi Stok Produk</h2>
+                    <p class="text-xs text-muted">Catatan otomatis setiap stok masuk, keluar, checkout, dan pembatalan.</p>
+                </div>
+                <span class="badge-forest">Stok Saat Ini: {{ $product->stock }}</span>
+            </div>
             <div class="overflow-x-auto">
                 <table class="table-base min-w-[640px]">
                     <thead>

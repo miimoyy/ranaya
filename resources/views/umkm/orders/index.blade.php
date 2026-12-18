@@ -5,24 +5,33 @@
 @section('subheading', 'Pesanan untuk bagian usaha Anda, termasuk pesanan gabungan.')
 
 @section('content')
-    <div class="mb-5 flex flex-wrap gap-2">
+    <div id="umkm-orders-pills" class="mb-5 flex flex-wrap gap-2">
         @php
             $tabs = ['' => 'Semua', 'pending' => 'Menunggu', 'processing' => 'Diproses', 'shipped' => 'Dikirim', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'];
         @endphp
         @foreach ($tabs as $value => $label)
-            <a href="{{ route('umkm.orders.index', array_filter(['status' => $value])) }}" class="{{ $status === $value ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70 hover:border-forest/30' }} rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors">{{ $label }}</a>
+            <a href="{{ route('umkm.orders.index', array_filter(['status' => $value, 'dari' => $from ?: null, 'sampai' => $to ?: null])) }}" data-realtime-link="#umkm-orders-list,#umkm-orders-pills" class="{{ $status === $value ? 'pill-filter-active' : 'pill-filter' }}">{{ $label }}</a>
         @endforeach
     </div>
 
-    <form method="GET" action="{{ route('umkm.orders.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[11rem_11rem_auto]">
+    <form
+        id="umkm-orders-filter"
+        method="GET"
+        action="{{ route('umkm.orders.index') }}"
+        data-realtime-filter
+        data-realtime-target="#umkm-orders-list,#umkm-orders-pills"
+        data-realtime-sync="true"
+        class="card mb-5 grid gap-3 p-4 sm:grid-cols-[11rem_11rem_auto]"
+    >
         @if ($status)
             <input type="hidden" name="status" value="{{ $status }}">
         @endif
-        <input type="date" name="dari" value="{{ $from }}" class="input" aria-label="Dari tanggal" max="{{ now()->toDateString() }}">
-        <input type="date" name="sampai" value="{{ $to }}" class="input" aria-label="Sampai tanggal" max="{{ now()->toDateString() }}">
-        <button type="submit" class="btn-outline">Filter tanggal</button>
+        <input id="umkm-orders-from" type="date" name="dari" value="{{ $from }}" class="input" aria-label="Dari tanggal" max="{{ now()->toDateString() }}">
+        <input id="umkm-orders-to" type="date" name="sampai" value="{{ $to }}" class="input" aria-label="Sampai tanggal" max="{{ now()->toDateString() }}">
+        <a href="{{ route('umkm.orders.index') }}" data-realtime-link="#umkm-orders-list,#umkm-orders-pills" class="btn-outline text-xs">Reset</a>
     </form>
 
+    <div id="umkm-orders-list">
     @if ($orders->isEmpty())
         <x-empty-state icon="receipt" title="Belum ada pesanan" description="Pesanan dari katalog dan permintaan yang relevan akan muncul di sini." />
     @else
@@ -32,7 +41,7 @@
                     $part = $order->orderBusinesses->firstWhere('business_id', $business->id);
                     $items = $order->items->where('business_id', $business->id);
                 @endphp
-                <a href="{{ route('umkm.orders.show', $order) }}" class="card block p-5 transition-colors hover:border-forest/25">
+                <a href="{{ route('umkm.orders.show', $order) }}" class="dash-panel-hover block p-5">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div>
                             <div class="flex flex-wrap items-center gap-2">
@@ -57,4 +66,5 @@
 
         <div class="mt-8">{{ $orders->links() }}</div>
     @endif
+    </div>
 @endsection

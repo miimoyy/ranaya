@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\BusinessProfile;
 use App\Models\BusinessSanction;
 use App\Models\DemandRequest;
@@ -157,8 +156,6 @@ class UserController extends Controller
             'admin_permissions' => $validated['permissions'] ?? ['verification', 'moderation'],
             'status' => User::STATUS_ACTIVE,
         ]);
-
-        AuditLog::record('admin.invited', $admin, ['email' => $admin->email]);
 
         return back()->with('success', "Akun admin {$admin->name} berhasil ditambahkan.");
     }

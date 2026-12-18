@@ -6,6 +6,12 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>document.documentElement.classList.add('js');</script>
     <title>@yield('title', 'Masuk') — RANAYA</title>
+    @php
+        $cmsFaviconUrl = ! empty($cms['site_favicon_path']) ? Storage::url($cms['site_favicon_path']) : '/icons/favicon-32.png';
+        $cmsLogoUrl = ! empty($cms['site_logo_path']) ? Storage::url($cms['site_logo_path']) : null;
+    @endphp
+    <link rel="icon" href="{{ $cmsFaviconUrl }}" sizes="32x32">
+    <link rel="apple-touch-icon" href="{{ $cmsFaviconUrl }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,9 +35,13 @@
             {{-- Top Minimal Brand Bar --}}
             <div class="relative z-10 flex items-center justify-between">
                 <a href="{{ route('home') }}" class="group inline-flex items-center gap-3">
-                    <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-ivory ring-1 ring-white/20 backdrop-blur-md transition duration-300 group-hover:scale-105 group-hover:bg-white/15">
-                        <x-icon name="leaf" class="h-5 w-5 text-amber-300" />
-                    </span>
+                    @if ($cmsLogoUrl)
+                        <img src="{{ $cmsLogoUrl }}" alt="RANAYA" class="h-11 w-11 rounded-2xl object-contain bg-white/95 p-1 ring-1 ring-white/20 transition duration-300 group-hover:scale-105" />
+                    @else
+                        <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-ivory ring-1 ring-white/20 backdrop-blur-md transition duration-300 group-hover:scale-105 group-hover:bg-white/15">
+                            <x-icon name="leaf" class="h-5 w-5 text-amber-300" />
+                        </span>
+                    @endif
                     <div>
                         <span class="block font-serif text-3xl leading-none tracking-tight text-white">RANAYA</span>
                         <span class="mt-1 block text-[10px] font-semibold uppercase tracking-[0.26em] text-ivory/55">Bogor Flagship Market</span>
@@ -59,12 +69,12 @@
                             icon: 'sparkles'
                         },
                         {
-                            tag: 'Proteksi Transaksi',
-                            title: 'Escrow RANAYA Pay',
-                            desc: 'Dana ditahan aman hingga barang tiba dan dikonfirmasi pembeli.',
-                            metricLabel: 'Status Dana',
-                            metricValue: 'Aman Terproteksi',
-                            pill: 'Escrow Aktif',
+                            tag: 'Transaksi Transparan',
+                            title: 'Langsung ke UMKM',
+                            desc: 'Pembayaran langsung masuk ke toko UMKM dengan rincian komisi dan hak refund yang jelas.',
+                            metricLabel: 'Alur Pembayaran',
+                            metricValue: 'Langsung & Terlindungi',
+                            pill: 'Direct UMKM',
                             icon: 'shield-check'
                         },
                         {
@@ -132,7 +142,7 @@
 
                     {{-- Bottom-left subtle floating badge --}}
                     <div class="animate-float-delayed pointer-events-none absolute -bottom-4 left-0 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-forest-700/90 px-3 py-1.5 text-[11px] font-semibold text-ivory shadow-lg backdrop-blur-md">
-                        <x-icon name="shield-check" class="h-3.5 w-3.5 text-amber-300" /> Escrow Protected
+                        <x-icon name="shield-check" class="h-3.5 w-3.5 text-amber-300" /> Direct UMKM · Terlindungi
                     </div>
                 </div>
 
@@ -164,9 +174,13 @@
             <div class="animate-scale-in relative w-full @yield('container_width', 'max-w-[28rem]')">
                 <div class="mb-6 flex items-center justify-between lg:hidden">
                     <a href="{{ route('home') }}" class="inline-flex items-center gap-2.5">
-                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm">
-                            <x-icon name="leaf" class="h-[18px] w-[18px]" />
-                        </span>
+                        @if ($cmsLogoUrl)
+                            <img src="{{ $cmsLogoUrl }}" alt="RANAYA" class="h-9 w-9 rounded-xl object-contain bg-white p-0.5 shadow-sm border border-line" />
+                        @else
+                            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm">
+                                <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                            </span>
+                        @endif
                         <span class="font-serif text-2xl text-forest">RANAYA</span>
                     </a>
                     <a href="{{ route('home') }}" class="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-forest">

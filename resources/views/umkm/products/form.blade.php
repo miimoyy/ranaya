@@ -25,7 +25,11 @@
                 @method('PATCH')
             @endif
 
-            <div class="card space-y-5 p-6">
+            <div class="dash-panel space-y-6 p-6">
+                <div class="border-b border-line pb-4">
+                    <p class="eyebrow">Informasi &amp; Harga Produk</p>
+                    <h2 class="mt-0.5 font-serif text-xl text-forest">{{ $product->exists ? 'Perbarui detail produk' : 'Lengkapi data produk baru' }}</h2>
+                </div>
                 @if ($product->moderation_reason)
                     <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
                         <p class="font-semibold">Produk dinonaktifkan oleh Admin</p>
@@ -156,11 +160,28 @@
                     </div>
                 </div>
 
-                <div>
+                <div x-data="{
+                    previews: [],
+                    onPick(e) {
+                        this.previews.forEach((u) => URL.revokeObjectURL(u));
+                        this.previews = Array.from(e.target.files || []).slice(0, 4).map((f) => URL.createObjectURL(f));
+                    }
+                }">
                     <label for="images" class="label">Foto produk <span class="font-normal text-muted">(maks. 4)</span></label>
-                    <input id="images" name="images[]" type="file" accept="image/jpeg,image/png,image/webp" multiple class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                    <input id="images" name="images[]" type="file" accept="image/jpeg,image/png,image/webp" multiple @change="onPick($event)" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
                     <p class="hint">JPG, PNG, atau WebP. Maksimal 3 MB per foto. Foto pertama menjadi foto utama.</p>
                     @error('images.*')<p class="error-text">{{ $message }}</p>@enderror
+
+                    <template x-if="previews.length > 0">
+                        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <template x-for="(src, i) in previews" :key="'new-img-' + i">
+                                <div class="overflow-hidden rounded-xl border border-forest/30 bg-ivory p-1">
+                                    <img :src="src" alt="Preview foto baru" class="aspect-square w-full rounded-lg object-cover">
+                                    <p class="mt-1 text-center text-[10px] font-semibold text-forest">Foto baru #<span x-text="i + 1"></span></p>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
 
                     @if ($product->exists && $product->images->isNotEmpty())
                         <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

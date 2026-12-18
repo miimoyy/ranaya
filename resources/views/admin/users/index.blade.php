@@ -49,29 +49,45 @@
         </div>
     @endif
 
-    <form method="GET" action="{{ route('admin.users.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_auto]">
+    <form
+        id="admin-users-filter"
+        method="GET"
+        action="{{ route('admin.users.index') }}"
+        data-realtime-filter
+        data-realtime-target="#admin-users-list"
+        data-realtime-sync="true"
+        class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_auto]"
+    >
         <div class="relative">
             <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama atau email..." class="input pl-11" aria-label="Cari pengguna">
+            <input id="admin-users-q" type="search" name="q" value="{{ $search }}" placeholder="Cari nama atau email..." class="input pl-11" aria-label="Cari pengguna">
         </div>
-        <select name="role" class="input" aria-label="Filter peran">
+        <select id="admin-users-role" name="role" class="input" aria-label="Filter peran">
             <option value="">Semua peran</option>
             <option value="customer" @selected($role === 'customer')>Customer</option>
             <option value="umkm" @selected($role === 'umkm')>UMKM</option>
             <option value="admin" @selected($role === 'admin')>Admin</option>
         </select>
-        <select name="status" class="input" aria-label="Filter status">
+        <select id="admin-users-status" name="status" class="input" aria-label="Filter status">
             <option value="">Semua status</option>
             <option value="active" @selected($status === 'active')>Aktif</option>
             <option value="suspended" @selected($status === 'suspended')>Ditangguhkan</option>
         </select>
-        <button type="submit" class="btn-outline">Filter</button>
+        <a href="{{ route('admin.users.index') }}" data-realtime-link="#admin-users-list" class="btn-outline text-xs">Reset</a>
     </form>
 
+    <div id="admin-users-list">
     @if ($users->isEmpty())
         <x-empty-state icon="users" title="Tidak ada pengguna" description="Belum ada akun yang cocok dengan filter ini." />
     @else
-        <div class="card overflow-hidden">
+        <div class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Akun Pengguna &amp; Admin</h2>
+                    <p class="text-xs text-muted">Kelola customer, pemilik UMKM, serta moderator admin dengan hak akses granular.</p>
+                </div>
+                <span class="badge-forest">{{ $users->total() }} akun</span>
+            </div>
             <div class="overflow-x-auto">
                 <table class="table-base min-w-[760px]">
                     <thead>
@@ -149,4 +165,5 @@
 
         <div class="mt-8">{{ $users->links() }}</div>
     @endif
+    </div>
 @endsection

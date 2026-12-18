@@ -17,9 +17,25 @@ class VoucherController extends Controller
 
         $vouchers = $business->vouchers()->latest()->paginate(12);
 
+        $annualEvents = Voucher::query()
+            ->whereNull('business_id')
+            ->where('is_active', true)
+            ->withCount('participatingBusinesses')
+            ->latest()
+            ->get()
+            ->filter(fn (Voucher $v): bool => $v->isAvailable())
+            ->values();
+
+        $participatingEventIds = \Illuminate\Support\Facades\DB::table('event_voucher_participants')
+            ->where('business_id', $business->id)
+            ->pluck('voucher_id')
+            ->all();
+
         return view('umkm.vouchers.index', [
             'business' => $business,
             'vouchers' => $vouchers,
+            'annualEvents' => $annualEvents,
+            'participatingEventIds' => $participatingEventIds,
         ]);
     }
 
@@ -41,6 +57,7 @@ class VoucherController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
+            'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after:today'],
         ], [
             'code.unique' => 'Kode voucher sudah digunakan.',
@@ -63,13 +80,40 @@ class VoucherController extends Controller
             'type' => $validated['type'],
             'value' => (float) ($validated['value'] ?? 0),
             'min_order' => $validated['min_order'] ?? 0,
-            'max_discount' => $validated['max_discount'] ?? null,
+            'max_discount' => $validated['type'] === Voucher::TYPE_PERCENT ? ($validated['max_discount'] ?? null) : null,
             'usage_limit' => $validated['usage_limit'] ?? null,
+            'starts_at' => $validated['starts_at'] ?? null,
             'ends_at' => $validated['ends_at'] ?? null,
             'is_active' => true,
         ]);
 
         return back()->with('success', 'Voucher toko berhasil dibuat.');
+    }
+
+    public function update(Request $request, Voucher $voucher): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($voucher->business_id === $business->id, 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'value' => ['nullable', 'numeric', 'min:0'],
+            'min_order' => ['nullable', 'numeric', 'min:0'],
+            'max_discount' => ['nullable', 'numeric', 'min:0'],
+            'usage_limit' => ['nullable', 'integer', 'min:1'],
+            'ends_at' => ['nullable', 'date'],
+        ], [], ['name' => 'nama promo', 'value' => 'nilai diskon', 'min_order' => 'minimal belanja']);
+
+        $voucher->update([
+            'name' => $validated['name'],
+            'value' => (float) ($validated['value'] ?? $voucher->value),
+            'min_order' => $validated['min_order'] ?? 0,
+            'max_discount' => $voucher->type === Voucher::TYPE_PERCENT ? ($validated['max_discount'] ?? null) : null,
+            'usage_limit' => $validated['usage_limit'] ?? null,
+            'ends_at' => $validated['ends_at'] ?? null,
+        ]);
+
+        return back()->with('success', "Voucher {$voucher->code} diperbarui.");
     }
 
     public function toggle(Request $request, Voucher $voucher): RedirectResponse
@@ -80,5 +124,40 @@ class VoucherController extends Controller
         $voucher->update(['is_active' => ! $voucher->is_active]);
 
         return back()->with('success', 'Status voucher diperbarui.');
+    }
+
+    public function destroy(Request $request, Voucher $voucher): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($voucher->business_id === $business->id, 403);
+
+        if ($voucher->used_count > 0) {
+            $voucher->update(['is_active' => false]);
+
+            return back()->with('success', "Voucher {$voucher->code} pernah dipakai, sehingga dinonaktifkan agar riwayat pesanan tetap utuh.");
+        }
+
+        $voucher->delete();
+
+        return back()->with('success', "Voucher {$voucher->code} dihapus.");
+    }
+
+    public function toggleEventParticipation(Request $request, Voucher $voucher): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($business->canSell(), 403, 'Usaha Anda belum aktif untuk mengikuti event.');
+        abort_unless($voucher->business_id === null && $voucher->is_active, 404);
+
+        $alreadyJoined = $voucher->participatingBusinesses()->where('business_id', $business->id)->exists();
+
+        if ($alreadyJoined) {
+            $voucher->participatingBusinesses()->detach($business->id);
+
+            return back()->with('success', "Toko Anda keluar dari event \"{$voucher->event_title}\".");
+        }
+
+        $voucher->participatingBusinesses()->attach($business->id);
+
+        return back()->with('success', "Toko Anda kini berpartisipasi di event \"{$voucher->event_title}\" ({$voucher->code}).");
     }
 }

@@ -82,15 +82,20 @@ class CheckoutController extends Controller
             $addressShippingMap[$address->id] = $perMethod;
         }
 
+        $businessId = $focusedItem['product']->business_id;
+
         $eligibleVouchers = \App\Models\Voucher::query()
             ->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $focusedItem['product']->business_id))
+            ->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
             ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
             ->latest()
+            ->take(12)
+            ->get()
+            ->filter(fn (\App\Models\Voucher $v): bool => $v->isEligibleForBusiness($businessId))
             ->take(8)
-            ->get();
+            ->values();
 
         $activeVoucher = $this->cart->currentVoucher(true);
         $defaultShippingEstimate = $defaultAddress

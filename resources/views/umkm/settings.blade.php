@@ -11,20 +11,40 @@
 @endsection
 
 @section('content')
-    <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
-        <form method="POST" action="{{ route('umkm.settings.update') }}" enctype="multipart/form-data" class="card space-y-5 p-6">
+    <div
+        class="grid gap-6 xl:grid-cols-[1fr_21rem]"
+        x-data="{
+            photoPreview: @js($business->photo ? Storage::disk('public')->url($business->photo) : null),
+            qrisPreview: @js($business->payment_qris_image ? Storage::disk('public')->url($business->payment_qris_image) : null),
+            previewFile(e, key) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                if (this[key] && this[key].startsWith('blob:')) URL.revokeObjectURL(this[key]);
+                this[key] = URL.createObjectURL(file);
+            }
+        }"
+    >
+        <form method="POST" action="{{ route('umkm.settings.update') }}" enctype="multipart/form-data" class="dash-panel space-y-6 p-6">
             @csrf
             @method('PATCH')
 
+            <div class="border-b border-line pb-4">
+                <p class="eyebrow">Profil &amp; Identitas Toko</p>
+                <h2 class="mt-0.5 font-serif text-xl text-forest">Informasi Usaha &amp; Pemilik</h2>
+            </div>
+
             <div>
                 <label for="photo" class="label">Foto usaha <span class="font-normal text-muted">(opsional)</span></label>
-                <div class="flex items-center gap-4">
-                    @if ($business->photo)
-                        <img src="{{ Storage::disk('public')->url($business->photo) }}" alt="{{ $business->name }}" class="h-16 w-16 rounded-xl border border-line object-cover">
-                    @else
-                        <span class="flex h-16 w-16 items-center justify-center rounded-xl bg-sage font-serif text-2xl text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
-                    @endif
-                    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                <div class="flex flex-wrap items-center gap-4 rounded-2xl border border-dashed border-forest/25 bg-ivory/60 p-4">
+                    <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
+                        <template x-if="photoPreview">
+                            <img :src="photoPreview" alt="{{ $business->name }}" class="h-full w-full object-cover">
+                        </template>
+                        <template x-if="!photoPreview">
+                            <span class="flex h-full w-full items-center justify-center bg-sage font-serif text-2xl text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
+                        </template>
+                    </div>
+                    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" @change="previewFile($event, 'photoPreview')" class="input flex-1 bg-white file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
                 </div>
                 @error('photo')<p class="error-text">{{ $message }}</p>@enderror
             </div>
@@ -109,11 +129,11 @@
 
                 <div class="mt-3">
                     <label for="payment_qris_image" class="label">Gambar QRIS <span class="font-normal text-muted">(opsional)</span></label>
-                    <div class="flex items-center gap-4">
-                        @if ($business->payment_qris_image)
-                            <img src="{{ Storage::disk('public')->url($business->payment_qris_image) }}" alt="QRIS {{ $business->name }}" class="h-16 w-16 rounded-lg border border-line object-contain">
-                        @endif
-                        <input id="payment_qris_image" name="payment_qris_image" type="file" accept="image/jpeg,image/png,image/webp" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
+                    <div class="flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-forest/25 bg-white p-3">
+                        <template x-if="qrisPreview">
+                            <img :src="qrisPreview" alt="QRIS {{ $business->name }}" class="h-16 w-16 rounded-lg border border-line object-contain bg-ivory p-0.5">
+                        </template>
+                        <input id="payment_qris_image" name="payment_qris_image" type="file" accept="image/jpeg,image/png,image/webp" @change="previewFile($event, 'qrisPreview')" class="input flex-1 file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
                     </div>
                     <p class="hint">JPG, PNG, atau WebP. Maksimal 2 MB.</p>
                     @error('payment_qris_image')<p class="error-text">{{ $message }}</p>@enderror

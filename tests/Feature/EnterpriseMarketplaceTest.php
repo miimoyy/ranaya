@@ -8,7 +8,6 @@ use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
-use App\Models\PayoutRequest;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -22,8 +21,9 @@ class EnterpriseMarketplaceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_sandbox_payment_escrow_buyer_confirmation_and_payout_flow(): void
+    public function test_sandbox_payment_direct_to_umkm_with_configurable_commission_and_confirmation(): void
     {
+        $admin = User::factory()->admin()->create();
         $customer = User::factory()->create();
         $business = BusinessProfile::factory()->create([
             'payment_provider' => 'BCA',
@@ -41,6 +41,15 @@ class EnterpriseMarketplaceTest extends TestCase
             'price' => 120000,
             'stock' => 5,
         ]);
+
+        // Admin sets commission fee rate to 10%
+        $this->actingAs($admin)
+            ->patch(route('admin.settings.update'), [
+                'platform_fee_percent' => 10,
+                'shipping_base_fee' => 8000,
+                'shipping_per_km_fee' => 2000,
+            ])
+            ->assertRedirect();
 
         $voucher = Voucher::factory()->create([
             'code' => 'HEMAT20',
@@ -66,9 +75,15 @@ class EnterpriseMarketplaceTest extends TestCase
 
         $order = Order::query()->firstOrFail();
 
+        // 2 * 120.000 - 20.000 voucher = 220.000; 10% platform commission = 22.000; UMKM net = 198.000
         $this->assertEquals(220000, (float) $order->total);
         $this->assertSame('HEMAT20', $order->voucher_code);
         $this->assertSame(3, $variant->fresh()->stock);
+
+        $part = $order->orderBusinesses()->firstOrFail();
+        $this->assertEquals(10.0, (float) $part->platform_fee_percent);
+        $this->assertEquals(22000.0, (float) $part->platform_fee);
+        $this->assertEquals(198000.0, (float) $part->seller_net_amount);
 
         $this->actingAs($customer)
             ->post(route('orders.sandbox.simulate', $order), [
@@ -78,9 +93,7 @@ class EnterpriseMarketplaceTest extends TestCase
             ->assertRedirect(route('orders.show', $order));
 
         $order->refresh();
-        $business->refresh();
         $this->assertSame(Order::PAYMENT_PAID, $order->payment_status);
-        $this->assertGreaterThan(0, (float) $business->pending_balance);
 
         $this->actingAs($business->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING])
@@ -94,34 +107,18 @@ class EnterpriseMarketplaceTest extends TestCase
             ])
             ->assertRedirect();
 
-        $part = $order->orderBusinesses()->firstOrFail();
-
         $this->actingAs($customer)
             ->post(route('orders.confirm-receipt', [$order, $part]))
             ->assertRedirect();
 
-        $business->refresh();
-        $this->assertEquals(0, (float) $business->pending_balance);
-        $this->assertGreaterThan(0, (float) $business->available_balance);
         $this->assertSame(Order::STATUS_COMPLETED, $order->fresh()->status);
 
         $this->actingAs($business->user)
-            ->post(route('umkm.wallet.withdraw'), [
-                'amount' => 50000,
-                'bank_name' => 'BCA',
-                'account_number' => '1234567890',
-                'account_holder' => 'Rina Hampers',
-            ])
-            ->assertRedirect();
-
-        $payout = PayoutRequest::query()->firstOrFail();
-        $admin = User::factory()->admin()->create();
-
-        $this->actingAs($admin)
-            ->patch(route('admin.payouts.approve', $payout))
-            ->assertRedirect();
-
-        $this->assertSame(PayoutRequest::STATUS_APPROVED, $payout->fresh()->status);
+            ->get(route('umkm.orders.show', $order))
+            ->assertOk()
+            ->assertSee('10,0%')
+            ->assertSee('Rp 22.000')
+            ->assertSee('Rp 198.000');
     }
 
     public function test_partial_cancellation_recalculates_order_total_and_records_refund_due_when_paid(): void
@@ -189,9 +186,9 @@ class EnterpriseMarketplaceTest extends TestCase
         $part = $order->orderBusinesses()->firstOrFail();
 
         $this->actingAs($customer)->post(route('orders.disputes.store', [$order, $part]), [
-            'reason' => 'barang_rusak',
+            'reason' => 'tidak_sesuai',
             'resolution_type' => 'refund',
-            'description' => 'Kemasan penyok dan produk rusak saat diterima.',
+            'description' => 'Varian pesanan tidak sesuai permintaan.',
         ])->assertRedirect();
 
         $dispute = OrderDispute::query()->firstOrFail();
@@ -264,7 +261,7 @@ class EnterpriseMarketplaceTest extends TestCase
         $this->assertTrue(Hash::check('newpassword123', $customer->fresh()->password));
     }
 
-    public function test_admin_category_crud_and_settings_and_audit_logs(): void
+    public function test_admin_category_crud_and_settings(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -291,6 +288,6 @@ class EnterpriseMarketplaceTest extends TestCase
             'platform_account_holder' => 'RANAYA',
         ])->assertRedirect();
 
-        $this->actingAs($admin)->get(route('admin.audit-logs.index'))->assertOk();
+        $this->assertEquals(7.0, \App\Models\PlatformSetting::platformFeePercent());
     }
 }

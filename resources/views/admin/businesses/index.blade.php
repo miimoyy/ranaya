@@ -5,27 +5,36 @@
 @section('subheading', 'Setujui atau tolak pendaftaran usaha.')
 
 @section('content')
-    <form method="GET" action="{{ route('admin.businesses.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]">
+    <form
+        id="admin-businesses-filter"
+        method="GET"
+        action="{{ route('admin.businesses.index') }}"
+        data-realtime-filter
+        data-realtime-target="#admin-businesses-list"
+        data-realtime-sync="true"
+        class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]"
+    >
         <div class="relative">
             <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama usaha..." class="input pl-11" aria-label="Cari usaha">
+            <input id="admin-businesses-q" type="search" name="q" value="{{ $search }}" placeholder="Cari nama usaha..." class="input pl-11" aria-label="Cari usaha">
         </div>
-        <select name="status" class="input" aria-label="Filter status">
+        <select id="admin-businesses-status" name="status" class="input" aria-label="Filter status">
             <option value="">Semua status</option>
             <option value="pending" @selected($status === 'pending')>Menunggu</option>
             <option value="approved" @selected($status === 'approved')>Terverifikasi</option>
             <option value="rejected" @selected($status === 'rejected')>Ditolak</option>
             <option value="suspended" @selected($status === 'suspended')>Ditangguhkan</option>
         </select>
-        <button type="submit" class="btn-outline">Filter</button>
+        <a href="{{ route('admin.businesses.index') }}" data-realtime-link="#admin-businesses-list" class="btn-outline text-xs">Reset</a>
     </form>
 
+    <div id="admin-businesses-list">
     @if ($businesses->isEmpty())
         <x-empty-state icon="store" title="Tidak ada data" description="Belum ada UMKM yang cocok dengan filter ini." />
     @else
         <div class="space-y-4">
             @foreach ($businesses as $business)
-                <article class="card p-5" x-data="{ reject: false, suspend: false }">
+                <article class="dash-panel p-5" x-data="{ reject: false, suspend: false }">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="flex items-start gap-3">
                             <span class="flex h-12 w-12 items-center justify-center rounded-full bg-sage font-serif text-xl text-forest">{{ mb_strtoupper(mb_substr($business->name, 0, 1)) }}</span>
@@ -120,4 +129,5 @@
 
         <div class="mt-8">{{ $businesses->links() }}</div>
     @endif
+    </div>
 @endsection

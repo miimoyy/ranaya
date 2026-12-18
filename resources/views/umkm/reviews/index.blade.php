@@ -10,7 +10,7 @@
     @else
         <div class="space-y-4">
             @foreach ($reviews as $review)
-                <article class="card p-5">
+                <article class="dash-panel p-5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-3">
                             <x-stars :rating="$review->rating" />

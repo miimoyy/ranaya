@@ -90,11 +90,26 @@ class TransactionController extends Controller
         $shippingGross = (float) OrderBusiness::query()
             ->where('business_id', $business->id)
             ->whereIn('order_id', $orderIds)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->sum('shipping_fee');
+
+        $platformFeeSum = (float) OrderBusiness::query()
+            ->where('business_id', $business->id)
+            ->whereIn('order_id', $orderIds)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->sum('platform_fee');
+
+        $netSum = (float) OrderBusiness::query()
+            ->where('business_id', $business->id)
+            ->whereIn('order_id', $orderIds)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->sum('seller_net_amount');
 
         return [
             'count' => count($orderIds),
             'gross' => $productGross + $shippingGross,
+            'platform_fee' => $platformFeeSum,
+            'net' => $netSum,
             'paid' => OrderBusiness::query()
                 ->where('business_id', $business->id)
                 ->whereIn('order_id', $orderIds)

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\Product;
 use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
@@ -59,11 +58,6 @@ class ProductController extends Controller
             route('umkm.products.edit', $product),
             $nextStatus === Product::STATUS_INACTIVE ? 'alert-triangle' : 'check-circle-2',
         ));
-
-        AuditLog::record('product.moderated', $product, [
-            'status' => $nextStatus,
-            'reason' => $nextStatus === Product::STATUS_INACTIVE ? $reason : null,
-        ]);
 
         $statusLabel = $nextStatus === Product::STATUS_ACTIVE ? 'Aktif' : 'Nonaktif';
 

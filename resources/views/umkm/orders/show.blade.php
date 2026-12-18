@@ -32,7 +32,7 @@
 
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-5">
-            <section class="card reveal p-5">
+            <section class="dash-panel reveal p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <h2 class="font-serif text-xl text-forest">Status bagian Anda</h2>
                     <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->status === 'shipped' && $isPickup ? 'Siap diambil' : $part->statusLabel() }}</x-badge>
@@ -113,6 +113,26 @@
                                     </form>
                                 @endif
                             @endforeach
+
+                            @if ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_PENDING)
+                                <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+                                    <p class="font-bold">Kewajiban Pengembalian Dana ke Customer: {{ rupiah($order->refund_due) }}</p>
+                                    <p class="mt-1 leading-relaxed">Karena pembayaran langsung masuk ke toko Anda, silakan transfer pengembalian dana ke rekening/e-wallet tujuan customer lalu catat nomor referensinya di bawah.</p>
+                                    <form method="POST" action="{{ route('umkm.orders.refunded', $order) }}" class="mt-3 flex flex-wrap gap-2">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="text" name="refund_reference" class="input flex-1 bg-white py-1.5 text-xs" placeholder="Nomor referensi / catatan transfer (opsional)">
+                                        <button type="submit" class="btn-primary shrink-0 px-3.5 py-2 text-xs">Tandai Refund Sudah Ditransfer</button>
+                                    </form>
+                                </div>
+                            @elseif ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_REFUNDED)
+                                <div class="rounded-xl border border-forest/20 bg-sage/40 p-3 text-xs text-forest">
+                                    <strong>Refund {{ rupiah($order->refund_due) }} selesai ditransfer</strong>
+                                    @if ($order->refund_reference)
+                                        (Ref: <span class="font-mono">{{ $order->refund_reference }}</span>)
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif
@@ -217,9 +237,10 @@
                 </section>
             @endif
 
-            <section class="card reveal overflow-hidden">
-                <div class="border-b border-line px-5 py-4">
+            <section class="dash-panel reveal overflow-hidden">
+                <div class="dash-header-bar">
                     <h2 class="font-serif text-xl text-forest">Item bagian Anda</h2>
+                    <span class="badge-forest">{{ $businessItems->sum('quantity') }} item</span>
                 </div>
                 <ul class="divide-y divide-line/70">
                     @foreach ($businessItems as $item)
@@ -242,26 +263,40 @@
                         </li>
                     @endforeach
                 </ul>
+                @php
+                    $partGrossItems = (float) $businessItems->sum('subtotal');
+                    $partDiscount = $order->discountForPart($part);
+                    $partPayable = $order->payableSubtotalForPart($part);
+                    $partFeePercent = (float) ($part->platform_fee_percent ?? 5);
+                @endphp
                 <div class="border-t border-line px-5 py-4">
                     <dl class="space-y-1.5 text-sm">
                         <div class="flex justify-between gap-3">
                             <dt class="text-muted">Subtotal produk</dt>
-                            <dd class="font-medium text-charcoal">{{ rupiah($businessItems->sum('subtotal')) }}</dd>
+                            <dd class="font-medium text-charcoal">{{ rupiah($partGrossItems) }}</dd>
                         </div>
                         <div class="flex justify-between gap-3">
                             <dt class="text-muted">Ongkos kirim</dt>
                             <dd class="font-medium text-charcoal">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</dd>
                         </div>
-                        @if ((float) $part->platform_fee > 0)
-                            <div class="flex justify-between gap-3 text-xs text-muted">
-                                <dt>Potongan biaya layanan</dt>
-                                <dd>−{{ rupiah($part->platform_fee) }}</dd>
+                        @if ($partDiscount > 0)
+                            <div class="flex justify-between gap-3 text-xs text-amber-700">
+                                <dt>Potongan voucher ({{ $order->voucher_code }})</dt>
+                                <dd>−{{ rupiah($partDiscount) }}</dd>
                             </div>
                         @endif
+                        <div class="flex justify-between gap-3 border-t border-line/70 pt-2 text-xs">
+                            <dt class="font-medium text-charcoal">Dibayar customer ke toko</dt>
+                            <dd class="font-semibold text-charcoal">{{ rupiah($partPayable) }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-3 text-xs text-muted">
+                            <dt>Potongan komisi platform ({{ number_format($partFeePercent, 1, ',', '.') }}%)</dt>
+                            <dd>−{{ rupiah($part->platform_fee) }}</dd>
+                        </div>
                     </dl>
                     <div class="mt-3 flex items-center justify-between border-t border-line/70 pt-3 text-sm">
-                        <span class="font-semibold text-charcoal">Total bagian Anda</span>
-                        <span class="font-serif text-xl text-forest">{{ rupiah($part->subtotal()) }}</span>
+                        <span class="font-semibold text-charcoal">Hak bersih UMKM</span>
+                        <span class="font-serif text-xl text-forest">{{ rupiah($part->seller_net_amount ?: max(0, $partPayable - (float) $part->platform_fee)) }}</span>
                     </div>
                 </div>
             </section>
@@ -277,6 +312,11 @@
                                     <x-badge :tone="$dispute->statusColor()">{{ $dispute->statusLabel() }}</x-badge>
                                 </div>
                                 <p class="mt-1.5 text-charcoal/80">{{ $dispute->description }}</p>
+                                @if ($dispute->hasRefundDestination())
+                                    <p class="mt-2 rounded-lg border border-forest/20 bg-white px-3 py-2 text-xs text-forest">
+                                        <strong>Tujuan Refund Customer:</strong> {{ $dispute->refund_provider }} · <span class="font-mono font-bold">{{ $dispute->refund_account_number }}</span> (a.n. {{ $dispute->refund_account_holder }}) · {{ rupiah($dispute->refund_amount ?? $order->payableSubtotalForPart($part)) }}
+                                    </p>
+                                @endif
                                 @if ($dispute->evidence_path)
                                     <img src="{{ Storage::disk('public')->url($dispute->evidence_path) }}" alt="Bukti komplain" class="mt-2 h-24 w-24 rounded-lg border border-line object-cover">
                                 @endif
@@ -325,11 +365,11 @@
 
             <div class="card p-5">
                 <h2 class="font-serif text-lg text-forest">Pembayaran bagian Anda</h2>
-                <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ rupiah($part->subtotal()) }}</p>
+                <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ rupiah($order->payableSubtotalForPart($part)) }}</p>
                 <x-badge :tone="$part->paymentStatusColor()" class="mt-2">{{ $part->paymentStatusLabel() }}</x-badge>
                 @if ($order->payment_method === 'sandbox' && $part->payment_status === 'paid')
                     <p class="mt-3 rounded-lg bg-sage/50 px-3 py-2 text-xs text-forest">
-                        Status escrow: <strong>{{ $part->escrow_status === 'released' ? 'Dana sudah masuk saldo' : 'Ditahan di escrow sampai selesai' }}</strong>.
+                        Diterima langsung oleh toko Anda · Komisi platform <strong>{{ number_format((float) ($part->platform_fee_percent ?? 5), 1, ',', '.') }}%</strong> ({{ rupiah($part->platform_fee) }}).
                     </p>
                 @endif
                 @if ($order->payment_method === 'transfer' && $order->payment_deadline_at && $part->status === 'pending' && ! in_array($part->payment_status, ['paid', 'waiting_verification'], true))
@@ -377,7 +417,7 @@
                     @if ($order->payment_method === 'transfer')
                         Customer mengunggah bukti transfer untuk bagian tiap UMKM. Konfirmasi setelah dana bagian Anda diterima.
                     @elseif ($order->payment_method === 'sandbox')
-                        Pembayaran diverifikasi otomatis via RANAYA Pay (Sandbox) dan ditahan di escrow.
+                        Pembayaran langsung ke toko Anda via RANAYA Pay (Sandbox) dan tercatat dengan potongan komisi platform.
                     @else
                         Setelah barang selesai diantar/diambil, klik "Uang tunai diterima" untuk menandai pembayaran COD lunas.
                     @endif

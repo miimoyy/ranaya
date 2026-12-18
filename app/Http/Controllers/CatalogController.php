@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BusinessProfile;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -62,10 +63,21 @@ class CatalogController extends Controller
             ->orderBy('city')
             ->pluck('city');
 
+        $activeEvents = Voucher::query()
+            ->withCount('participatingBusinesses')
+            ->where('is_event', true)
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->latest()
+            ->take(2)
+            ->get();
+
         return view('catalog.index', [
             'categories' => Category::query()->orderBy('name')->get(),
             'cities' => $cities,
             'products' => $products,
+            'activeEvents' => $activeEvents,
             'selectedCategory' => $selectedCategory,
             'search' => $request->string('q')->toString(),
             'sort' => $sort,

@@ -86,7 +86,7 @@
                 <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest/25 bg-sage/50 px-5 py-4">
                     <div>
                         <p class="text-sm font-semibold text-forest">Langkah berikutnya: Konfirmasi saat barang sudah Anda terima</p>
-                        <p class="mt-0.5 text-xs text-muted">Klik “Pesanan diterima” pada bagian UMKM yang sudah tiba untuk meneruskan dana escrow ke UMKM.</p>
+                        <p class="mt-0.5 text-xs text-muted">Klik “Pesanan diterima” pada bagian UMKM yang sudah tiba untuk menyelesaikan pesanan.</p>
                     </div>
                 </div>
             @elseif ($order->status === 'completed')
@@ -379,12 +379,12 @@
                         <div class="border-t border-line/70 px-5 py-3 space-y-3">
                             @if ($part->status === 'shipped')
                                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-forest/20 bg-sage/40 p-3">
-                                    <p class="text-xs text-forest">Sudah menerima barang dengan baik? Konfirmasi agar dana escrow dilepaskan ke saldo UMKM.</p>
+                                    <p class="text-xs text-forest">Sudah menerima barang dengan baik? Konfirmasi agar pesanan ditandai selesai dan tercatat di riwayat toko.</p>
                                     <x-confirm-action
                                         :action="route('orders.confirm-receipt', [$order, $part])"
                                         method="POST"
                                         title="Konfirmasi pesanan diterima?"
-                                        description="Dengan mengonfirmasi, bagian dari {{ $part->business->name }} akan ditandai selesai dan dana pembayaran diteruskan dari RANAYA Escrow ke saldo UMKM."
+                                        description="Dengan mengonfirmasi, bagian dari {{ $part->business->name }} akan ditandai selesai. Jika barang bermasalah, Anda masih dapat mengajukan refund di Pusat Refund."
                                         confirm-label="Ya, pesanan diterima"
                                         cancel-label="Belum"
                                         tone="primary"
@@ -395,11 +395,18 @@
                                 </div>
                             @endif
 
-                            @if (in_array($part->status, ['shipped', 'completed'], true) && ! $hasOpenDispute)
-                                <div x-data="{ openDispute: false }">
-                                    <button type="button" @click="openDispute = !openDispute" class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 hover:underline">
-                                        <x-icon name="alert-triangle" class="h-3.5 w-3.5" /> Ajukan komplain / retur
-                                    </button>
+                            @if ((in_array($part->status, ['shipped', 'completed'], true) || ($part->status === 'processing' && $part->payment_status === 'paid')) && ! $hasOpenDispute)
+                                <div x-data="{ openDispute: false }" class="space-y-2">
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        @if ($part->payment_status === 'paid')
+                                            <a href="{{ route('refunds.index', ['order_business_id' => $part->id]) }}" class="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber/10 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber/20">
+                                                <x-icon name="rotate-ccw" class="h-3.5 w-3.5" /> Ajukan Refund Lengkap
+                                            </a>
+                                        @endif
+                                        <button type="button" @click="openDispute = !openDispute" class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:underline">
+                                            <x-icon name="alert-triangle" class="h-3.5 w-3.5" /> Komplain cepat di halaman ini
+                                        </button>
+                                    </div>
                                     <div x-cloak x-show="openDispute" x-transition class="mt-2 rounded-xl border border-line bg-ivory p-4">
                                         <form method="POST" action="{{ route('orders.disputes.store', [$order, $part]) }}" enctype="multipart/form-data" class="space-y-3">
                                             @csrf
@@ -524,7 +531,7 @@
                             <div class="mt-3 rounded-xl border border-forest/20 bg-sage/50 p-4 text-xs text-forest">
                                 <p class="font-semibold">Pembayaran RANAYA Pay (Sandbox) berhasil</p>
                                 <p class="mt-1">Kanal: {{ strtoupper((string) $order->sandbox_channel) }} · Ref: <span class="font-mono">{{ $order->sandbox_reference }}</span></p>
-                                <p class="mt-1 text-muted">Dana ditahan di escrow RANAYA dan otomatis diteruskan ke saldo UMKM setelah pesanan selesai.</p>
+                                <p class="mt-1 text-muted">Pembayaran tercatat langsung ke UMKM mitra dan dilindungi oleh Pusat Refund &amp; Komplain RANAYA.</p>
                             </div>
                         @elseif ($order->status !== 'cancelled')
                             @if ($order->payment_deadline_at)

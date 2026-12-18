@@ -27,7 +27,7 @@
 @section('content')
     <div class="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <div class="space-y-6">
-            <section class="card p-6">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="font-serif text-xl text-forest">Rincian kebutuhan</h2>
                     <x-badge :tone="match ($demand->status) { 'completed', 'selected' => 'forest', 'cancelled' => 'red', default => 'amber' }">{{ $demand->statusLabel() }}</x-badge>

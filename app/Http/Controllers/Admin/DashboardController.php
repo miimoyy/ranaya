@@ -10,7 +10,7 @@ use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
 use App\Models\OrderItem;
-use App\Models\PayoutRequest;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\Report;
 use Illuminate\View\View;
@@ -28,6 +28,16 @@ class DashboardController extends Controller
             ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID)
             ->sum('order_items.subtotal');
 
+        $netUmkmRevenue = (float) OrderBusiness::query()
+            ->where('status', Order::STATUS_COMPLETED)
+            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+            ->sum('seller_net_amount');
+
+        $platformFeeTotal = (float) OrderBusiness::query()
+            ->where('status', Order::STATUS_COMPLETED)
+            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+            ->sum('platform_fee');
+
         $supplyGaps = Category::query()
             ->withCount([
                 'products as active_products_count' => fn ($q) => $q
@@ -42,6 +52,8 @@ class DashboardController extends Controller
                     ->count();
 
                 return [
+                    'category_id' => $category->id,
+                    'category_slug' => $category->slug,
                     'category' => $category->name,
                     'open_demands' => $openDemands,
                     'active_products' => $category->active_products_count,
@@ -54,21 +66,18 @@ class DashboardController extends Controller
             ->values();
 
         $pendingRefunds = Order::query()->where('refund_status', Order::REFUND_PENDING)->count();
-        $escrowHeld = (float) BusinessProfile::query()->sum('pending_balance');
-        $platformFeeTotal = (float) OrderBusiness::query()
-            ->where('status', Order::STATUS_COMPLETED)
-            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-            ->sum('platform_fee');
 
         $days = collect(range(13, 0))->map(fn (int $offset) => now()->subDays($offset)->startOfDay());
         $recentOrdersWindow = Order::query()
             ->where('created_at', '>=', now()->subDays(13)->startOfDay())
-            ->get(['created_at', 'total', 'status']);
+            ->get(['created_at', 'total', 'status', 'payment_status']);
 
         $gmvSeries = [
             'labels' => $days->map(fn ($day) => $day->translatedFormat('d M'))->values(),
             'revenue' => $days->map(fn ($day) => (float) $recentOrdersWindow
-                ->filter(fn ($order) => $order->status !== Order::STATUS_CANCELLED && $order->created_at->isSameDay($day))
+                ->filter(fn ($order) => $order->status !== Order::STATUS_CANCELLED
+                    && $order->payment_status === Order::PAYMENT_PAID
+                    && $order->created_at->isSameDay($day))
                 ->sum('total'))->values(),
             'orders' => $days->map(fn ($day) => $recentOrdersWindow
                 ->filter(fn ($order) => $order->created_at->isSameDay($day))
@@ -92,12 +101,12 @@ class DashboardController extends Controller
                 'openDemands' => DemandRequest::query()->where('status', DemandRequest::STATUS_OPEN)->count(),
                 'orders' => Order::query()->count(),
                 'revenue' => $revenue,
+                'netUmkmRevenue' => $netUmkmRevenue,
                 'newReports' => Report::query()->where('status', Report::STATUS_NEW)->count(),
                 'openDisputes' => OrderDispute::query()->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])->count(),
-                'pendingPayouts' => PayoutRequest::query()->where('status', PayoutRequest::STATUS_PENDING)->count(),
                 'pendingRefunds' => $pendingRefunds,
-                'escrowHeld' => $escrowHeld,
                 'platformFeeTotal' => $platformFeeTotal,
+                'platformFeePercent' => PlatformSetting::platformFeePercent(),
             ],
             'gmvSeries' => $gmvSeries,
             'paymentMix' => $paymentMix,
@@ -117,12 +126,6 @@ class DashboardController extends Controller
             'openDisputeList' => OrderDispute::query()
                 ->with(['order', 'customer', 'business'])
                 ->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])
-                ->latest()
-                ->take(5)
-                ->get(),
-            'pendingPayoutList' => PayoutRequest::query()
-                ->with('business')
-                ->where('status', PayoutRequest::STATUS_PENDING)
                 ->latest()
                 ->take(5)
                 ->get(),

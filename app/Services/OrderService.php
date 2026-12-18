@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AuditLog;
 use App\Models\BusinessProfile;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
@@ -16,7 +15,6 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\UserAddress;
 use App\Models\Voucher;
-use App\Models\WalletTransaction;
 use App\Notifications\SystemNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -170,27 +168,13 @@ class OrderService
             }
 
             $feePercent = PlatformSetting::platformFeePercent();
+            $shippingByBusiness = [];
             $shippingTotal = 0.0;
-            $platformFeeTotal = 0.0;
 
             foreach ($businessesById as $businessId => $business) {
-                $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $business, $addressModel);
-                $partProductTotal = (float) ($businessSubtotals[$businessId] ?? 0);
-                $platformFee = round($partProductTotal * ($feePercent / 100), 2);
-                $sellerNet = max(0, ($partProductTotal + $shippingFee) - $platformFee);
-
-                OrderBusiness::create([
-                    'order_id' => $order->id,
-                    'business_id' => $businessId,
-                    'status' => Order::STATUS_PENDING,
-                    'shipping_fee' => $shippingFee,
-                    'platform_fee' => $platformFee,
-                    'seller_net_amount' => $sellerNet,
-                    'escrow_status' => OrderBusiness::ESCROW_NONE,
-                ]);
-
-                $shippingTotal += $shippingFee;
-                $platformFeeTotal += $platformFee;
+                $fee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $business, $addressModel);
+                $shippingByBusiness[$businessId] = $fee;
+                $shippingTotal += $fee;
             }
 
             $discountAmount = 0.0;
@@ -198,9 +182,19 @@ class OrderService
 
             if ($voucher) {
                 $lockedVoucher = Voucher::query()->lockForUpdate()->find($voucher->id);
-                $eligibleSum = $lockedVoucher?->business_id
-                    ? (float) ($businessSubtotals[$lockedVoucher->business_id] ?? 0)
-                    : $itemsSubtotal;
+                $eligibleSum = 0.0;
+
+                if ($lockedVoucher?->business_id !== null) {
+                    $eligibleSum = (float) ($businessSubtotals[$lockedVoucher->business_id] ?? 0);
+                } elseif ($lockedVoucher?->is_event) {
+                    foreach ($businessSubtotals as $bId => $sub) {
+                        if ($lockedVoucher->isEligibleForBusiness((int) $bId)) {
+                            $eligibleSum += (float) $sub;
+                        }
+                    }
+                } elseif ($lockedVoucher !== null) {
+                    $eligibleSum = $itemsSubtotal;
+                }
 
                 if ($lockedVoucher && $lockedVoucher->isValidForSubtotal($eligibleSum)) {
                     $calculatedDiscount = $lockedVoucher->calculateDiscount($eligibleSum, $shippingTotal);
@@ -211,6 +205,45 @@ class OrderService
                         $appliedVoucher = $lockedVoucher;
                     }
                 }
+            }
+
+            $platformFeeTotal = 0.0;
+            $grossSum = array_sum($businessSubtotals) + $shippingTotal;
+            $isFreeShippingVoucher = $appliedVoucher?->type === Voucher::TYPE_FREE_SHIPPING;
+
+            foreach ($businessesById as $businessId => $business) {
+                $shippingFee = (float) ($shippingByBusiness[$businessId] ?? 0);
+                $partProductTotal = (float) ($businessSubtotals[$businessId] ?? 0);
+                $partGross = $partProductTotal + $shippingFee;
+
+                $partDiscount = 0.0;
+                if ($discountAmount > 0) {
+                    if (count($businessesById) === 1) {
+                        $partDiscount = $discountAmount;
+                    } elseif ($appliedVoucher?->business_id !== null) {
+                        $partDiscount = $appliedVoucher->business_id === $businessId ? $discountAmount : 0.0;
+                    } elseif ($grossSum > 0) {
+                        $partDiscount = round($discountAmount * ($partGross / $grossSum), 2);
+                    }
+                }
+
+                $partProductDiscount = $isFreeShippingVoucher ? 0.0 : min($partProductTotal, $partDiscount);
+                $commissionBase = max(0.0, $partProductTotal - $partProductDiscount);
+                $platformFee = round($commissionBase * ($feePercent / 100), 2);
+                $sellerNet = max(0.0, ($partGross - $partDiscount) - $platformFee);
+
+                OrderBusiness::create([
+                    'order_id' => $order->id,
+                    'business_id' => $businessId,
+                    'status' => Order::STATUS_PENDING,
+                    'shipping_fee' => $shippingFee,
+                    'platform_fee' => $platformFee,
+                    'platform_fee_percent' => $feePercent,
+                    'seller_net_amount' => $sellerNet,
+                    'escrow_status' => OrderBusiness::ESCROW_NONE,
+                ]);
+
+                $platformFeeTotal += $platformFee;
             }
 
             $grandTotal = max(0, ($itemsSubtotal + $shippingTotal) - $discountAmount);
@@ -273,7 +306,8 @@ class OrderService
 
             $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $offerBusiness, $addressModel);
             $offerPrice = (float) $lockedOffer->price;
-            $platformFee = round($offerPrice * (PlatformSetting::platformFeePercent() / 100), 2);
+            $feePercent = PlatformSetting::platformFeePercent();
+            $platformFee = round($offerPrice * ($feePercent / 100), 2);
             $sellerNet = max(0, ($offerPrice + $shippingFee) - $platformFee);
 
             $order = Order::create([
@@ -312,6 +346,7 @@ class OrderService
                 'status' => Order::STATUS_PENDING,
                 'shipping_fee' => $shippingFee,
                 'platform_fee' => $platformFee,
+                'platform_fee_percent' => $feePercent,
                 'seller_net_amount' => $sellerNet,
                 'escrow_status' => OrderBusiness::ESCROW_NONE,
             ]);
@@ -353,10 +388,8 @@ class OrderService
 
                 $part->update([
                     'payment_status' => OrderBusiness::PAYMENT_PAID,
-                    'escrow_status' => OrderBusiness::ESCROW_HELD,
+                    'escrow_status' => OrderBusiness::ESCROW_NONE,
                 ]);
-
-                $this->holdEscrowForPart($lockedOrder, $part);
             }
 
             $lockedOrder->update([
@@ -365,8 +398,6 @@ class OrderService
                 'sandbox_reference' => 'SBX-'.now()->format('ymdHis').'-'.Str::upper(Str::random(4)),
                 'paid_at' => now(),
             ]);
-
-            AuditLog::record('order.sandbox_paid', $lockedOrder, ['channel' => $channel]);
         });
     }
 
@@ -403,6 +434,9 @@ class OrderService
             }
 
             $wasPaid = $part->payment_status === OrderBusiness::PAYMENT_PAID;
+            $paidRefundAmount = ($status === Order::STATUS_CANCELLED && $wasPaid)
+                ? $lockedOrder->payableSubtotalForPart($part)
+                : 0.0;
             $attributes = ['status' => $status];
 
             if ($status === Order::STATUS_PROCESSING) {
@@ -454,16 +488,11 @@ class OrderService
             if ($status === Order::STATUS_CANCELLED) {
                 $this->restockCancelledPart($lockedOrder, $part);
 
-                if ($wasPaid) {
-                    $refundAmount = $part->subtotal();
+                if ($wasPaid && $paidRefundAmount > 0) {
                     $lockedOrder->update([
-                        'refund_due' => (float) $lockedOrder->refund_due + $refundAmount,
+                        'refund_due' => (float) $lockedOrder->refund_due + $paidRefundAmount,
                         'refund_status' => Order::REFUND_PENDING,
                     ]);
-
-                    if ($part->escrow_status === OrderBusiness::ESCROW_HELD) {
-                        $this->reverseEscrowForPart($lockedOrder, $part);
-                    }
                 }
 
                 $this->recalculateOrderTotal($lockedOrder);
@@ -530,12 +559,6 @@ class OrderService
             $freshOrder = $lockedOrder->fresh('orderBusinesses');
             $this->syncOrderStatus($freshOrder);
 
-            AuditLog::record('order.tracking_updated', $lockedOrder, [
-                'business_id' => $business->id,
-                'stage' => $stage,
-                'location' => $location,
-            ]);
-
             return $part->fresh('business');
         });
     }
@@ -580,8 +603,6 @@ class OrderService
 
             $this->syncPaymentStatus($lockedOrder->fresh('orderBusinesses'));
             $lockedOrder->fresh()->update(['paid_at' => $lockedOrder->paid_at ?? now()]);
-
-            AuditLog::record('order.cod_paid', $lockedOrder, ['business_id' => $business->id]);
         });
     }
 
@@ -622,124 +643,36 @@ class OrderService
             Product::query()->whereKey($item->product_id)->increment('sold_count', $item->quantity);
         }
 
-        if ($part->escrow_status === OrderBusiness::ESCROW_HELD) {
-            $this->releaseEscrowForPart($order, $part);
-        }
-
         $part->business?->syncCachedMetrics();
     }
 
-    private function holdEscrowForPart(Order $order, OrderBusiness $part): void
+    public function refundDisputedPart(Order $order, OrderBusiness $part, ?string $reason = null): void
     {
-        $business = BusinessProfile::query()->lockForUpdate()->find($part->business_id);
-
-        if (! $business) {
-            return;
-        }
-
-        $net = (float) $part->seller_net_amount;
-
-        if ($net <= 0) {
-            $net = $part->subtotal();
-        }
-
-        $business->increment('pending_balance', $net);
-
-        WalletTransaction::create([
-            'business_id' => $business->id,
-            'order_id' => $order->id,
-            'type' => WalletTransaction::TYPE_ESCROW_HOLD,
-            'amount' => $net,
-            'balance_after' => (float) $business->fresh()->available_balance,
-            'description' => "Dana ditahan (escrow) pesanan {$order->code}",
-        ]);
-    }
-
-    private function releaseEscrowForPart(Order $order, OrderBusiness $part): void
-    {
-        $business = BusinessProfile::query()->lockForUpdate()->find($part->business_id);
-
-        if (! $business) {
-            return;
-        }
-
-        $net = (float) $part->seller_net_amount;
-
-        if ($net <= 0) {
-            $net = $part->subtotal();
-        }
-
-        $newPending = max(0, (float) $business->pending_balance - $net);
-        $newAvailable = (float) $business->available_balance + $net;
-
-        $business->update([
-            'pending_balance' => $newPending,
-            'available_balance' => $newAvailable,
-        ]);
-
-        $part->update(['escrow_status' => OrderBusiness::ESCROW_RELEASED]);
-
-        WalletTransaction::create([
-            'business_id' => $business->id,
-            'order_id' => $order->id,
-            'type' => WalletTransaction::TYPE_ESCROW_RELEASE,
-            'amount' => $net,
-            'balance_after' => $newAvailable,
-            'description' => "Pelepasan dana pesanan {$order->code} (potongan platform ".rupiah($part->platform_fee).')',
-        ]);
-    }
-
-    private function reverseEscrowForPart(Order $order, OrderBusiness $part): void
-    {
-        $business = BusinessProfile::query()->lockForUpdate()->find($part->business_id);
-
-        if (! $business) {
-            return;
-        }
-
-        $net = (float) $part->seller_net_amount;
-
-        if ($net <= 0) {
-            $net = $part->subtotal();
-        }
-
-        $business->update([
-            'pending_balance' => max(0, (float) $business->pending_balance - $net),
-        ]);
-
-        $part->update(['escrow_status' => OrderBusiness::ESCROW_REFUNDED]);
-
-        WalletTransaction::create([
-            'business_id' => $business->id,
-            'order_id' => $order->id,
-            'type' => WalletTransaction::TYPE_REFUND_REVERSAL,
-            'amount' => -$net,
-            'balance_after' => (float) $business->available_balance,
-            'description' => "Pembatalan/refund escrow pesanan {$order->code}",
-        ]);
-    }
-
-    public function refundDisputedPart(Order $order, OrderBusiness $part): void
-    {
-        DB::transaction(function () use ($order, $part): void {
+        DB::transaction(function () use ($order, $part, $reason): void {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
             $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedPart->payment_status === OrderBusiness::PAYMENT_PAID) {
+                $refundableAmount = $lockedOrder->payableSubtotalForPart($lockedPart);
                 $lockedOrder->update([
-                    'refund_due' => (float) $lockedOrder->refund_due + $lockedPart->subtotal(),
+                    'refund_due' => (float) $lockedOrder->refund_due + $refundableAmount,
                     'refund_status' => Order::REFUND_PENDING,
                 ]);
-
-                if ($lockedPart->escrow_status === OrderBusiness::ESCROW_HELD) {
-                    $this->reverseEscrowForPart($lockedOrder, $lockedPart);
-                }
             }
 
             if ($lockedPart->status !== Order::STATUS_CANCELLED) {
-                $lockedPart->update(['status' => Order::STATUS_CANCELLED]);
-                $this->restockCancelledPart($lockedOrder, $lockedPart);
+                $lockedPart->update([
+                    'status' => Order::STATUS_CANCELLED,
+                    'escrow_status' => OrderBusiness::ESCROW_REFUNDED,
+                ]);
+
+                if ($reason !== 'barang_rusak') {
+                    $this->restockCancelledPart($lockedOrder, $lockedPart);
+                }
+
                 $this->recalculateOrderTotal($lockedOrder);
+            } else {
+                $lockedPart->update(['escrow_status' => OrderBusiness::ESCROW_REFUNDED]);
             }
 
             $freshOrder = $lockedOrder->fresh('orderBusinesses');

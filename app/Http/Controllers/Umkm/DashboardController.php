@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\DemandRequest;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
+use App\Models\PlatformSetting;
 use App\Services\InsightService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -27,6 +29,14 @@ class DashboardController extends Controller
             ->filter(fn (DemandRequest $demand): bool => normalize_city($demand->city) === $city)
             ->count();
 
+        $completedPaidParts = $business->orderParts()
+            ->where('status', Order::STATUS_COMPLETED)
+            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+            ->where('updated_at', '>=', now()->startOfMonth());
+
+        $monthPlatformFee = (float) (clone $completedPaidParts)->sum('platform_fee');
+        $monthNetRevenue = (float) (clone $completedPaidParts)->sum('seller_net_amount');
+
         $tasks = [
             'pendingOrders' => $business->orderParts()->where('status', Order::STATUS_PENDING)->count(),
             'readyToShip' => Order::query()
@@ -44,7 +54,9 @@ class DashboardController extends Controller
                 ->where('status', OrderDispute::STATUS_OPEN)
                 ->count(),
             'unrepliedReviews' => $business->reviews()->whereNull('seller_reply')->count(),
-            'availableBalance' => (float) $business->available_balance,
+            'platformFeePercent' => PlatformSetting::platformFeePercent(),
+            'monthPlatformFee' => $monthPlatformFee,
+            'monthNetRevenue' => $monthNetRevenue,
         ];
 
         return view('umkm.dashboard', [

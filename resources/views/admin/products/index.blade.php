@@ -5,23 +5,39 @@
 @section('subheading', 'Pantau dan nonaktifkan produk yang melanggar atau tidak layak.')
 
 @section('content')
-    <form method="GET" action="{{ route('admin.products.index') }}" class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]">
+    <form
+        id="admin-products-filter"
+        method="GET"
+        action="{{ route('admin.products.index') }}"
+        data-realtime-filter
+        data-realtime-target="#admin-products-list"
+        data-realtime-sync="true"
+        class="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_12rem_auto]"
+    >
         <div class="relative">
             <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input type="search" name="q" value="{{ $search }}" placeholder="Cari nama produk..." class="input pl-11" aria-label="Cari produk">
+            <input id="admin-products-q" type="search" name="q" value="{{ $search }}" placeholder="Cari nama produk..." class="input pl-11" aria-label="Cari produk">
         </div>
-        <select name="status" class="input" aria-label="Filter status">
+        <select id="admin-products-status" name="status" class="input" aria-label="Filter status">
             <option value="">Semua status</option>
             <option value="active" @selected($status === 'active')>Aktif</option>
             <option value="inactive" @selected($status === 'inactive')>Nonaktif</option>
         </select>
-        <button type="submit" class="btn-outline">Filter</button>
+        <a href="{{ route('admin.products.index') }}" data-realtime-link="#admin-products-list" class="btn-outline text-xs">Reset</a>
     </form>
 
+    <div id="admin-products-list">
     @if ($products->isEmpty())
         <x-empty-state icon="package" title="Tidak ada produk" description="Belum ada produk yang cocok dengan filter ini." />
     @else
-        <div class="card overflow-hidden">
+        <div class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Katalog Produk Ekosistem</h2>
+                    <p class="text-xs text-muted">Nonaktifkan produk yang melanggar aturan dengan alasan moderasi yang jelas.</p>
+                </div>
+                <span class="badge-forest">{{ $products->total() }} produk</span>
+            </div>
             <div class="overflow-x-auto">
                 <table class="table-base min-w-[820px]">
                     <thead>
@@ -82,4 +98,5 @@
 
         <div class="mt-8">{{ $products->links() }}</div>
     @endif
+    </div>
 @endsection

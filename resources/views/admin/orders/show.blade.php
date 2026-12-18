@@ -11,7 +11,7 @@
 @section('content')
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-5">
-            <section class="card p-5">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <h2 class="font-serif text-xl text-forest">Status pesanan</h2>
                     <x-badge :tone="$order->statusColor()">{{ $order->statusLabel() }}</x-badge>
@@ -40,17 +40,26 @@
                 @endif
 
                 @if ((float) $order->refund_due > 0)
+                    @php $refundDestDispute = $order->disputes->first(fn ($d) => $d->hasRefundDestination()); @endphp
                     <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
                         <div>
                             <p class="font-semibold">Perlu dikembalikan ke customer: {{ rupiah($order->refund_due) }}</p>
                             <p class="mt-0.5">Status refund: {{ $order->refundStatusLabel() }}</p>
+                            @if ($refundDestDispute)
+                                <p class="mt-1 font-medium text-charcoal">
+                                    Tujuan transfer: <strong>{{ $refundDestDispute->refund_provider }}</strong> · <span class="font-mono font-bold">{{ $refundDestDispute->refund_account_number }}</span> (a.n. {{ $refundDestDispute->refund_account_holder }})
+                                </p>
+                            @endif
                         </div>
                         @if ($order->refund_status === 'pending')
-                            <form method="POST" action="{{ route('admin.orders.refunded', $order) }}">
+                            <form method="POST" action="{{ route('admin.orders.refunded', $order) }}" class="flex flex-wrap items-center gap-2">
                                 @csrf
                                 @method('PATCH')
+                                <input type="text" name="refund_reference" class="input bg-white py-1.5 text-xs" placeholder="No. ref / bukti transfer (opsional)">
                                 <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Tandai sudah dikembalikan</button>
                             </form>
+                        @elseif ($order->refund_reference)
+                            <span class="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-forest">Ref: {{ $order->refund_reference }}</span>
                         @endif
                     </div>
                 @endif
@@ -85,7 +94,7 @@
                             </div>
                             @if ((float) $part->platform_fee > 0)
                                 <div class="flex justify-between gap-3 text-xs text-muted">
-                                    <dt>Biaya layanan platform</dt>
+                                    <dt>Potongan komisi platform ({{ number_format((float) ($part->platform_fee_percent ?? 5), 1, ',', '.') }}%)</dt>
                                     <dd>−{{ rupiah($part->platform_fee) }}</dd>
                                 </div>
                                 <div class="flex justify-between gap-3 text-xs text-forest">
@@ -93,12 +102,26 @@
                                     <dd class="font-semibold">{{ rupiah($part->seller_net_amount) }}</dd>
                                 </div>
                             @endif
+                            @if ($order->discountForPart($part) > 0)
+                                <div class="flex justify-between gap-3 text-xs text-amber-700">
+                                    <dt>Diskon voucher ({{ $order->voucher_code }})</dt>
+                                    <dd>−{{ rupiah($order->discountForPart($part)) }}</dd>
+                                </div>
+                            @endif
                             <div class="flex justify-between gap-3 border-t border-line/70 pt-1.5">
-                                <dt class="font-semibold text-charcoal">Total bagian</dt>
-                                <dd class="font-semibold text-forest">{{ rupiah($part->subtotal()) }}</dd>
+                                <dt class="font-semibold text-charcoal">Dibayar customer untuk bagian ini</dt>
+                                <dd class="font-semibold text-forest">{{ rupiah($order->payableSubtotalForPart($part)) }}</dd>
                             </div>
                         </dl>
                     </div>
+                    @if ($part->tracking_location || ! empty($part->tracking_history))
+                        <div class="border-t border-line/70 bg-ivory/60 px-5 py-3 text-xs">
+                            <p class="font-semibold text-forest">Tracking Pengantaran: {{ $part->trackingStageLabel() }}</p>
+                            @if ($part->tracking_location)
+                                <p class="mt-0.5 text-charcoal">Lokasi terakhir: <strong>{{ $part->tracking_location }}</strong> ({{ $part->courier_name ?: 'Kurir UMKM' }})</p>
+                            @endif
+                        </div>
+                    @endif
                     @if ($part->payment_proof)
                         <div class="border-t border-line/70 px-5 py-3">
                             <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer {{ $part->business->name }}</a>

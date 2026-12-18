@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\DemandRequest;
 use App\Models\Product;
 use App\Models\ProductBundle;
+use App\Models\Voucher;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -42,11 +43,22 @@ class HomeController extends Controller
             ->take(4)
             ->get();
 
+        $activeEvents = Voucher::query()
+            ->withCount('participatingBusinesses')
+            ->where('is_event', true)
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->latest()
+            ->take(3)
+            ->get();
+
         return view('home', [
             'categories' => $categories,
             'products' => $products,
             'bundles' => $bundles,
             'businesses' => $businesses,
+            'activeEvents' => $activeEvents,
             'openDemandCount' => DemandRequest::query()->where('status', DemandRequest::STATUS_OPEN)->count(),
             'approvedBusinessCount' => BusinessProfile::query()->where('status', BusinessProfile::STATUS_APPROVED)->count(),
             'activeProductCount' => Product::query()

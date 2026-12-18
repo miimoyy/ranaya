@@ -166,7 +166,7 @@
                                 </div>
                             </div>
                             <p x-show="displayStock === 0" class="text-xs text-red-600">Varian/produk ini sedang habis. Pilih varian lain jika tersedia.</p>
-                            <p class="flex items-center gap-1.5 text-xs text-muted"><x-icon name="shield-check" class="h-3.5 w-3.5 text-forest" /> Pembelian fokus 1 produk dengan jaminan RANAYA Escrow hingga barang diterima.</p>
+                            <p class="flex items-center gap-1.5 text-xs text-muted"><x-icon name="shield-check" class="h-3.5 w-3.5 text-forest" /> Pembelian fokus 1 produk, bayar langsung ke UMKM dan dilindungi fitur komplain RANAYA.</p>
                         </form>
 
                         <div class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4" x-data="{ copied: false }">

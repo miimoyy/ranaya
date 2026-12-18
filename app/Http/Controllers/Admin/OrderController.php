@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\Order;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
@@ -54,18 +53,23 @@ class OrderController extends Controller
     {
         abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
 
+        $validated = $request->validate([
+            'refund_reference' => ['nullable', 'string', 'max:120'],
+        ], [], ['refund_reference' => 'nomor referensi transfer']);
+
+        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-ADM-'.$order->code);
+
         $order->update([
             'refund_status' => Order::REFUND_REFUNDED,
             'refunded_at' => now(),
             'refunded_by' => $request->user()->id,
+            'refund_reference' => $reference,
         ]);
-
-        AuditLog::record('order.refunded', $order, ['refund_due' => $order->refund_due]);
 
         $order->customer?->notify(new SystemNotification(
             'Pengembalian dana '.$order->code.' selesai',
-            'Dana sebesar '.rupiah($order->refund_due).' telah ditransfer kembali oleh admin RANAYA.',
-            route('orders.show', $order),
+            'Dana sebesar '.rupiah($order->refund_due).' telah ditandai selesai dikembalikan (Ref: '.$reference.').',
+            route('refunds.index'),
             'check-circle-2',
         ));
 

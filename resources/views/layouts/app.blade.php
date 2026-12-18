@@ -11,8 +11,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="RANAYA">
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    @php
+        $cmsFaviconUrl = ! empty($cms['site_favicon_path']) ? Storage::url($cms['site_favicon_path']) : '/icons/favicon-32.png';
+        $cmsLogoUrl = ! empty($cms['site_logo_path']) ? Storage::url($cms['site_logo_path']) : null;
+    @endphp
+    <link rel="icon" href="{{ $cmsFaviconUrl }}" sizes="32x32">
+    <link rel="apple-touch-icon" href="{{ $cmsFaviconUrl }}">
     <title>@yield('title', 'RANAYA — Local Roots. Greater Possibilities.')</title>
     <meta name="description" content="@yield('description', 'RANAYA menghubungkan customer dengan UMKM lokal Bogor: belanja katalog, ajukan permintaan, dan tumbuh bersama.')">
 
@@ -45,12 +49,30 @@
             }
         }
     @endphp
+    @if (! empty($cms['announcement_enabled']))
+        <div class="border-b border-forest-600/30 bg-forest text-ivory">
+            <div class="container-page flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full bg-amber px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-charcoal">{{ $cms['announcement_badge'] }}</span>
+                    <span class="text-ivory/90">{{ $cms['announcement_text'] }}</span>
+                </div>
+                <a href="{{ $cms['announcement_link_url'] }}" class="inline-flex items-center gap-1 font-semibold text-amber hover:underline">
+                    {{ $cms['announcement_link_text'] }}
+                    <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                </a>
+            </div>
+        </div>
+    @endif
     <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-ivory/95 backdrop-blur-md">
         <div class="container-page flex h-[70px] items-center justify-between gap-4">
             <a href="{{ route('home') }}" class="group flex shrink-0 items-center gap-2.5" aria-label="RANAYA, kembali ke beranda">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm transition-colors group-hover:bg-forest-600">
-                    <x-icon name="leaf" class="h-[18px] w-[18px]" />
-                </span>
+                @if ($cmsLogoUrl)
+                    <img src="{{ $cmsLogoUrl }}" alt="RANAYA" class="h-9 w-9 rounded-xl object-contain bg-white p-0.5 shadow-sm border border-line" />
+                @else
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm transition-colors group-hover:bg-forest-600">
+                        <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                    </span>
+                @endif
                 <span class="leading-none">
                     <span class="block font-serif text-2xl tracking-tight text-forest">RANAYA</span>
                     <span class="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-muted sm:block">Bogor Local Market</span>
@@ -77,6 +99,7 @@
                         <a href="{{ route('admin.dashboard') }}" class="rounded-full px-3.5 py-2 text-sm font-medium text-charcoal/75 transition-colors hover:bg-forest/5 hover:text-forest">Admin</a>
                     @else
                         <a href="{{ route('orders.index') }}" class="{{ request()->routeIs('orders.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Pesanan</a>
+                        <a href="{{ route('refunds.index') }}" class="{{ request()->routeIs('refunds.*') ? 'bg-sage/70 text-forest font-semibold' : 'text-charcoal/75 hover:bg-forest/5 hover:text-forest' }} rounded-full px-3.5 py-2 text-sm font-medium transition-colors">Refund</a>
                     @endif
                 @else
                     <a href="{{ route('register', ['role' => 'umkm']) }}" class="rounded-full px-3.5 py-2 text-sm font-medium text-charcoal/75 transition-colors hover:bg-forest/5 hover:text-forest">Jual di RANAYA</a>
@@ -111,6 +134,7 @@
                             <p class="px-3 py-2 text-xs text-muted">{{ ucfirst(auth()->user()->role) }} · {{ auth()->user()->email }}</p>
                             @if (auth()->user()->isCustomer())
                                 <a href="{{ route('orders.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="package" class="h-4 w-4" /> Pesanan saya</a>
+                                <a href="{{ route('refunds.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="rotate-ccw" class="h-4 w-4" /> Pusat Refund</a>
                                 <a href="{{ route('demands.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="clipboard-list" class="h-4 w-4" /> Permintaan saya</a>
                                 <a href="{{ route('wishlist.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5"><x-icon name="heart" class="h-4 w-4" /> Favorit &amp; toko</a>
                                 <a href="{{ route('chat.index') }}" class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-charcoal hover:bg-forest/5">
@@ -171,6 +195,7 @@
                     @if (auth()->user()->isCustomer())
                         <a href="{{ route('cart.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Keranjang ({{ app(\App\Services\CartService::class)->count() }})</a>
                         <a href="{{ route('orders.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pesanan saya</a>
+                        <a href="{{ route('refunds.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Pusat Refund</a>
                         <a href="{{ route('wishlist.index') }}" class="rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">Favorit &amp; toko</a>
                         <a href="{{ route('chat.index') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-charcoal hover:bg-forest/5">
                             <span>Pesan masuk</span>
@@ -221,12 +246,16 @@
         <div class="container-page grid gap-10 py-12 pb-28 md:grid-cols-[1.4fr_1fr_1fr_1fr] lg:pb-12">
             <div>
                 <div class="flex items-center gap-2.5">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
-                        <x-icon name="leaf" class="h-[18px] w-[18px]" />
-                    </span>
+                    @if ($cmsLogoUrl)
+                        <img src="{{ $cmsLogoUrl }}" alt="RANAYA" class="h-9 w-9 rounded-xl object-contain bg-ivory p-0.5 border border-line" />
+                    @else
+                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
+                            <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                        </span>
+                    @endif
                     <span class="font-serif text-2xl text-forest">RANAYA</span>
                 </div>
-                <p class="mt-4 max-w-xs text-sm leading-relaxed text-muted">Local Roots. Greater Possibilities. Menghubungkan UMKM Bogor dengan pelanggan dan peluang yang lebih besar.</p>
+                <p class="mt-4 max-w-xs text-sm leading-relaxed text-muted">{{ $cms['footer_tagline'] ?? 'Local Roots. Greater Possibilities. Menghubungkan UMKM Bogor dengan pelanggan dan peluang yang lebih besar.' }}</p>
             </div>
 
             <div>
@@ -278,14 +307,18 @@
             @endauth
 
             <div>
-                <p class="eyebrow">Area layanan</p>
-                <p class="mt-3 flex items-start gap-2 text-sm text-charcoal/70"><x-icon name="map-pin" class="mt-0.5 h-4 w-4 text-forest" /> Bogor, Jawa Barat</p>
-                <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan diambil sendiri atau diantar langsung oleh UMKM.</p>
+                <p class="eyebrow">Area &amp; Kontak</p>
+                <p class="mt-3 flex items-start gap-2 text-sm text-charcoal/70"><x-icon name="map-pin" class="mt-0.5 h-4 w-4 text-forest" /> {{ $cms['footer_city'] ?? 'Bogor, Jawa Barat' }}</p>
+                <div class="mt-2.5 space-y-1 text-xs text-muted">
+                    <p>Email: <span class="font-medium text-charcoal">{{ $cms['footer_email'] ?? 'halo@ranaya.id' }}</span></p>
+                    <p>WhatsApp: <span class="font-medium text-charcoal">{{ $cms['footer_whatsapp'] ?? '0812-8000-2026' }}</span></p>
+                    <p>Instagram: <span class="font-medium text-charcoal">{{ $cms['footer_instagram'] ?? '@ranaya.bogor' }}</span></p>
+                </div>
             </div>
         </div>
         <div class="border-t border-line">
             <div class="container-page flex flex-col items-start justify-between gap-2 py-5 text-xs text-muted sm:flex-row sm:items-center">
-                <p>&copy; {{ date('Y') }} RANAYA. Dibangun untuk UMKM lokal.</p>
+                <p>{{ $cms['footer_copyright'] ?? '© '.date('Y').' RANAYA. Dibangun untuk UMKM lokal.' }}</p>
                 <p>Demand-to-Production Matching · Bogor</p>
             </div>
         </div>

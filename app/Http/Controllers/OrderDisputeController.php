@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
@@ -20,7 +19,15 @@ class OrderDisputeController extends Controller
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
         abort_unless($part->order_id === $order->id, 404);
-        abort_unless(in_array($part->status, [Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true), 422, 'Komplain hanya dapat diajukan setelah pesanan dikirim atau selesai.');
+        abort_unless(
+            in_array($part->status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true),
+            422,
+            'Komplain hanya dapat diajukan untuk pesanan yang diproses, dikirim, atau selesai.'
+        );
+
+        if ($part->status === Order::STATUS_PROCESSING && $part->payment_status !== OrderBusiness::PAYMENT_PAID) {
+            abort(422, 'Bagian pesanan belum dibayar.');
+        }
 
         $alreadyOpen = OrderDispute::query()
             ->where('order_business_id', $part->id)
@@ -35,6 +42,10 @@ class OrderDisputeController extends Controller
             'reason' => ['required', Rule::in(array_keys(OrderDispute::reasonLabels()))],
             'description' => ['required', 'string', 'min:10', 'max:1500'],
             'resolution_type' => ['required', Rule::in(['refund', 'replace'])],
+            'refund_method' => ['nullable', Rule::in([OrderDispute::REFUND_METHOD_BANK, OrderDispute::REFUND_METHOD_EWALLET])],
+            'refund_provider' => ['nullable', 'string', 'max:80'],
+            'refund_account_number' => ['nullable', 'string', 'max:60'],
+            'refund_account_holder' => ['nullable', 'string', 'max:120'],
             'evidence' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], [
             'description.min' => 'Jelaskan kendala minimal 10 karakter.',
@@ -58,10 +69,13 @@ class OrderDisputeController extends Controller
             'description' => $validated['description'],
             'evidence_path' => $evidencePath,
             'resolution_type' => $validated['resolution_type'],
+            'refund_amount' => $validated['resolution_type'] === 'refund' ? $order->payableSubtotalForPart($part) : null,
+            'refund_method' => $validated['refund_method'] ?? null,
+            'refund_provider' => $validated['refund_provider'] ?? null,
+            'refund_account_number' => $validated['refund_account_number'] ?? null,
+            'refund_account_holder' => $validated['refund_account_holder'] ?? null,
             'status' => OrderDispute::STATUS_OPEN,
         ]);
-
-        AuditLog::record('dispute.created', $dispute, ['order_code' => $order->code]);
 
         $part->business?->user?->notify(new SystemNotification(
             'Komplain baru pada pesanan '.$order->code,

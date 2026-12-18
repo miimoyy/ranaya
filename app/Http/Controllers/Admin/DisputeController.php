@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\OrderDispute;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
@@ -57,7 +56,7 @@ class DisputeController extends Controller
         $dispute->load(['order', 'orderBusiness', 'customer', 'business.user']);
 
         if ($dispute->order && $dispute->orderBusiness) {
-            $orders->refundDisputedPart($dispute->order, $dispute->orderBusiness);
+            $orders->refundDisputedPart($dispute->order, $dispute->orderBusiness, $dispute->reason);
         }
 
         $dispute->update([
@@ -67,18 +66,20 @@ class DisputeController extends Controller
             'resolved_at' => now(),
         ]);
 
-        AuditLog::record('dispute.resolved_refund', $dispute, ['order' => $dispute->order?->code]);
-
         $dispute->customer?->notify(new SystemNotification(
             'Komplain '.$dispute->order?->code.' disetujui',
             'Admin menyetujui pengembalian dana. '.$validated['admin_note'],
-            route('orders.show', $dispute->order),
+            route('refunds.index'),
             'check-circle-2',
         ));
 
+        $destText = $dispute->hasRefundDestination()
+            ? ' Silakan transfer ke '.$dispute->refund_provider.' '.$dispute->refund_account_number.' (a.n. '.$dispute->refund_account_holder.').'
+            : '';
+
         $dispute->business?->user?->notify(new SystemNotification(
             'Keputusan sengketa '.$dispute->order?->code,
-            'Admin menyetujui refund customer. '.$validated['admin_note'],
+            'Admin menyetujui refund customer. '.$validated['admin_note'].$destText,
             route('umkm.orders.show', $dispute->order),
             'shield-alert',
         ));
@@ -100,8 +101,6 @@ class DisputeController extends Controller
             'resolved_by' => $request->user()->id,
             'resolved_at' => now(),
         ]);
-
-        AuditLog::record('dispute.rejected', $dispute, ['order' => $dispute->order?->code]);
 
         $dispute->customer?->notify(new SystemNotification(
             'Komplain '.$dispute->order?->code.' ditutup',

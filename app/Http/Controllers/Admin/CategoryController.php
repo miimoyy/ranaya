@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,8 +62,6 @@ class CategoryController extends Controller
             'icon' => $validated['icon'],
         ]);
 
-        AuditLog::record('category.created', $category, ['name' => $category->name]);
-
         return back()->with('success', "Kategori {$category->name} ditambahkan.");
     }
 
@@ -83,8 +80,6 @@ class CategoryController extends Controller
             'icon' => $validated['icon'],
         ]);
 
-        AuditLog::record('category.updated', $category, ['name' => $category->name]);
-
         return back()->with('success', "Kategori {$category->name} diperbarui.");
     }
 
@@ -96,7 +91,6 @@ class CategoryController extends Controller
 
         $name = $category->name;
         $category->delete();
-        AuditLog::record('category.deleted', $category, ['name' => $name]);
 
         return back()->with('success', "Kategori {$name} dihapus.");
     }

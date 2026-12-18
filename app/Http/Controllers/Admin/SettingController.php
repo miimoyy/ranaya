@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\PlatformSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,9 +30,9 @@ class SettingController extends Controller
             'platform_fee_percent' => ['required', 'numeric', 'min:0', 'max:25'],
             'shipping_base_fee' => ['required', 'integer', 'min:0', 'max:100000'],
             'shipping_per_km_fee' => ['required', 'integer', 'min:0', 'max:50000'],
-            'platform_bank_name' => ['required', 'string', 'max:80'],
-            'platform_account_number' => ['required', 'string', 'max:60'],
-            'platform_account_holder' => ['required', 'string', 'max:120'],
+            'platform_bank_name' => ['nullable', 'string', 'max:80'],
+            'platform_account_number' => ['nullable', 'string', 'max:60'],
+            'platform_account_holder' => ['nullable', 'string', 'max:120'],
         ], [], [
             'platform_fee_percent' => 'biaya layanan (%)',
             'shipping_base_fee' => 'tarif dasar ongkir',
@@ -44,10 +43,11 @@ class SettingController extends Controller
         ]);
 
         foreach ($validated as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
             PlatformSetting::setValue($key, $value);
         }
-
-        AuditLog::record('platform.settings_updated', null, $validated);
 
         return back()->with('success', 'Pengaturan platform diperbarui.');
     }

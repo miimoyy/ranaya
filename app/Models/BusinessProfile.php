@@ -46,8 +46,6 @@ class BusinessProfile extends Model
         'target_margin',
         'is_on_holiday',
         'holiday_note',
-        'pending_balance',
-        'available_balance',
         'rating_avg',
         'reviews_count',
         'completed_orders_count',
@@ -60,8 +58,6 @@ class BusinessProfile extends Model
             'saran_harga_aktif' => 'boolean',
             'is_on_holiday' => 'boolean',
             'target_margin' => 'integer',
-            'pending_balance' => 'decimal:2',
-            'available_balance' => 'decimal:2',
             'rating_avg' => 'float',
             'reviews_count' => 'integer',
             'completed_orders_count' => 'integer',
@@ -125,16 +121,6 @@ class BusinessProfile extends Model
     public function followers(): HasMany
     {
         return $this->hasMany(BusinessFollow::class, 'business_id');
-    }
-
-    public function walletTransactions(): HasMany
-    {
-        return $this->hasMany(WalletTransaction::class, 'business_id')->latest();
-    }
-
-    public function payoutRequests(): HasMany
-    {
-        return $this->hasMany(PayoutRequest::class, 'business_id')->latest();
     }
 
     public function vouchers(): HasMany

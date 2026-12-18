@@ -11,7 +11,7 @@
 @section('content')
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-6">
-            <section class="card p-6">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <div class="flex flex-wrap items-center gap-2">

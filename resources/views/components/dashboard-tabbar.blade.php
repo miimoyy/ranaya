@@ -8,7 +8,7 @@
             ['route' => 'admin.orders.index', 'label' => 'Pesanan', 'icon' => 'receipt', 'active' => 'admin.orders.*', 'badge' => $badges['pendingRefunds'] ?? 0],
             ['route' => 'admin.reports.index', 'label' => 'Laporan', 'icon' => 'flag', 'active' => 'admin.reports.*', 'badge' => $badges['newReports'] ?? 0],
         ];
-        $menuPending = ($badges['openDisputes'] ?? 0) + ($badges['pendingPayouts'] ?? 0);
+        $menuPending = ($badges['openDisputes'] ?? 0) + ($badges['pendingRefunds'] ?? 0);
     } else {
         $items = [
             ['route' => 'umkm.dashboard', 'label' => 'Ringkasan', 'icon' => 'layout-dashboard', 'active' => 'umkm.dashboard'],

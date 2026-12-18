@@ -688,4 +688,423 @@ class FrontendAuditFixesTest extends TestCase
             ->assertSee('Rata-rata lebih hemat Rp 200.000')
             ->assertSee('20,0% di bawah budget maksimal');
     }
+
+    public function test_customer_refund_center_end_to_end_with_admin_approval_and_payout(): void
+    {
+        $customer = User::factory()->create(['name' => 'Rina Pembeli']);
+        $admin = User::factory()->admin()->create();
+        $business = BusinessProfile::factory()->create();
+        $product = Product::factory()->create([
+            'business_id' => $business->id,
+            'name' => 'Kopi Organik Gunung Salak',
+            'price' => 75000,
+            'stock' => 10,
+        ]);
+
+        // 1. Customer pays for an order via Sandbox
+        $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
+        $this->actingAs($customer)->post(route('checkout.store'), [
+            'payment_method' => 'sandbox',
+            'delivery_method' => 'pickup',
+        ])->assertRedirect();
+
+        $order = Order::query()->latest('id')->firstOrFail();
+        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
+            'channel' => 'qris',
+            'outcome' => 'success',
+        ])->assertRedirect(route('orders.show', $order));
+
+        $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), [
+            'status' => Order::STATUS_PROCESSING,
+        ])->assertRedirect();
+
+        $part = $order->orderBusinesses()->firstOrFail();
+
+        // 2. Customer visits Pusat Refund and sees eligible paid order even while processing
+        $this->actingAs($customer)
+            ->get(route('refunds.index'))
+            ->assertOk()
+            ->assertSee('Pusat Refund &amp; Komplain', false)
+            ->assertSee($order->code)
+            ->assertSee('Kopi Organik Gunung Salak');
+
+        // 3. Customer submits refund request with bank destination
+        $this->actingAs($customer)
+            ->post(route('refunds.store'), [
+                'order_business_id' => $part->id,
+                'reason' => 'tidak_sesuai',
+                'description' => 'Pesanan terlalu lama diproses dan varian tidak sesuai kesepakatan.',
+                'refund_method' => 'bank_transfer',
+                'refund_provider' => 'BCA',
+                'refund_account_number' => '8810998877',
+                'refund_account_holder' => 'Rina Pembeli',
+            ])
+            ->assertRedirect(route('refunds.index'));
+
+        $dispute = \App\Models\OrderDispute::query()->latest('id')->firstOrFail();
+        $this->assertSame('BCA', $dispute->refund_provider);
+        $this->assertSame('8810998877', $dispute->refund_account_number);
+        $this->assertEquals(75000.0, (float) $dispute->refund_amount);
+
+        // Admin sees destination account on Disputes page and approves refund
+        $this->actingAs($admin)
+            ->get(route('admin.disputes.index'))
+            ->assertOk()
+            ->assertSee('8810998877')
+            ->assertSee('BCA');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.disputes.refund', $dispute), [
+                'admin_note' => 'Refund disetujui sesuai bukti pengajuan customer.',
+            ])
+            ->assertRedirect();
+
+        // Admin marks refund transferred to customer
+        $this->actingAs($admin)
+            ->get(route('admin.orders.show', $order))
+            ->assertOk()
+            ->assertSee('8810998877');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.orders.refunded', $order))
+            ->assertRedirect();
+
+        // Customer sees completed payout on Pusat Refund
+        $this->actingAs($customer)
+            ->get(route('refunds.index'))
+            ->assertOk()
+            ->assertSee('Dana Ditransfer')
+            ->assertSee('Rp 75.000');
+    }
+
+    public function test_admin_permissions_platform_vouchers_bundle_guard_and_umkm_direct_refund(): void
+    {
+        // 1. Admin permission enforcement: verification-only admin cannot access finance or settings
+        $verifierAdmin = User::factory()->admin()->create([
+            'admin_permissions' => ['verification'],
+        ]);
+        $superAdmin = User::factory()->admin()->create([
+            'admin_permissions' => ['super'],
+        ]);
+
+        $this->actingAs($verifierAdmin)->get(route('admin.businesses.index'))->assertOk();
+        $this->actingAs($verifierAdmin)->get(route('admin.settings.edit'))->assertForbidden();
+        $this->actingAs($verifierAdmin)->get(route('admin.vouchers.index'))->assertForbidden();
+        $this->actingAs($verifierAdmin)->get(route('admin.orders.index'))->assertForbidden();
+
+        // 2. Super Admin can manage platform-wide vouchers
+        $this->actingAs($superAdmin)
+            ->post(route('admin.vouchers.store'), [
+                'code' => 'RANAYAPLAT10',
+                'name' => 'Promo Platform 10%',
+                'type' => 'percent',
+                'value' => 10,
+                'max_discount' => 25000,
+                'min_order' => 20000,
+            ])
+            ->assertRedirect();
+
+        $platformVoucher = \App\Models\Voucher::query()->where('code', 'RANAYAPLAT10')->firstOrFail();
+        $this->assertNull($platformVoucher->business_id);
+
+        // 3. UMKM Bundle collaboration enforces partner selection for external products
+        $businessA = BusinessProfile::factory()->create();
+        $businessB = BusinessProfile::factory()->create();
+        $productA = Product::factory()->create(['business_id' => $businessA->id, 'stock' => 10]);
+        $productB = Product::factory()->create(['business_id' => $businessB->id, 'stock' => 10]);
+
+        $this->actingAs($businessA->user)
+            ->post(route('umkm.bundles.store'), [
+                'name' => 'Paket Tanpa Izin',
+                'bundle_price' => 50000,
+                'product_ids' => [$productA->id, $productB->id],
+            ])
+            ->assertSessionHasErrors('product_ids');
+
+        // 4. UMKM Voucher update & delete
+        $this->actingAs($businessA->user)
+            ->post(route('umkm.vouchers.store'), [
+                'code' => 'TOKO15',
+                'name' => 'Diskon Awal',
+                'type' => 'fixed',
+                'value' => 15000,
+                'min_order' => 30000,
+            ])
+            ->assertRedirect();
+
+        $shopVoucher = \App\Models\Voucher::query()->where('code', 'TOKO15')->firstOrFail();
+        $this->actingAs($businessA->user)
+            ->patch(route('umkm.vouchers.update', $shopVoucher), [
+                'name' => 'Diskon Revisi',
+                'value' => 12000,
+                'min_order' => 25000,
+            ])
+            ->assertRedirect();
+        $this->assertSame('Diskon Revisi', $shopVoucher->fresh()->name);
+
+        // 5. UMKM can mark direct refund transferred + damaged item dispute does NOT restock damaged goods
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
+        $this->actingAs($customer)->post(route('checkout.store'), [
+            'payment_method' => 'sandbox',
+            'delivery_method' => 'pickup',
+        ])->assertRedirect();
+
+        $order = Order::query()->latest('id')->firstOrFail();
+        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
+            'channel' => 'qris',
+            'outcome' => 'success',
+        ])->assertRedirect();
+
+        $this->actingAs($businessB->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING]);
+        $partB = $order->orderBusinesses()->firstOrFail();
+
+        $this->actingAs($customer)->post(route('refunds.store'), [
+            'order_business_id' => $partB->id,
+            'reason' => 'barang_rusak',
+            'description' => 'Produk rusak saat pengemasan sebelum diambil.',
+            'refund_method' => 'bank_transfer',
+            'refund_provider' => 'BCA',
+            'refund_account_number' => '7778889990',
+            'refund_account_holder' => $customer->name,
+        ])->assertRedirect();
+
+        $dispute = \App\Models\OrderDispute::query()->latest('id')->firstOrFail();
+        $this->actingAs($superAdmin)->patch(route('admin.disputes.refund', $dispute), [
+            'admin_note' => 'Setuju refund karena barang cacat.',
+        ])->assertRedirect();
+
+        // Stock of damaged item must stay 9 (not restocked to 10!)
+        $this->assertSame(9, $productB->fresh()->stock);
+
+        // UMKM transfers refund directly to customer and marks completed
+        $this->actingAs($businessB->user)
+            ->patch(route('umkm.orders.refunded', $order), [
+                'refund_reference' => 'TRF-BCA-001',
+            ])
+            ->assertRedirect();
+
+        $order->refresh();
+        $this->assertSame(Order::REFUND_REFUNDED, $order->refund_status);
+        $this->assertSame('TRF-BCA-001', $order->refund_reference);
+    }
+
+    public function test_admin_annual_event_umkm_opt_in_cms_and_realtime_filters_without_audit_logs(): void
+    {
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('audit_logs'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.audit-logs.index'));
+
+        $superAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'admin_permissions' => ['super'],
+        ]);
+
+        $business = BusinessProfile::factory()->create(['status' => BusinessProfile::STATUS_APPROVED]);
+        $otherBusiness = BusinessProfile::factory()->create(['status' => BusinessProfile::STATUS_APPROVED]);
+
+        $product = Product::factory()->create([
+            'business_id' => $business->id,
+            'price' => 100000,
+            'stock' => 10,
+        ]);
+        $otherProduct = Product::factory()->create([
+            'business_id' => $otherBusiness->id,
+            'price' => 100000,
+            'stock' => 10,
+        ]);
+
+        // 1. Admin creates Big Annual Event (not visible/usable for stores until UMKM opts in)
+        $this->actingAs($superAdmin)
+            ->post(route('admin.vouchers.store'), [
+                'code' => 'BOGOR2026',
+                'event_title' => 'Festival UMKM Bogor 2026',
+                'event_badge' => 'Event Tahunan',
+                'event_tagline' => 'Diskon akbar produk lokal pilihan Bogor.',
+                'type' => 'fixed',
+                'value' => 20000,
+                'min_order' => 50000,
+            ])
+            ->assertRedirect();
+
+        $event = \App\Models\Voucher::query()->where('code', 'BOGOR2026')->firstOrFail();
+        $this->assertTrue($event->is_event);
+        $this->assertSame(0, $event->participatingBusinesses()->count());
+
+        // 2. UMKM opts in via umkm.events.toggle
+        $this->actingAs($business->user)
+            ->post(route('umkm.events.toggle', $event))
+            ->assertRedirect();
+
+        $this->assertTrue($event->fresh()->isEligibleForBusiness($business->id));
+        $this->assertFalse($event->fresh()->isEligibleForBusiness($otherBusiness->id));
+
+        // 3. Customer sees active event on Home & Catalog and voucher validates participation
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Festival UMKM Bogor 2026')
+            ->assertSee('BOGOR2026');
+
+        $this->get(route('catalog.index'))
+            ->assertOk()
+            ->assertSee('Festival UMKM Bogor 2026')
+            ->assertSee('BOGOR2026');
+
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->post(route('cart.store', $otherProduct), ['quantity' => 1]);
+        $this->actingAs($customer)
+            ->post(route('cart.voucher.apply'), ['voucher_code' => 'BOGOR2026'])
+            ->assertSessionHasErrors('voucher_code');
+        $this->actingAs($customer)
+            ->post(route('checkout.store'), [
+                'payment_method' => 'sandbox',
+                'delivery_method' => 'pickup',
+            ])
+            ->assertRedirect();
+        $nonParticipatingOrder = Order::query()->latest('id')->firstOrFail();
+        $this->assertSame(0.0, (float) $nonParticipatingOrder->discount_amount);
+
+        // Participating store DOES receive the annual event discount
+        $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
+        $this->actingAs($customer)
+            ->post(route('cart.voucher.apply'), ['voucher_code' => 'BOGOR2026'])
+            ->assertRedirect();
+        $this->actingAs($customer)
+            ->post(route('checkout.store'), [
+                'payment_method' => 'sandbox',
+                'delivery_method' => 'pickup',
+            ])
+            ->assertRedirect();
+        $participatingOrder = Order::query()->latest('id')->firstOrFail();
+        $this->assertSame(20000.0, (float) $participatingOrder->discount_amount);
+
+        // 4. Admin CMS update (including logo & favicon) & reset integrates cleanly with Home, Auth & Dashboard
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.cms.edit'))
+            ->assertOk()
+            ->assertSee('Content Management System')
+            ->assertSee('Identitas Brand (Logo &amp; Favicon)', false)
+            ->assertSee('updatePreview')
+            ->assertDontSee('Live Storefront Preview');
+
+        $fakeLogo = \Illuminate\Http\UploadedFile::fake()->image('ranaya-logo.png', 200, 200);
+        $fakeFavicon = \Illuminate\Http\UploadedFile::fake()->image('ranaya-favicon.png', 64, 64);
+
+        $this->actingAs($superAdmin)
+            ->patch(route('admin.cms.update'), [
+                'site_logo' => $fakeLogo,
+                'site_favicon' => $fakeFavicon,
+                'announcement_enabled' => '1',
+                'announcement_badge' => 'Pesta Rakyat',
+                'announcement_text' => 'Promo Festival Bogor sepanjang bulan ini.',
+                'announcement_link_text' => 'Cek Promo',
+                'announcement_link_url' => '/katalog',
+                'hero_eyebrow' => 'Karya Asli Bogor 2026',
+                'hero_title' => 'Karya Lokal,',
+                'hero_highlight' => 'mendunia.',
+                'hero_subtitle' => 'Platform belanja langsung ke pengrajin Bogor.',
+                'hero_primary_cta_text' => 'Belanja Sekarang',
+                'hero_primary_cta_url' => '/katalog',
+                'hero_secondary_cta_text' => 'Ajukan Kebutuhan',
+                'hero_secondary_cta_url' => '/permintaan/baru',
+                'hero_card_eyebrow' => 'Permintaan Khusus',
+                'hero_card_title' => 'Pesan Partai Besar',
+                'hero_card_desc' => 'Hubungkan kebutuhan Anda ke UMKM pilihan.',
+                'hero_step_1_label' => '1. Tulis',
+                'hero_step_1_value' => 'Rincian jelas',
+                'hero_step_2_label' => '2. Pilih',
+                'hero_step_2_value' => 'Tawaran terbaik',
+                'hero_step_3_label' => '3. Selesai',
+                'hero_step_3_value' => 'Langsung kirim',
+                'hero_floating_title' => 'Langsung ke UMKM',
+                'hero_floating_desc' => 'Tanpa perantara penahanan saldo.',
+                'event_section_enabled' => '1',
+                'event_section_title' => 'Sorotan Festival Bogor',
+                'event_section_subtitle' => 'Klaim kode event resmi di toko berpartisipasi.',
+                'pillar_1_title' => 'Asli Bogor',
+                'pillar_1_desc' => 'Produk lokal terkurasi.',
+                'pillar_2_title' => 'Transparan',
+                'pillar_2_desc' => 'Pembayaran langsung ke toko.',
+                'pillar_3_title' => 'Terlindung',
+                'pillar_3_desc' => 'Komplain ditangani moderator.',
+                'footer_tagline' => 'Marketplace kebanggaan warga Bogor.',
+                'footer_city' => 'Kota Bogor',
+                'footer_email' => 'cs@ranaya.id',
+                'footer_whatsapp' => '0811-2233-4455',
+                'footer_instagram' => '@ranayabogor',
+                'footer_copyright' => '© 2026 RANAYA Bogor',
+            ])
+            ->assertRedirect(route('admin.cms.edit'));
+
+        $cmsState = app(\App\Services\CmsService::class)->all();
+        $this->assertNotEmpty($cmsState['site_logo_path']);
+        $this->assertNotEmpty($cmsState['site_favicon_path']);
+        $logoUrl = \Illuminate\Support\Facades\Storage::url($cmsState['site_logo_path']);
+        $faviconUrl = \Illuminate\Support\Facades\Storage::url($cmsState['site_favicon_path']);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Promo Festival Bogor sepanjang bulan ini.')
+            ->assertSee('Karya Asli Bogor 2026')
+            ->assertSee('cs@ranaya.id')
+            ->assertSee($logoUrl, false)
+            ->assertSee($faviconUrl, false);
+
+        auth()->logout();
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee($logoUrl, false)
+            ->assertSee($faviconUrl, false);
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Content Management System')
+            ->assertSee('dash-hero', false)
+            ->assertSee($logoUrl, false)
+            ->assertSee($faviconUrl, false);
+
+        $this->actingAs($business->user)
+            ->get(route('umkm.dashboard'))
+            ->assertOk()
+            ->assertSee('dash-hero', false);
+
+        $this->actingAs($superAdmin)
+            ->post(route('admin.cms.reset'))
+            ->assertRedirect(route('admin.cms.edit'));
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('UMKM Lokal Bogor · Kurasi &amp; Demand Matching', false);
+
+        // 5. All Admin & UMKM filter forms expose realtime attributes
+        foreach ([
+            route('admin.businesses.index'),
+            route('admin.orders.index'),
+            route('admin.products.index'),
+            route('admin.demands.index'),
+            route('admin.disputes.index'),
+            route('admin.reports.index'),
+            route('admin.reviews.index'),
+            route('admin.transactions.index'),
+            route('admin.users.index'),
+        ] as $adminFilterRoute) {
+            $this->actingAs($superAdmin)
+                ->get($adminFilterRoute)
+                ->assertOk()
+                ->assertSee('data-realtime-filter', false);
+        }
+
+        foreach ([
+            route('umkm.orders.index'),
+            route('umkm.products.index'),
+            route('umkm.transactions.index'),
+        ] as $umkmFilterRoute) {
+            $this->actingAs($business->user)
+                ->get($umkmFilterRoute)
+                ->assertOk()
+                ->assertSee('data-realtime-filter', false);
+        }
+    }
 }

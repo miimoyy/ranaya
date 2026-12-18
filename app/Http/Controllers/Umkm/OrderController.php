@@ -272,4 +272,34 @@ class OrderController extends Controller
 
         return back()->with('success', 'Tanggapan komplain berhasil dikirim.');
     }
+
+    public function markRefunded(Request $request, Order $order): RedirectResponse
+    {
+        Gate::authorize('update', $order);
+        $business = $request->user()->businessProfile;
+
+        abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
+
+        $validated = $request->validate([
+            'refund_reference' => ['nullable', 'string', 'max:120'],
+        ], [], ['refund_reference' => 'nomor referensi transfer']);
+
+        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-UMKM-'.$order->code);
+
+        $order->update([
+            'refund_status' => Order::REFUND_REFUNDED,
+            'refunded_at' => now(),
+            'refunded_by' => $request->user()->id,
+            'refund_reference' => $reference,
+        ]);
+
+        $order->customer?->notify(new SystemNotification(
+            'Refund '.$order->code.' dikirim oleh '.$business->name,
+            'Dana refund sebesar '.rupiah($order->refund_due).' telah ditransfer langsung oleh UMKM (Ref: '.$reference.').',
+            route('refunds.index'),
+            'check-circle-2',
+        ));
+
+        return back()->with('success', 'Pengembalian dana ke customer ditandai selesai.');
+    }
 }

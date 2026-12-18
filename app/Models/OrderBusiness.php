@@ -64,6 +64,7 @@ class OrderBusiness extends Model
         'buyer_confirmed_at',
         'auto_complete_at',
         'platform_fee',
+        'platform_fee_percent',
         'seller_net_amount',
         'escrow_status',
     ];
@@ -73,6 +74,7 @@ class OrderBusiness extends Model
         return [
             'shipping_fee' => 'integer',
             'platform_fee' => 'decimal:2',
+            'platform_fee_percent' => 'float',
             'seller_net_amount' => 'decimal:2',
             'shipped_at' => 'datetime',
             'tracking_history' => 'array',
@@ -165,6 +167,14 @@ class OrderBusiness extends Model
             self::TRACKING_PICKED_UP => 1,
             self::TRACKING_PACKED => 0,
             default => $this->status === Order::STATUS_SHIPPED ? 2 : ($this->status === Order::STATUS_PROCESSING ? 0 : -1),
+        };
+    }
+
+    public function escrowStatusLabel(): string
+    {
+        return match ($this->escrow_status) {
+            self::ESCROW_REFUNDED => 'Dikembalikan (Refund)',
+            default => 'Langsung ke UMKM',
         };
     }
 }

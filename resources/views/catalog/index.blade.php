@@ -13,6 +13,30 @@
                 </div>
                 <x-demand-link class="btn-outline self-start lg:self-auto" />
             </div>
+
+            @if (! empty($cms['event_section_enabled']) && isset($activeEvents) && $activeEvents->isNotEmpty())
+                <div class="mt-5 grid gap-3 md:grid-cols-2">
+                    @foreach ($activeEvents as $event)
+                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-gradient-to-r from-amber/15 to-ivory px-4 py-3" x-data="{ copied: false }">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="badge-amber text-[10px]">{{ $event->event_badge ?: 'Event Tahunan' }}</span>
+                                    <span class="text-[11px] font-semibold text-forest">{{ $event->participating_businesses_count }} UMKM berpartisipasi</span>
+                                </div>
+                                <p class="mt-1 truncate text-sm font-bold text-forest">{{ $event->event_title ?: $event->name }}</p>
+                            </div>
+                            <button
+                                type="button"
+                                @click="navigator.clipboard?.writeText('{{ $event->code }}'); copied = true; setTimeout(() => copied = false, 2000)"
+                                class="inline-flex items-center gap-2 rounded-xl bg-forest px-3 py-1.5 font-mono text-xs font-bold text-ivory hover:bg-forest-dark"
+                            >
+                                <span x-show="!copied">{{ $event->code }} · Salin</span>
+                                <span x-show="copied" x-cloak>Kode Disalin!</span>
+                            </button>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </div>
     </div>
 

@@ -11,7 +11,7 @@
 @section('content')
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-5">
-            <section class="card p-6">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-center gap-2">
                     <x-badge :tone="match ($demand->status) { 'completed', 'selected' => 'forest', 'cancelled' => 'red', default => 'amber' }">{{ $demand->statusLabel() }}</x-badge>
                     <span class="text-xs text-muted">{{ $demand->offers->count() }} penawaran masuk</span>
@@ -63,7 +63,7 @@
                 @endif
             </section>
 
-            <section class="card p-6">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="font-serif text-xl text-forest">{{ $myOffer ? 'Penawaran Anda' : 'Kirim penawaran' }}</h2>
                     @if ($myOffer)

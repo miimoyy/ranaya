@@ -1,19 +1,19 @@
 <?php
 
-use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\BusinessController as AdminBusinessController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\CmsController as AdminCmsController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DemandController as AdminDemandController;
 use App\Http\Controllers\Admin\DisputeController as AdminDisputeController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
-use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Admin\TransactionController as AdminTransactionController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\VoucherController as AdminVoucherController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
@@ -36,6 +36,7 @@ use App\Http\Controllers\OrderDisputeController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\QrCodeController;
+use App\Http\Controllers\RefundController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SandboxPaymentController;
@@ -49,7 +50,6 @@ use App\Http\Controllers\Umkm\ReviewController as UmkmReviewController;
 use App\Http\Controllers\Umkm\SettingsController as UmkmSettingsController;
 use App\Http\Controllers\Umkm\TransactionController as UmkmTransactionController;
 use App\Http\Controllers\Umkm\VoucherController as UmkmVoucherController;
-use App\Http\Controllers\Umkm\WalletController as UmkmWalletController;
 use App\Http\Controllers\UserAddressController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
@@ -126,6 +126,8 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::post('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
     Route::post('/pesanan/{order}/bagian/{part}/terima', [OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
     Route::post('/pesanan/{order}/bagian/{part}/komplain', [OrderDisputeController::class, 'store'])->middleware('throttle:10,1')->name('orders.disputes.store');
+    Route::get('/refund', [RefundController::class, 'index'])->name('refunds.index');
+    Route::post('/refund', [RefundController::class, 'store'])->middleware('throttle:15,1')->name('refunds.store');
     Route::post('/laporan', [ReportController::class, 'store'])->middleware('throttle:20,1')->name('reports.store');
     Route::post('/pesanan/{order}/ulasan', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
 
@@ -154,7 +156,10 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
 
     Route::get('/voucher', [UmkmVoucherController::class, 'index'])->name('vouchers.index');
     Route::post('/voucher', [UmkmVoucherController::class, 'store'])->name('vouchers.store');
+    Route::patch('/voucher/{voucher}', [UmkmVoucherController::class, 'update'])->name('vouchers.update');
     Route::patch('/voucher/{voucher}/toggle', [UmkmVoucherController::class, 'toggle'])->name('vouchers.toggle');
+    Route::delete('/voucher/{voucher}', [UmkmVoucherController::class, 'destroy'])->name('vouchers.destroy');
+    Route::post('/event/{voucher}/ikut', [UmkmVoucherController::class, 'toggleEventParticipation'])->name('events.toggle');
 
     Route::get('/pesanan', [UmkmOrderController::class, 'index'])->name('orders.index');
     Route::get('/daftar-antar', [UmkmOrderController::class, 'deliveries'])->name('orders.deliveries');
@@ -165,6 +170,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::patch('/pesanan/{order}/pembayaran/konfirmasi', [UmkmOrderController::class, 'confirmPayment'])->name('orders.payment.confirm');
     Route::patch('/pesanan/{order}/pembayaran/cod', [UmkmOrderController::class, 'confirmCodPayment'])->name('orders.payment.cod');
     Route::patch('/pesanan/{order}/pembayaran/tolak', [UmkmOrderController::class, 'rejectPayment'])->name('orders.payment.reject');
+    Route::patch('/pesanan/{order}/refund-selesai', [UmkmOrderController::class, 'markRefunded'])->name('orders.refunded');
     Route::post('/pesanan/{order}/komplain/{dispute}/tanggapi', [UmkmOrderController::class, 'respondDispute'])->name('orders.disputes.respond');
 
     Route::get('/permintaan', [UmkmDemandController::class, 'index'])->name('demands.index');
@@ -173,9 +179,6 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
 
     Route::get('/ulasan', [UmkmReviewController::class, 'index'])->name('reviews.index');
     Route::post('/ulasan/{review}/balas', [UmkmReviewController::class, 'reply'])->name('reviews.reply');
-
-    Route::get('/dompet', [UmkmWalletController::class, 'index'])->name('wallet.index');
-    Route::post('/dompet/tarik', [UmkmWalletController::class, 'withdraw'])->middleware('throttle:10,1')->name('wallet.withdraw');
 
     Route::get('/keuangan', [UmkmFinanceController::class, 'index'])->name('finance.index');
     Route::get('/keuangan/pdf', [UmkmFinanceController::class, 'pdf'])->name('finance.pdf');
@@ -194,60 +197,71 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
 
-    Route::get('/umkm', [AdminBusinessController::class, 'index'])->name('businesses.index');
-    Route::get('/umkm/{business}', [AdminBusinessController::class, 'show'])->name('businesses.show');
-    Route::patch('/umkm/{business}/approve', [AdminBusinessController::class, 'approve'])->name('businesses.approve');
-    Route::patch('/umkm/{business}/reject', [AdminBusinessController::class, 'reject'])->name('businesses.reject');
-    Route::patch('/umkm/{business}/suspend', [AdminBusinessController::class, 'suspend'])->name('businesses.suspend');
-    Route::patch('/umkm/{business}/reactivate', [AdminBusinessController::class, 'reactivate'])->name('businesses.reactivate');
+    Route::middleware('admin.perm:verification')->group(function (): void {
+        Route::get('/umkm', [AdminBusinessController::class, 'index'])->name('businesses.index');
+        Route::get('/umkm/{business}', [AdminBusinessController::class, 'show'])->name('businesses.show');
+        Route::patch('/umkm/{business}/approve', [AdminBusinessController::class, 'approve'])->name('businesses.approve');
+        Route::patch('/umkm/{business}/reject', [AdminBusinessController::class, 'reject'])->name('businesses.reject');
+        Route::patch('/umkm/{business}/suspend', [AdminBusinessController::class, 'suspend'])->name('businesses.suspend');
+        Route::patch('/umkm/{business}/reactivate', [AdminBusinessController::class, 'reactivate'])->name('businesses.reactivate');
+    });
 
-    Route::get('/kategori', [AdminCategoryController::class, 'index'])->name('categories.index');
-    Route::post('/kategori', [AdminCategoryController::class, 'store'])->name('categories.store');
-    Route::patch('/kategori/{category}', [AdminCategoryController::class, 'update'])->name('categories.update');
-    Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
+    Route::middleware('admin.perm:super')->group(function (): void {
+        Route::get('/kategori', [AdminCategoryController::class, 'index'])->name('categories.index');
+        Route::post('/kategori', [AdminCategoryController::class, 'store'])->name('categories.store');
+        Route::patch('/kategori/{category}', [AdminCategoryController::class, 'update'])->name('categories.update');
+        Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
 
-    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
-    Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
-    Route::post('/pengguna/admin', [AdminUserController::class, 'storeAdmin'])->name('users.store-admin');
-    Route::patch('/pengguna/{user}/suspend', [AdminUserController::class, 'suspend'])->name('users.suspend');
-    Route::patch('/pengguna/{user}/reactivate', [AdminUserController::class, 'reactivate'])->name('users.reactivate');
+        Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
+        Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
+        Route::post('/pengguna/admin', [AdminUserController::class, 'storeAdmin'])->name('users.store-admin');
+        Route::patch('/pengguna/{user}/suspend', [AdminUserController::class, 'suspend'])->name('users.suspend');
+        Route::patch('/pengguna/{user}/reactivate', [AdminUserController::class, 'reactivate'])->name('users.reactivate');
 
-    Route::get('/produk', [AdminProductController::class, 'index'])->name('products.index');
-    Route::patch('/produk/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
+        Route::get('/pengaturan', [AdminSettingController::class, 'edit'])->name('settings.edit');
+        Route::patch('/pengaturan', [AdminSettingController::class, 'update'])->name('settings.update');
 
-    Route::get('/permintaan', [AdminDemandController::class, 'index'])->name('demands.index');
-    Route::get('/permintaan/{demand}', [AdminDemandController::class, 'show'])->name('demands.show');
-    Route::patch('/permintaan/{demand}/tutup', [AdminDemandController::class, 'forceClose'])->name('demands.close');
+        Route::get('/cms', [AdminCmsController::class, 'edit'])->name('cms.edit');
+        Route::patch('/cms', [AdminCmsController::class, 'update'])->name('cms.update');
+        Route::post('/cms/reset', [AdminCmsController::class, 'reset'])->name('cms.reset');
+    });
 
-    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders.index');
-    Route::get('/pesanan/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
-    Route::patch('/pesanan/{order}/refund-selesai', [AdminOrderController::class, 'markRefunded'])->name('orders.refunded');
+    Route::middleware('admin.perm:moderation')->group(function (): void {
+        Route::get('/produk', [AdminProductController::class, 'index'])->name('products.index');
+        Route::patch('/produk/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
 
-    Route::get('/transaksi', [AdminTransactionController::class, 'index'])->name('transactions.index');
-    Route::get('/transaksi/pdf', [AdminTransactionController::class, 'pdf'])->name('transactions.pdf');
+        Route::get('/permintaan', [AdminDemandController::class, 'index'])->name('demands.index');
+        Route::get('/permintaan/{demand}', [AdminDemandController::class, 'show'])->name('demands.show');
+        Route::patch('/permintaan/{demand}/tutup', [AdminDemandController::class, 'forceClose'])->name('demands.close');
 
-    Route::get('/pencairan', [AdminPayoutController::class, 'index'])->name('payouts.index');
-    Route::patch('/pencairan/{payout}/setujui', [AdminPayoutController::class, 'approve'])->name('payouts.approve');
-    Route::patch('/pencairan/{payout}/tolak', [AdminPayoutController::class, 'reject'])->name('payouts.reject');
+        Route::get('/laporan', [AdminReportController::class, 'index'])->name('reports.index');
+        Route::get('/laporan/{report}', [AdminReportController::class, 'show'])->name('reports.show');
+        Route::patch('/laporan/{report}/proses', [AdminReportController::class, 'process'])->name('reports.process');
+        Route::patch('/laporan/{report}/tolak', [AdminReportController::class, 'reject'])->name('reports.reject');
+        Route::patch('/laporan/{report}/peringatkan', [AdminReportController::class, 'warn'])->name('reports.warn');
+        Route::patch('/laporan/{report}/tangguhkan', [AdminReportController::class, 'suspend'])->name('reports.suspend');
 
-    Route::get('/sengketa', [AdminDisputeController::class, 'index'])->name('disputes.index');
-    Route::patch('/sengketa/{dispute}/refund', [AdminDisputeController::class, 'resolveRefund'])->name('disputes.refund');
-    Route::patch('/sengketa/{dispute}/tolak', [AdminDisputeController::class, 'reject'])->name('disputes.reject');
+        Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('reviews.index');
+        Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
+    });
 
-    Route::get('/laporan', [AdminReportController::class, 'index'])->name('reports.index');
-    Route::get('/laporan/{report}', [AdminReportController::class, 'show'])->name('reports.show');
-    Route::patch('/laporan/{report}/proses', [AdminReportController::class, 'process'])->name('reports.process');
-    Route::patch('/laporan/{report}/tolak', [AdminReportController::class, 'reject'])->name('reports.reject');
-    Route::patch('/laporan/{report}/peringatkan', [AdminReportController::class, 'warn'])->name('reports.warn');
-    Route::patch('/laporan/{report}/tangguhkan', [AdminReportController::class, 'suspend'])->name('reports.suspend');
+    Route::middleware('admin.perm:finance')->group(function (): void {
+        Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders.index');
+        Route::get('/pesanan/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
+        Route::patch('/pesanan/{order}/refund-selesai', [AdminOrderController::class, 'markRefunded'])->name('orders.refunded');
 
-    Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('reviews.index');
-    Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
+        Route::get('/transaksi', [AdminTransactionController::class, 'index'])->name('transactions.index');
+        Route::get('/transaksi/pdf', [AdminTransactionController::class, 'pdf'])->name('transactions.pdf');
 
-    Route::get('/pengaturan', [AdminSettingController::class, 'edit'])->name('settings.edit');
-    Route::patch('/pengaturan', [AdminSettingController::class, 'update'])->name('settings.update');
+        Route::get('/voucher', [AdminVoucherController::class, 'index'])->name('vouchers.index');
+        Route::post('/voucher', [AdminVoucherController::class, 'store'])->name('vouchers.store');
+        Route::patch('/voucher/{voucher}/toggle', [AdminVoucherController::class, 'toggle'])->name('vouchers.toggle');
+        Route::delete('/voucher/{voucher}', [AdminVoucherController::class, 'destroy'])->name('vouchers.destroy');
 
-    Route::get('/log-audit', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
+        Route::get('/sengketa', [AdminDisputeController::class, 'index'])->name('disputes.index');
+        Route::patch('/sengketa/{dispute}/refund', [AdminDisputeController::class, 'resolveRefund'])->name('disputes.refund');
+        Route::patch('/sengketa/{dispute}/tolak', [AdminDisputeController::class, 'reject'])->name('disputes.reject');
+    });
 });
 
 Route::get('/umkm/{business}', [BusinessController::class, 'show'])->name('businesses.show');

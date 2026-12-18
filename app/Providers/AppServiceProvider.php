@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Services\CmsService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -29,5 +31,11 @@ class AppServiceProvider extends ServiceProvider
                 || $order->user_id === $user->id
                 || ($user->businessProfile !== null && $order->orderBusinesses()->where('business_id', $user->businessProfile->id)->exists()),
         );
+
+        View::composer(['layouts.app', 'layouts.auth', 'layouts.dashboard', 'home', 'catalog.index'], function ($view): void {
+            if (! $view->offsetExists('cms')) {
+                $view->with('cms', app(CmsService::class)->all());
+            }
+        });
     }
 }

@@ -6,7 +6,7 @@
 
 @section('content')
     <div class="grid gap-6 xl:grid-cols-[20rem_1fr]">
-        <form method="POST" action="{{ route('admin.categories.store') }}" class="card h-fit space-y-4 p-5">
+        <form method="POST" action="{{ route('admin.categories.store') }}" class="dash-panel h-fit space-y-4 p-5">
             @csrf
             <h2 class="font-serif text-xl text-forest">Tambah kategori</h2>
 
@@ -29,7 +29,14 @@
             <button type="submit" class="btn-primary w-full">Simpan kategori</button>
         </form>
 
-        <div class="card overflow-hidden">
+        <div class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Daftar Kategori Ekosistem</h2>
+                    <p class="text-xs text-muted">Perubahan nama atau ikon kategori langsung berlaku di Beranda &amp; Katalog.</p>
+                </div>
+                <span class="badge-forest">{{ $categories->count() }} kategori</span>
+            </div>
             <div class="overflow-x-auto">
                 <table class="table-base min-w-[640px]">
                     <thead>

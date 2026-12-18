@@ -96,7 +96,7 @@ class SandboxPaymentController extends Controller
 
             $part->business?->user?->notify(new SystemNotification(
                 'Pembayaran masuk '.$order->code,
-                'Pembayaran via RANAYA Pay (Sandbox) lunas dan dana ditahan di escrow. Silakan proses pesanan.',
+                'Pembayaran via RANAYA Pay (Sandbox) langsung diterima toko Anda (dipotong komisi platform '.number_format((float) $part->platform_fee_percent, 1, ',', '.').'%). Silakan proses pesanan.',
                 route('umkm.orders.show', $order),
                 'check-circle-2',
             ));
@@ -104,6 +104,6 @@ class SandboxPaymentController extends Controller
 
         return redirect()
             ->route('orders.show', $order)
-            ->with('success', 'Pembayaran RANAYA Pay (Sandbox) berhasil. Dana ditahan di escrow hingga pesanan diterima.');
+            ->with('success', 'Pembayaran RANAYA Pay (Sandbox) berhasil langsung ke UMKM mitra. Pesanan siap diproses.');
     }
 }

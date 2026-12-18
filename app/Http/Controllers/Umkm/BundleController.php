@@ -68,6 +68,23 @@ class BundleController extends Controller
             'product_ids' => 'produk dalam paket',
         ]);
 
+        $allowedBusinessIds = [$business->id];
+        if (! empty($validated['partner_business_id'])) {
+            $allowedBusinessIds[] = (int) $validated['partner_business_id'];
+        }
+
+        $selectedProducts = Product::query()
+            ->whereIn('id', array_unique($validated['product_ids']))
+            ->get();
+
+        $invalidProduct = $selectedProducts->first(fn (Product $p): bool => ! in_array($p->business_id, $allowedBusinessIds, true));
+
+        if ($invalidProduct) {
+            return back()->withInput()->withErrors([
+                'product_ids' => 'Produk dari toko lain hanya dapat dimasukkan jika toko tersebut dipilih sebagai Partner Kolaborasi.',
+            ]);
+        }
+
         DB::transaction(function () use ($business, $validated): void {
             $baseSlug = Str::slug($validated['name']) ?: 'paket';
             $slug = $baseSlug.'-'.Str::lower(Str::random(4));

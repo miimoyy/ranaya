@@ -285,6 +285,8 @@ class CartService
 
         if ($voucher->business_id !== null) {
             $items = $items->filter(fn (array $item): bool => $item['product']->business_id === $voucher->business_id);
+        } elseif ($voucher->is_event) {
+            $items = $items->filter(fn (array $item): bool => $voucher->isEligibleForBusiness($item['product']->business_id));
         }
 
         return (float) $items->sum('subtotal');

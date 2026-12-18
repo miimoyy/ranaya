@@ -67,7 +67,7 @@ class SmokePagesTest extends TestCase
             route('umkm.demands.index'),
             route('umkm.demands.show', $demand),
             route('umkm.reviews.index'),
-            route('umkm.wallet.index'),
+            route('umkm.transactions.index'),
             route('umkm.finance.index'),
             route('umkm.settings.edit'),
             route('chat.index'),
@@ -111,10 +111,10 @@ class SmokePagesTest extends TestCase
             route('admin.orders.index'),
             route('admin.orders.show', $order),
             route('admin.transactions.index'),
-            route('admin.payouts.index'),
+            route('admin.vouchers.index'),
             route('admin.disputes.index'),
             route('admin.settings.edit'),
-            route('admin.audit-logs.index'),
+            route('admin.cms.edit'),
         ] as $url) {
             $this->actingAs($admin)->get($url)->assertOk();
         }

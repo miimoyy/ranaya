@@ -300,7 +300,8 @@ function initCountdowns() {
         if (remaining <= 0) {
             element.textContent = 'Waktu habis';
 
-            if (element.dataset.expired !== '1') {
+            // Hanya muat ulang sekali jika countdown baru saja habis saat halaman sedang dibuka
+            if (element.dataset.wasActive === '1' && element.dataset.expired !== '1') {
                 element.dataset.expired = '1';
                 window.setTimeout(() => window.location.reload(), 1200);
             }
@@ -308,6 +309,7 @@ function initCountdowns() {
             return;
         }
 
+        element.dataset.wasActive = '1';
         const totalSeconds = Math.floor(remaining / 1000);
         const days = Math.floor(totalSeconds / 86400);
         const hours = Math.floor((totalSeconds % 86400) / 3600);
@@ -504,7 +506,7 @@ function initRealtimeFilters() {
         const input = event.target;
         const form = input?.closest?.('form[data-realtime-filter]');
         if (!form) return;
-        if (input.matches('select, input[type="checkbox"], input[type="radio"]')) {
+        if (input.matches('select, input[type="checkbox"], input[type="radio"], input[type="date"]')) {
             applyRealtimeSwap(buildFormUrl(form), form.dataset.realtimeTarget);
         }
     });

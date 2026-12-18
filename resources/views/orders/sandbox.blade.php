@@ -24,11 +24,11 @@
                             <h1 class="mt-1 font-serif text-3xl text-white">RANAYA Pay (Sandbox)</h1>
                         </div>
                         <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-amber-200 backdrop-blur">
-                            <x-icon name="shield-check" class="h-3.5 w-3.5" /> Mode Demo &amp; Escrow
+                            <x-icon name="shield-check" class="h-3.5 w-3.5" /> Mode Demo · Langsung ke UMKM
                         </span>
                     </div>
                     <p class="mt-2.5 text-xs leading-relaxed text-ivory/80">
-                        Simulasi gateway pembayaran terpadu (1x bayar untuk seluruh UMKM dalam pesanan ini). Dana ditahan aman di <strong>Escrow RANAYA</strong> sampai Anda menekan <em>Pesanan diterima</em>.
+                        Simulasi gateway pembayaran instan langsung ke UMKM mitra tanpa pencairan tertunda. Dilindungi oleh fitur <strong>Pusat Komplain &amp; Refund RANAYA</strong>.
                     </p>
                 </div>
 
@@ -241,7 +241,7 @@
                 </dl>
                 <p class="mt-5 flex items-start gap-2.5 rounded-2xl bg-sage/50 p-3.5 text-xs leading-relaxed text-forest">
                     <x-icon name="shield-check" class="mt-0.5 h-4 w-4 shrink-0" />
-                    Dana diteruskan ke UMKM hanya setelah Anda mengonfirmasi pesanan diterima.
+                    Pembayaran langsung diteruskan ke UMKM mitra dan tercatat di sistem komisi serta perlindungan refund RANAYA.
                 </p>
             </aside>
         </div>

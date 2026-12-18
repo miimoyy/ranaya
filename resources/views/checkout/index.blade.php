@@ -18,7 +18,7 @@
         <ol class="mt-6 grid grid-cols-3 gap-3 rounded-2xl border border-line bg-white p-4 text-xs">
             <li class="flex items-center gap-2 font-semibold text-forest"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-forest text-[11px] text-ivory">1</span> Produk &amp; Pengiriman</li>
             <li class="flex items-center gap-2 font-semibold text-forest"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[11px] text-forest">2</span> Metode Pembayaran</li>
-            <li class="flex items-center gap-2 text-muted"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-ivory text-[11px] text-muted">3</span> Bayar &amp; Pantau Escrow</li>
+            <li class="flex items-center gap-2 text-muted"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-ivory text-[11px] text-muted">3</span> Bayar Langsung ke UMKM &amp; Pantau</li>
         </ol>
 
         @if ($savedOtherCount > 0)
@@ -214,7 +214,7 @@
                             <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', 'sandbox') === 'sandbox')>
                             <span>
                                 <span class="flex items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="credit-card" class="h-4 w-4 text-forest" /> RANAYA Pay (Sandbox)</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi QRIS / VA / E-Wallet dengan dana ditahan di escrow.</span>
+                                <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi QRIS / VA / E-Wallet langsung ke rekening UMKM mitra.</span>
                             </span>
                         </label>
 
@@ -359,7 +359,7 @@
 
                     <p class="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                         <x-icon name="shield-check" class="mt-0.5 h-4 w-4 shrink-0 text-forest" />
-                        Transaksi diawasi sistem Escrow RANAYA dan riwayat pembayaran tersimpan otomatis.
+                        Transaksi langsung ke UMKM diawasi sistem komplain &amp; refund RANAYA.
                     </p>
                 </div>
             </aside>

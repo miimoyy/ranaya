@@ -33,17 +33,29 @@
     </div>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <section class="card p-5">
-            <h2 class="font-serif text-xl text-forest">6 bulan terakhir</h2>
-            <p class="mt-1 text-xs text-muted">Omzet dari pesanan selesai dibanding pengeluaran manual.</p>
-            <div class="mt-4 h-64">
-                <canvas data-chart="{{ json_encode($chart) }}" aria-label="Grafik omzet dan pengeluaran" role="img"></canvas>
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">6 bulan terakhir</h2>
+                    <p class="text-xs text-muted">Omzet dari pesanan selesai dibanding pengeluaran manual.</p>
+                </div>
+                <span class="badge-forest">Grafik Arus Kas</span>
+            </div>
+            <div class="p-5">
+                <div class="h-64">
+                    <canvas data-chart="{{ json_encode($chart) }}" aria-label="Grafik omzet dan pengeluaran" role="img"></canvas>
+                </div>
             </div>
         </section>
 
-        <section class="card p-5">
-            <h2 class="font-serif text-xl text-forest">Catat transaksi</h2>
-            <form method="POST" action="{{ route('umkm.finance.store') }}" class="mt-4 space-y-4">
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
+                <div>
+                    <h2 class="font-serif text-xl text-forest">Catat transaksi manual</h2>
+                    <p class="text-xs text-muted">Pemasukan offline atau biaya operasional.</p>
+                </div>
+            </div>
+            <form method="POST" action="{{ route('umkm.finance.store') }}" class="space-y-4 p-5">
                 @csrf
                 <div class="grid grid-cols-2 gap-2">
                     <label class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm font-medium has-[:checked]:border-forest has-[:checked]:bg-sage/50">
@@ -81,16 +93,21 @@
         </section>
     </div>
 
-    <section class="card mt-6 overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <h2 class="font-serif text-xl text-forest">Riwayat transaksi manual</h2>
-            <div class="flex gap-2">
-                <a href="{{ route('umkm.finance.pdf', array_filter(['jenis' => $type])) }}" class="btn-outline px-3 py-1 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> PDF</a>
-                <a href="{{ route('umkm.finance.index') }}" class="{{ $type === '' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Semua</a>
-                <a href="{{ route('umkm.finance.index', ['jenis' => 'income']) }}" class="{{ $type === 'income' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Pemasukan</a>
-                <a href="{{ route('umkm.finance.index', ['jenis' => 'expense']) }}" class="{{ $type === 'expense' ? 'border-forest bg-forest text-ivory' : 'border-line bg-white text-charcoal/70' }} rounded-full border px-3 py-1 text-xs font-semibold">Pengeluaran</a>
+    <section class="dash-panel mt-6 overflow-hidden">
+        <div class="dash-header-bar">
+            <div>
+                <h2 class="font-serif text-xl text-forest">Riwayat transaksi manual</h2>
+                <p class="text-xs text-muted">Filter jenis catatan atau ekspor ke laporan PDF.</p>
+            </div>
+            <div id="umkm-finance-pills" class="flex flex-wrap gap-2">
+                <a href="{{ route('umkm.finance.pdf', array_filter(['jenis' => $type])) }}" class="btn-outline px-3 py-1.5 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> PDF</a>
+                <a href="{{ route('umkm.finance.index') }}" data-realtime-link="#umkm-finance-list,#umkm-finance-pills" class="{{ $type === '' ? 'pill-filter-active' : 'pill-filter' }}">Semua</a>
+                <a href="{{ route('umkm.finance.index', ['jenis' => 'income']) }}" data-realtime-link="#umkm-finance-list,#umkm-finance-pills" class="{{ $type === 'income' ? 'pill-filter-active' : 'pill-filter' }}">Pemasukan</a>
+                <a href="{{ route('umkm.finance.index', ['jenis' => 'expense']) }}" data-realtime-link="#umkm-finance-list,#umkm-finance-pills" class="{{ $type === 'expense' ? 'pill-filter-active' : 'pill-filter' }}">Pengeluaran</a>
             </div>
         </div>
+
+        <div id="umkm-finance-list">
 
         @if ($transactions->isEmpty())
             <div class="p-5">
@@ -135,5 +152,6 @@
             </div>
             <div class="p-5">{{ $transactions->links() }}</div>
         @endif
+        </div>
     </section>
 @endsection

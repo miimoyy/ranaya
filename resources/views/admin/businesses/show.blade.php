@@ -11,7 +11,7 @@
 @section('content')
     <div x-data="{ suspend: false, reject: false }" class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-6">
-            <section class="card p-6">
+            <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="flex items-start gap-4">
                         @if ($business->photo)
@@ -148,11 +148,16 @@
         </div>
 
         <aside class="space-y-4">
+            @php
+                $completedPaidParts = $business->orderParts()->where('status', \App\Models\Order::STATUS_COMPLETED)->where('payment_status', \App\Models\OrderBusiness::PAYMENT_PAID);
+                $umkmNetTotal = (float) (clone $completedPaidParts)->sum('seller_net_amount');
+                $umkmFeeTotal = (float) (clone $completedPaidParts)->sum('platform_fee');
+            @endphp
             <div class="card p-5">
-                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Dompet &amp; Escrow UMKM</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Ringkasan Penjualan &amp; Komisi</p>
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-muted">Dana ditahan (Escrow)</dt><dd class="font-semibold text-amber-600">{{ rupiah($business->pending_balance) }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-muted">Saldo siap tarik</dt><dd class="font-semibold text-forest">{{ rupiah($business->available_balance) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Hak bersih diterima</dt><dd class="font-semibold text-forest">{{ rupiah($umkmNetTotal) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Komisi platform tercatat</dt><dd class="font-semibold text-amber-700">{{ rupiah($umkmFeeTotal) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-muted">Rating toko</dt><dd class="text-charcoal">{{ number_format((float) $business->rating_avg, 1, ',', '.') }} ({{ $business->reviews_count }})</dd></div>
                 </dl>
             </div>

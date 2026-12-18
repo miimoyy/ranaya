@@ -11,8 +11,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="RANAYA">
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    @php
+        $cmsFaviconUrl = ! empty($cms['site_favicon_path']) ? Storage::url($cms['site_favicon_path']) : '/icons/favicon-32.png';
+        $cmsLogoUrl = ! empty($cms['site_logo_path']) ? Storage::url($cms['site_logo_path']) : null;
+    @endphp
+    <link rel="icon" href="{{ $cmsFaviconUrl }}" sizes="32x32">
+    <link rel="apple-touch-icon" href="{{ $cmsFaviconUrl }}">
     <title>@yield('title', 'Dashboard') — RANAYA</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +39,6 @@
             $adminBadges = [
                 'pendingBusinesses' => \App\Models\BusinessProfile::query()->where('status', \App\Models\BusinessProfile::STATUS_PENDING)->count(),
                 'openDisputes' => \App\Models\OrderDispute::query()->whereIn('status', [\App\Models\OrderDispute::STATUS_OPEN, \App\Models\OrderDispute::STATUS_SELLER_RESPONDED])->count(),
-                'pendingPayouts' => \App\Models\PayoutRequest::query()->where('status', \App\Models\PayoutRequest::STATUS_PENDING)->count(),
                 'pendingRefunds' => \App\Models\Order::query()->where('refund_status', \App\Models\Order::REFUND_PENDING)->count(),
                 'newReports' => \App\Models\Report::query()->where('status', \App\Models\Report::STATUS_NEW)->count(),
             ];
@@ -59,13 +62,20 @@
     <div x-data="{ sidebar: false }" class="min-h-screen lg:flex">
         <div x-cloak x-show="sidebar" @click="sidebar = false" x-transition.opacity class="fixed inset-0 z-40 bg-forest/40 lg:hidden"></div>
 
-        <aside x-cloak :class="sidebar ? 'translate-x-0' : '-translate-x-full'" class="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-white transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0" aria-label="Navigasi dashboard">
-            <div class="flex h-16 items-center justify-between border-b border-line px-5">
+        <aside x-cloak :class="sidebar ? 'translate-x-0' : '-translate-x-full'" class="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-white/95 backdrop-blur-sm transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0" aria-label="Navigasi dashboard">
+            <div class="flex h-[68px] items-center justify-between border-b border-line px-5">
                 <a href="{{ route('home') }}" class="flex items-center gap-2.5">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory">
-                        <x-icon name="leaf" class="h-[18px] w-[18px]" />
-                    </span>
-                    <span class="font-serif text-2xl text-forest">RANAYA</span>
+                    @if ($cmsLogoUrl)
+                        <img src="{{ $cmsLogoUrl }}" alt="RANAYA" class="h-9 w-9 rounded-xl object-contain bg-ivory p-0.5 border border-line" />
+                    @else
+                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-ivory shadow-sm">
+                            <x-icon name="leaf" class="h-[18px] w-[18px]" />
+                        </span>
+                    @endif
+                    <div class="leading-none">
+                        <span class="block font-serif text-2xl text-forest">RANAYA</span>
+                        <span class="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.2em] text-amber-700">{{ $isAdmin ? 'Admin Control Tower' : 'Ruang Usaha UMKM' }}</span>
+                    </div>
                 </a>
                 <button type="button" @click="sidebar = false" class="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-forest/5 lg:hidden" aria-label="Tutup menu">
                     <x-icon name="x" class="h-5 w-5" />
@@ -77,28 +87,42 @@
                     <p class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Control Tower</p>
                     <nav class="flex flex-col gap-1">
                         <x-sidebar-link route="admin.dashboard" icon="layout-dashboard" active="admin.dashboard">Ringkasan</x-sidebar-link>
-                        <x-sidebar-link route="admin.businesses.index" icon="store" active="admin.businesses.*" :badge="$adminBadges['pendingBusinesses'] ?? 0">Verifikasi UMKM</x-sidebar-link>
-                        <x-sidebar-link route="admin.disputes.index" icon="alert-triangle" active="admin.disputes.*" :badge="$adminBadges['openDisputes'] ?? 0" badge-tone="red">Sengketa Pesanan</x-sidebar-link>
-                        <x-sidebar-link route="admin.payouts.index" icon="banknote" active="admin.payouts.*" :badge="$adminBadges['pendingPayouts'] ?? 0">Pencairan Dana</x-sidebar-link>
-                        <x-sidebar-link route="admin.reports.index" icon="flag" active="admin.reports.*" :badge="$adminBadges['newReports'] ?? 0">Laporan</x-sidebar-link>
+                        @if ($user->hasAdminPermission('verification'))
+                            <x-sidebar-link route="admin.businesses.index" icon="store" active="admin.businesses.*" :badge="$adminBadges['pendingBusinesses'] ?? 0">Verifikasi UMKM</x-sidebar-link>
+                        @endif
+                        @if ($user->hasAdminPermission('finance'))
+                            <x-sidebar-link route="admin.disputes.index" icon="alert-triangle" active="admin.disputes.*" :badge="$adminBadges['openDisputes'] ?? 0" badge-tone="red">Sengketa &amp; Refund</x-sidebar-link>
+                        @endif
+                        @if ($user->hasAdminPermission('moderation'))
+                            <x-sidebar-link route="admin.reports.index" icon="flag" active="admin.reports.*" :badge="$adminBadges['newReports'] ?? 0">Laporan</x-sidebar-link>
+                        @endif
                     </nav>
 
                     <p class="mt-5 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Operasional &amp; Katalog</p>
                     <nav class="flex flex-col gap-1">
-                        <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*" :badge="$adminBadges['pendingRefunds'] ?? 0" badge-tone="red">Pesanan &amp; Refund</x-sidebar-link>
-                        <x-sidebar-link route="admin.transactions.index" icon="history" active="admin.transactions.*">Transaksi</x-sidebar-link>
-                        <x-sidebar-link route="admin.demands.index" icon="clipboard-list" active="admin.demands.*">Permintaan</x-sidebar-link>
-                        <x-sidebar-link route="admin.categories.index" icon="tag" active="admin.categories.*">Kategori</x-sidebar-link>
-                        <x-sidebar-link route="admin.products.index" icon="package" active="admin.products.*">Moderasi Produk</x-sidebar-link>
-                        <x-sidebar-link route="admin.reviews.index" icon="star" active="admin.reviews.*">Ulasan</x-sidebar-link>
+                        @if ($user->hasAdminPermission('finance'))
+                            <x-sidebar-link route="admin.orders.index" icon="receipt" active="admin.orders.*" :badge="$adminBadges['pendingRefunds'] ?? 0" badge-tone="red">Pesanan &amp; Refund</x-sidebar-link>
+                            <x-sidebar-link route="admin.transactions.index" icon="history" active="admin.transactions.*">Transaksi</x-sidebar-link>
+                            <x-sidebar-link route="admin.vouchers.index" icon="sparkles" active="admin.vouchers.*">Event Tahunan</x-sidebar-link>
+                        @endif
+                        @if ($user->hasAdminPermission('moderation'))
+                            <x-sidebar-link route="admin.demands.index" icon="clipboard-list" active="admin.demands.*">Permintaan</x-sidebar-link>
+                            <x-sidebar-link route="admin.products.index" icon="package" active="admin.products.*">Moderasi Produk</x-sidebar-link>
+                            <x-sidebar-link route="admin.reviews.index" icon="star" active="admin.reviews.*">Ulasan</x-sidebar-link>
+                        @endif
+                        @if ($user->hasAdminPermission('super'))
+                            <x-sidebar-link route="admin.categories.index" icon="tag" active="admin.categories.*">Kategori</x-sidebar-link>
+                        @endif
                     </nav>
 
-                    <p class="mt-5 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Sistem &amp; Tata Kelola</p>
-                    <nav class="flex flex-col gap-1">
-                        <x-sidebar-link route="admin.users.index" icon="users" active="admin.users.*">Pengguna &amp; Admin</x-sidebar-link>
-                        <x-sidebar-link route="admin.settings.edit" icon="settings" active="admin.settings.*">Pengaturan Platform</x-sidebar-link>
-                        <x-sidebar-link route="admin.audit-logs.index" icon="shield-check" active="admin.audit-logs.*">Log Audit</x-sidebar-link>
-                    </nav>
+                    @if ($user->hasAdminPermission('super'))
+                        <p class="mt-5 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">CMS &amp; Tata Kelola</p>
+                        <nav class="flex flex-col gap-1">
+                            <x-sidebar-link route="admin.cms.edit" icon="sparkles" active="admin.cms.*">Content Management System</x-sidebar-link>
+                            <x-sidebar-link route="admin.users.index" icon="users" active="admin.users.*">Pengguna &amp; Admin</x-sidebar-link>
+                            <x-sidebar-link route="admin.settings.edit" icon="settings" active="admin.settings.*">Komisi &amp; Pengaturan</x-sidebar-link>
+                        </nav>
+                    @endif
                 @else
                     <p class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Ringkasan</p>
                     <nav class="flex flex-col gap-1">
@@ -123,8 +147,7 @@
 
                     <p class="mt-5 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Keuangan &amp; Toko</p>
                     <nav class="flex flex-col gap-1">
-                        <x-sidebar-link route="umkm.wallet.index" icon="banknote" active="umkm.wallet.*">Dompet &amp; Pencairan</x-sidebar-link>
-                        <x-sidebar-link route="umkm.transactions.index" icon="history" active="umkm.transactions.*">Riwayat Transaksi</x-sidebar-link>
+                        <x-sidebar-link route="umkm.transactions.index" icon="history" active="umkm.transactions.*">Riwayat &amp; Komisi</x-sidebar-link>
                         <x-sidebar-link route="umkm.finance.index" icon="wallet" active="umkm.finance.*">Keuangan</x-sidebar-link>
                         <x-sidebar-link route="umkm.settings.edit" icon="settings" active="umkm.settings.*">Pengaturan</x-sidebar-link>
                     </nav>
@@ -158,16 +181,23 @@
             </div>
         </aside>
 
-        <div class="min-w-0 flex-1">
-            <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-ivory/90 px-5 backdrop-blur sm:px-8">
-                <button type="button" @click="sidebar = true" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest lg:hidden" aria-label="Buka menu">
+        <div class="min-w-0 flex-1 bg-gradient-to-br from-ivory via-ivory to-sage/20">
+            <header class="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-line/90 bg-white/85 px-5 backdrop-blur-md sm:px-8">
+                <button type="button" @click="sidebar = true" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-forest shadow-xs lg:hidden" aria-label="Buka menu">
                     <x-icon name="menu" class="h-5 w-5" />
                 </button>
                 <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-semibold text-charcoal">@yield('heading', 'Dashboard')</p>
+                    <div class="flex items-center gap-2">
+                        <h1 class="truncate font-serif text-lg text-forest sm:text-xl">@yield('heading', 'Dashboard')</h1>
+                        <span class="hidden rounded-full bg-sage/70 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-forest md:inline-flex">{{ $isAdmin ? 'Admin' : 'UMKM' }}</span>
+                    </div>
                     <p class="hidden truncate text-xs text-muted sm:block">@yield('subheading', 'Kelola usaha Anda dalam satu tempat.')</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="hidden items-center gap-1.5 rounded-xl border border-line bg-ivory/70 px-3 py-1.5 text-xs font-medium text-muted xl:inline-flex">
+                        <x-icon name="calendar" class="h-3.5 w-3.5 text-forest" />
+                        {{ now()->translatedFormat('d M Y') }}
+                    </span>
                     <x-notification-bell />
                     <div class="hidden items-center gap-2 sm:flex">
                         @yield('actions')
@@ -198,6 +228,17 @@
                             <p class="font-semibold">Akun usaha belum terverifikasi.</p>
                             <p class="mt-0.5 leading-relaxed">Admin akan memeriksa profil usaha Anda. Setelah disetujui, Anda bisa menambah produk dan mengirim penawaran.</p>
                         </div>
+                    </div>
+                @elseif (! $isAdmin && $business && $business->is_on_holiday)
+                    <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-amber-800">
+                        <div class="flex items-start gap-3">
+                            <x-icon name="calendar" class="mt-0.5 h-[18px] w-[18px] shrink-0" />
+                            <div>
+                                <p class="font-semibold">Mode Toko Libur sedang aktif.</p>
+                                <p class="mt-0.5 text-xs leading-relaxed">Produk dan checkout toko Anda sementara disembunyikan dari pembeli. {{ $business->holiday_note }}</p>
+                            </div>
+                        </div>
+                        <a href="{{ route('umkm.settings.edit') }}" class="btn-outline bg-white px-3 py-1.5 text-xs">Kelola Mode Libur</a>
                     </div>
                 @endif
 

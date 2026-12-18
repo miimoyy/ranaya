@@ -5,8 +5,9 @@
 @section('subheading', 'Permintaan customer yang cocok dengan kategori dan kota usaha Anda.')
 
 @section('content')
-    <div class="mb-5 rounded-xl border border-line bg-white px-4 py-3 text-xs leading-relaxed text-muted">
-        Matching memakai kategori usaha <span class="font-semibold text-charcoal">{{ $business->category?->name ?? '—' }}</span> dan kota <span class="font-semibold text-charcoal">{{ $business->city }}</span>. Tidak ada skor otomatis — customer memilih berdasarkan harga, estimasi, dan catatan Anda.
+    <div class="dash-panel mb-5 flex items-center gap-3 px-4 py-3.5 text-xs leading-relaxed text-muted">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sage text-forest"><x-icon name="clipboard-list" class="h-4 w-4" /></span>
+        <p>Matching memakai kategori usaha <span class="font-semibold text-charcoal">{{ $business->category?->name ?? '—' }}</span> dan kota <span class="font-semibold text-charcoal">{{ $business->city }}</span>. Tidak ada skor otomatis — customer memilih berdasarkan harga, estimasi, dan catatan Anda.</p>
     </div>
 
     @if ($demands->isEmpty())
@@ -15,7 +16,7 @@
         <div class="space-y-4">
             @foreach ($demands as $demand)
                 @php $myOffer = $myOffers->get($demand->id); @endphp
-                <a href="{{ route('umkm.demands.show', $demand) }}" class="card block p-5 transition-colors hover:border-forest/25">
+                <a href="{{ route('umkm.demands.show', $demand) }}" class="dash-panel-hover block p-5">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div>
                             <div class="flex flex-wrap items-center gap-2">

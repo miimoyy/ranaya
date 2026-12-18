@@ -17,6 +17,10 @@ class OrderDispute extends Model
 
     public const STATUS_CLOSED = 'closed';
 
+    public const REFUND_METHOD_BANK = 'bank_transfer';
+
+    public const REFUND_METHOD_EWALLET = 'ewallet';
+
     protected $fillable = [
         'order_id',
         'order_business_id',
@@ -26,6 +30,11 @@ class OrderDispute extends Model
         'description',
         'evidence_path',
         'resolution_type',
+        'refund_amount',
+        'refund_method',
+        'refund_provider',
+        'refund_account_number',
+        'refund_account_holder',
         'status',
         'seller_response',
         'admin_note',
@@ -36,6 +45,7 @@ class OrderDispute extends Model
     protected function casts(): array
     {
         return [
+            'refund_amount' => 'decimal:2',
             'resolved_at' => 'datetime',
         ];
     }
@@ -107,5 +117,19 @@ class OrderDispute extends Model
             self::STATUS_RESOLVED_REJECTED => 'red',
             default => 'amber',
         };
+    }
+
+    public function refundMethodLabel(): string
+    {
+        return match ($this->refund_method) {
+            self::REFUND_METHOD_EWALLET => 'E-Wallet',
+            self::REFUND_METHOD_BANK => 'Transfer Bank',
+            default => 'Pengembalian Manual',
+        };
+    }
+
+    public function hasRefundDestination(): bool
+    {
+        return filled($this->refund_provider) && filled($this->refund_account_number);
     }
 }

@@ -51,56 +51,78 @@
         ])->filter(fn ($item) => $item['count'] > 0);
     @endphp
 
-    <section class="reveal mb-6 rounded-2xl border border-line bg-white p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="font-serif text-xl text-forest">Prioritas kerja hari ini</h2>
-                <p class="text-xs text-muted">Antrean operasional yang perlu segera ditindaklanjuti.</p>
+    <section class="dash-hero reveal mb-6">
+        <div class="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-amber/20 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-12 left-1/3 h-40 w-40 rounded-full bg-sage/10 blur-2xl"></div>
+        <div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div class="max-w-2xl">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full bg-amber px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-forest-800">{{ $business->category?->name ?? 'UMKM Bogor' }}</span>
+                    <span class="rounded-full bg-white/10 px-3 py-0.5 text-[11px] font-semibold text-ivory/90 ring-1 ring-white/15">{{ $business->is_on_holiday ? 'Mode Libur Aktif' : ($business->isApproved() ? 'Toko Aktif Berjualan' : $business->statusLabel()) }}</span>
+                </div>
+                <h2 class="mt-3 font-serif text-2xl leading-tight text-white sm:text-3xl">{{ $business->name }}</h2>
+                <p class="mt-1.5 text-xs leading-relaxed text-ivory/80 sm:text-sm">Pantau antrean operasional harian, omzet langsung tanpa penahanan saldo, stok menipis, serta peluang kolaborasi dan permintaan pelanggan.</p>
             </div>
-            @if ($tasks['availableBalance'] > 0)
-                <a href="{{ route('umkm.wallet.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-forest/20 bg-sage/50 px-3.5 py-2 text-xs font-semibold text-forest hover:bg-sage">
-                    <x-icon name="wallet" class="h-4 w-4" />
-                    Saldo siap tarik: {{ rupiah($tasks['availableBalance']) }}
+            <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
+                <div>
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-amber-200">Hak Bersih Bulan Ini</p>
+                    <p class="mt-0.5 font-serif text-2xl text-white tabular-nums">{{ rupiah($tasks['monthNetRevenue']) }}</p>
+                    <p class="text-[11px] text-ivory/75">Komisi platform {{ number_format($tasks['platformFeePercent'], 1, ',', '.') }}%</p>
+                </div>
+                <a href="{{ route('umkm.transactions.index') }}" class="rounded-xl bg-amber px-3.5 py-2 text-xs font-bold text-forest-800 transition hover:bg-amber-300">
+                    Rincian &amp; PDF →
                 </a>
-            @endif
+            </div>
         </div>
-
-        @if ($urgentActions->isEmpty())
-            <div class="mt-4 flex items-center gap-2.5 rounded-xl bg-sage/50 px-4 py-3 text-xs font-medium text-forest">
-                <x-icon name="check-circle-2" class="h-4 w-4 shrink-0" />
-                Semua pesanan, chat, ulasan, dan komplain sudah tertangani. Anda bisa meninjau Analitik Usaha di bawah.
-            </div>
-        @else
-            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                @foreach ($urgentActions as $action)
-                    <a href="{{ $action['route'] }}" class="flex items-center justify-between gap-3 rounded-xl border border-line p-3.5 transition hover:border-forest/30 hover:bg-ivory/70">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {{ $action['tone'] === 'red' ? 'bg-red-50 text-red-600' : ($action['tone'] === 'amber' ? 'bg-amber/15 text-amber-600' : 'bg-sage text-forest') }}">
-                                <x-icon :name="$action['icon']" class="h-4 w-4" />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate text-sm font-semibold text-charcoal">{{ $action['label'] }}</p>
-                                <p class="truncate text-xs text-muted">{{ $action['hint'] }}</p>
-                            </div>
-                        </div>
-                        <span class="rounded-full bg-forest px-2.5 py-0.5 text-xs font-bold text-ivory">{{ $action['count'] }}</span>
-                    </a>
-                @endforeach
-            </div>
-        @endif
     </section>
 
-    <div class="reveal mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section class="dash-panel reveal mb-6 overflow-hidden">
+        <div class="dash-header-bar">
+            <div>
+                <h2 class="font-serif text-xl text-forest">Prioritas kerja hari ini</h2>
+                <p class="text-xs text-muted">Antrean operasional yang perlu segera ditindaklanjuti agar performa toko optimal.</p>
+            </div>
+            <span class="badge-forest">{{ $urgentActions->sum('count') }} tugas aktif</span>
+        </div>
+
+        <div class="p-5">
+            @if ($urgentActions->isEmpty())
+                <div class="flex items-center gap-3 rounded-xl border border-forest/15 bg-sage/50 px-4 py-3.5 text-xs font-medium text-forest">
+                    <x-icon name="check-circle-2" class="h-4 w-4 shrink-0" />
+                    Semua pesanan, chat, ulasan, dan komplain sudah tertangani. Anda bisa meninjau Analitik Usaha di bawah.
+                </div>
+            @else
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    @foreach ($urgentActions as $action)
+                        <a href="{{ $action['route'] }}" class="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-ivory/40 p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-forest/35 hover:bg-white hover:shadow-sm">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $action['tone'] === 'red' ? 'bg-red-50 text-red-600 ring-1 ring-red-200' : ($action['tone'] === 'amber' ? 'bg-amber/15 text-amber-700 ring-1 ring-amber/25' : 'bg-sage text-forest ring-1 ring-forest/10') }}">
+                                    <x-icon :name="$action['icon']" class="h-[18px] w-[18px]" />
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold text-charcoal group-hover:text-forest">{{ $action['label'] }}</p>
+                                    <p class="truncate text-xs text-muted">{{ $action['hint'] }}</p>
+                                </div>
+                            </div>
+                            <span class="rounded-full bg-forest px-2.5 py-0.5 text-xs font-bold text-ivory tabular-nums">{{ $action['count'] }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </section>
+
+    <div class="reveal mb-6 flex flex-col gap-4 rounded-2xl border border-forest/15 bg-gradient-to-r from-sage/50 via-white to-ivory p-5 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-start gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-forest">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest text-amber-300 shadow-xs">
                 <x-icon name="sparkles" class="h-5 w-5" />
             </span>
             <div>
                 <p class="flex flex-wrap items-center gap-2 font-semibold text-forest">Analitik Usaha <x-badge tone="sage">Otomatis</x-badge></p>
-                <p class="mt-1 text-sm leading-relaxed text-muted">Ringkasan stok menipis, performa produk, prakiraan kebutuhan stok, dan saran bundling dihitung langsung dari pesanan lunas dan selesai.</p>
+                <p class="mt-1 text-xs leading-relaxed text-muted sm:text-sm">Ringkasan stok menipis, performa produk, prakiraan kebutuhan stok, dan saran bundling dihitung langsung dari pesanan lunas dan selesai.</p>
             </div>
         </div>
-        <p class="shrink-0 text-xs text-muted">Diperbarui setiap halaman dibuka</p>
+        <span class="shrink-0 rounded-full border border-line bg-white px-3 py-1 text-[11px] font-medium text-muted">Diperbarui real-time setiap dibuka</span>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -111,26 +133,27 @@
     </div>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <section class="card p-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
                 <div>
                     <h2 class="font-serif text-xl text-forest">Tren omzet</h2>
-                    <p class="mt-1 text-xs text-muted">14 hari terakhir dari pesanan yang selesai.</p>
+                    <p class="mt-0.5 text-xs text-muted">14 hari terakhir dari pesanan yang selesai.</p>
                 </div>
                 <a href="{{ route('umkm.finance.index') }}" class="link text-xs">Catatan keuangan</a>
             </div>
-            <div class="mt-4 h-64">
-                <canvas data-chart="{{ json_encode($chart) }}" aria-label="Grafik omzet 14 hari terakhir" role="img"></canvas>
+            <div class="p-5">
+                <div class="h-64">
+                    <canvas data-chart="{{ json_encode($chart) }}" aria-label="Grafik omzet 14 hari terakhir" role="img"></canvas>
+                </div>
             </div>
         </section>
 
-        <section class="card p-5">
-            <div class="flex items-center justify-between gap-3">
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
                 <h2 class="font-serif text-xl text-forest">Peringatan dini</h2>
-                <div class="flex items-center gap-2">
-                    <x-badge tone="amber">{{ count($data['warnings']) }}</x-badge>
-                </div>
+                <x-badge tone="amber">{{ count($data['warnings']) }}</x-badge>
             </div>
+            <div class="p-5">
 
             @if (empty($data['warnings']))
                 <div class="mt-4 flex items-start gap-3 rounded-xl bg-sage/60 p-4 text-sm text-forest">
@@ -152,15 +175,17 @@
                     @endforeach
                 </ul>
             @endif
+            </div>
         </section>
     </div>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-2">
-        <section class="card p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
                 <h2 class="font-serif text-xl text-forest">Prediksi stok</h2>
                 <span class="text-xs text-muted">Rata-rata 7 hari</span>
             </div>
+            <div class="p-5">
 
             @if (empty($data['stockPredictions']))
                 <p class="mt-4 text-sm text-muted">Belum ada produk aktif untuk diprediksi.</p>
@@ -196,13 +221,15 @@
                     </table>
                 </div>
             @endif
+            </div>
         </section>
 
-        <section class="card p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+        <section class="dash-panel overflow-hidden">
+            <div class="dash-header-bar">
                 <h2 class="font-serif text-xl text-forest">Produk laku vs mati</h2>
                 <span class="text-xs text-muted">30 hari terakhir</span>
             </div>
+            <div class="p-5">
 
             @if (empty($data['productPerformance']))
                 <p class="mt-4 text-sm text-muted">Belum ada produk untuk dianalisis.</p>
@@ -219,11 +246,12 @@
                     @endforeach
                 </ul>
             @endif
+            </div>
         </section>
     </div>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-3">
-        <section class="card p-5">
+        <section class="dash-panel p-5">
             <h2 class="font-serif text-xl text-forest">Produk terlaris</h2>
             @if ($data['topProducts']->isEmpty())
                 <p class="mt-4 text-sm text-muted">Belum ada penjualan selesai.</p>
@@ -244,7 +272,7 @@
             @endif
         </section>
 
-        <section class="card p-5">
+        <section class="dash-panel p-5">
             <h2 class="font-serif text-xl text-forest">Prakiraan penjualan</h2>
             <p class="mt-1 text-xs text-muted">Perkiraan permintaan berdasarkan riwayat pesanan selesai dan lunas.</p>
             @if (empty($data['salesForecast']))
@@ -261,7 +289,7 @@
             @endif
         </section>
 
-        <section class="card p-5">
+        <section class="dash-panel p-5">
             <h2 class="font-serif text-xl text-forest">Saran bundling</h2>
             <p class="mt-1 text-xs text-muted">Produk yang sering dibeli bersamaan.</p>
             @if (empty($data['bundles']))
@@ -280,24 +308,24 @@
     </div>
 
     <div class="mt-6 grid gap-4 sm:grid-cols-3">
-        <a href="{{ route('umkm.demands.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+        <a href="{{ route('umkm.demands.index') }}" class="dash-panel-hover flex items-center justify-between gap-3 p-5">
             <div>
                 <p class="text-sm font-semibold text-forest">Permintaan masuk</p>
                 <p class="mt-1 text-xs text-muted">{{ $data['openDemands'] }} permintaan cocok</p>
             </div>
             <x-icon name="clipboard-list" class="h-5 w-5 text-forest" />
         </a>
-        <a href="{{ route('umkm.orders.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+        <a href="{{ route('umkm.orders.index') }}" class="dash-panel-hover flex items-center justify-between gap-3 p-5">
             <div>
                 <p class="text-sm font-semibold text-forest">Pesanan</p>
                 <p class="mt-1 text-xs text-muted">{{ $data['pendingOrders'] }} perlu ditindaklanjuti</p>
             </div>
             <x-icon name="receipt" class="h-5 w-5 text-forest" />
         </a>
-        <a href="{{ route('umkm.finance.index') }}" class="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-forest/25">
+        <a href="{{ route('umkm.finance.index') }}" class="dash-panel-hover flex items-center justify-between gap-3 p-5">
             <div>
                 <p class="text-sm font-semibold text-forest">Keuangan</p>
-                <p class="mt-1 text-xs text-muted">Catat pemasukan & pengeluaran</p>
+                <p class="mt-1 text-xs text-muted">Catat pemasukan &amp; pengeluaran</p>
             </div>
             <x-icon name="wallet" class="h-5 w-5 text-forest" />
         </a>

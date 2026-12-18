@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Voucher extends Model
 {
@@ -18,8 +19,12 @@ class Voucher extends Model
 
     protected $fillable = [
         'business_id',
+        'is_event',
         'code',
         'name',
+        'event_title',
+        'event_tagline',
+        'event_badge',
         'type',
         'value',
         'min_order',
@@ -34,6 +39,7 @@ class Voucher extends Model
     protected function casts(): array
     {
         return [
+            'is_event' => 'boolean',
             'value' => 'decimal:2',
             'min_order' => 'decimal:2',
             'max_discount' => 'decimal:2',
@@ -48,6 +54,31 @@ class Voucher extends Model
     public function business(): BelongsTo
     {
         return $this->belongsTo(BusinessProfile::class, 'business_id');
+    }
+
+    public function participatingBusinesses(): BelongsToMany
+    {
+        return $this->belongsToMany(BusinessProfile::class, 'event_voucher_participants', 'voucher_id', 'business_id')
+            ->withTimestamps();
+    }
+
+    public function isEligibleForBusiness(int $businessId): bool
+    {
+        if ($this->business_id !== null) {
+            return $this->business_id === $businessId;
+        }
+
+        if (! $this->is_event) {
+            return true;
+        }
+
+        $participantIds = $this->participatingBusinesses()->pluck('business_profiles.id')->all();
+
+        if ($participantIds === []) {
+            return true;
+        }
+
+        return in_array($businessId, $participantIds, true);
     }
 
     public function isAvailable(): bool

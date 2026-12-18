@@ -10,7 +10,7 @@
             ->union($partnerProducts->mapWithKeys(fn ($p) => [$p->id => (float) $p->price]));
     @endphp
     <div class="grid gap-6 xl:grid-cols-[24rem_1fr]">
-        <form method="POST" action="{{ route('umkm.bundles.store') }}" class="card h-fit space-y-4 p-5" x-data="{
+        <form method="POST" action="{{ route('umkm.bundles.store') }}" class="dash-panel h-fit space-y-4 p-5" x-data="{
             prices: @js($priceMap),
             selected: @js(array_map('strval', old('product_ids', []))),
             bundlePrice: {{ (float) old('bundle_price', 150000) }},
@@ -98,7 +98,7 @@
             @else
                 <div class="grid gap-4 sm:grid-cols-2">
                     @foreach ($bundles as $bundle)
-                        <article class="card flex flex-col justify-between p-5">
+                        <article class="dash-panel-hover flex flex-col justify-between p-5">
                             <div>
                                 <div class="flex items-center justify-between gap-2">
                                     <x-badge :tone="$bundle->is_active ? 'forest' : 'neutral'">{{ $bundle->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge>

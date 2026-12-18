@@ -15,7 +15,7 @@
         <div class="space-y-4">
             @foreach ($orders as $order)
                 @php $part = $order->orderBusinesses->firstWhere('business_id', $business->id); @endphp
-                <article class="card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                <article class="dash-panel flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <a href="{{ route('umkm.orders.show', $order) }}" class="font-semibold text-forest hover:underline">{{ $order->code }}</a>
