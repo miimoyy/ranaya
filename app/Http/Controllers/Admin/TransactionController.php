@@ -94,10 +94,13 @@ class TransactionController extends Controller
         $completedRevenue = $orderIds->isEmpty()
             ? 0.0
             : (float) OrderItem::query()
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
                 ->join('order_businesses', function ($join): void {
                     $join->on('order_businesses.order_id', '=', 'order_items.order_id')
                         ->on('order_businesses.business_id', '=', 'order_items.business_id');
                 })
+                ->where('orders.is_sandbox', false)
+                ->where('orders.payment_method', '!=', 'sandbox')
                 ->whereIn('order_items.order_id', $orderIds)
                 ->where('order_businesses.status', Order::STATUS_COMPLETED)
                 ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID)

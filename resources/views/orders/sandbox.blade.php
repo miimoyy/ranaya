@@ -80,7 +80,7 @@
                         <input type="hidden" name="outcome" :value="clickedOutcome">
 
                         <div>
-                            <p class="label">1. Pilih kanal pembayaran sandbox</p>
+                            <p class="label">1. Pilih kanal pembayaran sandbox (Mode demo — tanpa pembayaran asli)</p>
                             <div class="mt-2.5 grid gap-3 sm:grid-cols-2">
                                 @foreach ($channels as $key => $info)
                                     @php

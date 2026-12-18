@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BusinessProfile;
+use App\Models\Product;
 use App\Models\Review;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +36,20 @@ class ReviewController extends Controller
 
     public function destroy(Review $review): RedirectResponse
     {
+        $businessId = $review->business_id;
+        $productId = $review->product_id;
+
         $review->delete();
+
+        BusinessProfile::query()->find($businessId)?->syncCachedMetrics();
+
+        if ($productId !== null) {
+            $product = Product::query()->find($productId);
+            if ($product) {
+                $avg = Review::query()->where('product_id', $productId)->avg('rating');
+                $product->update(['rating_avg' => $avg !== null ? round((float) $avg, 2) : 0]);
+            }
+        }
 
         return back()->with('success', 'Ulasan dihapus.');
     }

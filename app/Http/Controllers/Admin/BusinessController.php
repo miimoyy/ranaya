@@ -9,6 +9,7 @@ use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class BusinessController extends Controller
@@ -46,13 +47,34 @@ class BusinessController extends Controller
 
     public function approve(BusinessProfile $business): RedirectResponse
     {
-        $business->update([
+        $updates = [
             'status' => BusinessProfile::STATUS_APPROVED,
             'rejection_reason' => null,
             'suspension_reason' => null,
             'suspended_at' => null,
-            'approved_at' => now(),
-        ]);
+            'approved_at' => $business->approved_at ?? now(),
+        ];
+
+        $pending = $business->pending_profile_changes ?? [];
+
+        if (is_array($pending) && $pending !== []) {
+            foreach (['name', 'category_id', 'payment_provider', 'payment_account_number', 'payment_account_holder'] as $field) {
+                if (array_key_exists($field, $pending)) {
+                    $updates[$field] = $pending[$field];
+                }
+            }
+
+            if (! empty($pending['payment_qris_image'])) {
+                if ($business->payment_qris_image && $business->payment_qris_image !== $pending['payment_qris_image']) {
+                    Storage::disk('public')->delete($business->payment_qris_image);
+                }
+                $updates['payment_qris_image'] = $pending['payment_qris_image'];
+            }
+
+            $updates['pending_profile_changes'] = null;
+        }
+
+        $business->update($updates);
 
         $business->user?->notify(new SystemNotification(
             'Usaha Anda sudah diverifikasi',

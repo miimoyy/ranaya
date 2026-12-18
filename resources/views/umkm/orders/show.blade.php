@@ -116,22 +116,42 @@
                                 @endif
                             @endforeach
 
-                            @if ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_PENDING && $businessHasRefundPart)
+                            @foreach ($disputes as $dispute)
+                                <div class="rounded-xl border border-amber-200 bg-white p-3 text-xs">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="font-semibold text-charcoal">{{ $dispute->reasonLabel() }} · Solusi: {{ $dispute->resolution_type === 'refund' ? 'Refund' : 'Ganti barang' }}</span>
+                                        <x-badge :tone="$dispute->statusColor()">{{ $dispute->statusLabel() }}</x-badge>
+                                    </div>
+                                    <p class="mt-1.5 text-charcoal/80">{{ $dispute->description }}</p>
+                                    @if ($dispute->status === \App\Models\OrderDispute::STATUS_RESOLVED_REFUND && $dispute->reason !== 'barang_rusak')
+                                        @if ($dispute->return_received_at === null)
+                                            <form method="POST" action="{{ route('umkm.orders.disputes.return-received', [$order, $dispute]) }}" class="mt-2">
+                                                @csrf
+                                                <button type="submit" class="btn-outline px-3 py-1.5 text-xs">Tandai Barang Retur Diterima &amp; Kembalikan Stok</button>
+                                            </form>
+                                        @else
+                                            <p class="mt-2 text-forest">Barang retur diterima kembali ({{ $dispute->return_received_at->translatedFormat('d M Y, H:i') }}) — stok telah dikembalikan.</p>
+                                        @endif
+                                    @endif
+                                </div>
+                            @endforeach
+
+                            @if ((float) $part->refund_due > 0 && $part->refund_status === \App\Models\Order::REFUND_PENDING)
                                 <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
-                                    <p class="font-bold">Kewajiban Pengembalian Dana ke Customer: {{ rupiah($order->refund_due) }}</p>
+                                    <p class="font-bold">Kewajiban Pengembalian Dana Bagian Anda: {{ rupiah($part->refund_due) }}</p>
                                     <p class="mt-1 leading-relaxed">Karena pembayaran langsung masuk ke toko Anda, silakan transfer pengembalian dana ke rekening/e-wallet tujuan customer lalu catat nomor referensinya di bawah.</p>
                                     <form method="POST" action="{{ route('umkm.orders.refunded', $order) }}" class="mt-3 flex flex-wrap gap-2">
                                         @csrf
                                         @method('PATCH')
                                         <input type="text" name="refund_reference" class="input flex-1 bg-white py-1.5 text-xs" placeholder="Nomor referensi / catatan transfer (opsional)">
-                                        <button type="submit" class="btn-primary shrink-0 px-3.5 py-2 text-xs">Tandai Refund Sudah Ditransfer</button>
+                                        <button type="submit" class="btn-primary shrink-0 px-3.5 py-2 text-xs">Tandai Refund Bagian Ini Selesai</button>
                                     </form>
                                 </div>
-                            @elseif ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_REFUNDED && $businessHasRefundPart)
+                            @elseif ((float) $part->refunded_amount > 0 && $part->refund_status === \App\Models\Order::REFUND_REFUNDED)
                                 <div class="rounded-xl border border-forest/20 bg-sage/40 p-3 text-xs text-forest">
-                                    <strong>Refund {{ rupiah($order->refund_due) }} selesai ditransfer</strong>
-                                    @if ($order->refund_reference)
-                                        (Ref: <span class="font-mono">{{ $order->refund_reference }}</span>)
+                                    <strong>Refund bagian Anda {{ rupiah($part->refunded_amount) }} selesai ditransfer</strong>
+                                    @if ($part->refund_reference)
+                                        (Ref: <span class="font-mono">{{ $part->refund_reference }}</span>)
                                     @endif
                                 </div>
                             @endif
@@ -370,8 +390,8 @@
                 <p class="mt-2 text-sm font-medium text-charcoal">{{ $order->paymentLabel() }} · {{ rupiah($order->payableSubtotalForPart($part)) }}</p>
                 <x-badge :tone="$part->paymentStatusColor()" class="mt-2">{{ $part->paymentStatusLabel() }}</x-badge>
                 @if ($order->payment_method === 'sandbox' && $part->payment_status === 'paid')
-                    <p class="mt-3 rounded-lg bg-sage/50 px-3 py-2 text-xs text-forest">
-                        Diterima langsung oleh toko Anda · Komisi platform <strong>{{ number_format((float) ($part->platform_fee_percent ?? 5), 1, ',', '.') }}%</strong> ({{ rupiah($part->platform_fee) }}).
+                    <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        <strong>Pembayaran demo/sandbox — bukan dana asli.</strong> Transaksi ini hanya simulasi pengujian dan tidak masuk ke statistik pendapatan nyata.
                     </p>
                 @endif
                 @if ($order->payment_method === 'transfer' && $order->payment_deadline_at && $part->status === 'pending' && ! in_array($part->payment_status, ['paid', 'waiting_verification'], true))

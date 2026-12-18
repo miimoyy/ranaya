@@ -138,6 +138,7 @@ class OrderController extends Controller
             'Batas waktu pembayaran transfer sudah lewat. Pesanan tidak dapat dibayar.',
         );
         abort_if(in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan ini sudah selesai atau dibatalkan.');
+        abort_if($part->status === Order::STATUS_CANCELLED, 422, 'Bagian pesanan ini sudah dibatalkan.');
         abort_if($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Bagian pesanan ini sudah ditandai lunas.');
 
         $validated = $request->validate([

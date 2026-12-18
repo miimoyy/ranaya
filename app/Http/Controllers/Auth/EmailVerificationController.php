@@ -22,7 +22,7 @@ class EmailVerificationController extends Controller
         $verifyUrl = URL::temporarySignedRoute(
             'verification.verify',
             now()->addMinutes(60),
-            ['id' => $user->id, 'hash' => sha1($user->email)],
+            ['user' => $user->id, 'hash' => sha1($user->email)],
         );
 
         if (app()->environment('local', 'testing')) {

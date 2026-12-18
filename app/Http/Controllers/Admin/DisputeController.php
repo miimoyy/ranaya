@@ -8,6 +8,7 @@ use App\Notifications\SystemNotification;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DisputeController extends Controller
@@ -47,65 +48,122 @@ class DisputeController extends Controller
 
     public function resolveRefund(Request $request, OrderDispute $dispute, OrderService $orders): RedirectResponse
     {
-        abort_unless($dispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
-
         $validated = $request->validate([
             'admin_note' => ['required', 'string', 'max:500'],
         ], [], ['admin_note' => 'catatan keputusan']);
 
-        $dispute->load(['order', 'orderBusiness', 'customer', 'business.user']);
+        $result = DB::transaction(function () use ($dispute, $validated, $request, $orders): array {
+            $lockedDispute = OrderDispute::query()
+                ->with(['order', 'orderBusiness', 'customer', 'business.user'])
+                ->lockForUpdate()
+                ->findOrFail($dispute->id);
 
-        if ($dispute->order && $dispute->orderBusiness) {
-            $orders->refundDisputedPart($dispute->order, $dispute->orderBusiness, $dispute->reason);
+            abort_unless($lockedDispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
+
+            $createdRealRefund = false;
+            $isSandbox = (bool) $lockedDispute->order?->isSandbox();
+
+            if ($lockedDispute->order && $lockedDispute->orderBusiness) {
+                $createdRealRefund = $orders->refundDisputedPart(
+                    $lockedDispute->order,
+                    $lockedDispute->orderBusiness,
+                    $lockedDispute->reason
+                );
+            }
+
+            $lockedDispute->update([
+                'status' => $createdRealRefund || $isSandbox
+                    ? OrderDispute::STATUS_RESOLVED_REFUND
+                    : OrderDispute::STATUS_CLOSED,
+                'open_lock_key' => null,
+                'admin_note' => $validated['admin_note'],
+                'resolved_by' => $request->user()->id,
+                'resolved_at' => now(),
+            ]);
+
+            return [$lockedDispute, $createdRealRefund, $isSandbox];
+        });
+
+        /** @var OrderDispute $lockedDispute */
+        [$lockedDispute, $createdRealRefund, $isSandbox] = $result;
+
+        if ($createdRealRefund) {
+            $lockedDispute->customer?->notify(new SystemNotification(
+                'Komplain '.$lockedDispute->order?->code.' disetujui',
+                'Admin menyetujui pengembalian dana. '.$validated['admin_note'],
+                route('refunds.index'),
+                'check-circle-2',
+            ));
+
+            $destText = $lockedDispute->hasRefundDestination()
+                ? ' Silakan transfer ke '.$lockedDispute->refund_provider.' '.$lockedDispute->refund_account_number.' (a.n. '.$lockedDispute->refund_account_holder.').'
+                : '';
+
+            $lockedDispute->business?->user?->notify(new SystemNotification(
+                'Keputusan sengketa '.$lockedDispute->order?->code,
+                'Admin menyetujui refund customer. '.$validated['admin_note'].$destText,
+                route('umkm.orders.show', $lockedDispute->order),
+                'shield-alert',
+            ));
+
+            return back()->with('success', 'Sengketa diselesaikan dengan pengembalian dana (refund).');
         }
 
-        $dispute->update([
-            'status' => OrderDispute::STATUS_RESOLVED_REFUND,
-            'admin_note' => $validated['admin_note'],
-            'resolved_by' => $request->user()->id,
-            'resolved_at' => now(),
-        ]);
+        $title = $isSandbox
+            ? 'Sengketa demo '.$lockedDispute->order?->code.' selesai'
+            : 'Pesanan '.$lockedDispute->order?->code.' dibatalkan';
+        $message = $isSandbox
+            ? 'Pesanan mode demo/sandbox dibatalkan tanpa pengembalian dana asli. '.$validated['admin_note']
+            : 'Bagian pesanan dibatalkan tanpa pengembalian dana karena pembayaran belum diterima. '.$validated['admin_note'];
 
-        $dispute->customer?->notify(new SystemNotification(
-            'Komplain '.$dispute->order?->code.' disetujui',
-            'Admin menyetujui pengembalian dana. '.$validated['admin_note'],
-            route('refunds.index'),
-            'check-circle-2',
+        $lockedDispute->customer?->notify(new SystemNotification(
+            $title,
+            $message,
+            route('orders.show', $lockedDispute->order),
+            'info',
         ));
 
-        $destText = $dispute->hasRefundDestination()
-            ? ' Silakan transfer ke '.$dispute->refund_provider.' '.$dispute->refund_account_number.' (a.n. '.$dispute->refund_account_holder.').'
-            : '';
-
-        $dispute->business?->user?->notify(new SystemNotification(
-            'Keputusan sengketa '.$dispute->order?->code,
-            'Admin menyetujui refund customer. '.$validated['admin_note'].$destText,
-            route('umkm.orders.show', $dispute->order),
+        $lockedDispute->business?->user?->notify(new SystemNotification(
+            'Keputusan sengketa '.$lockedDispute->order?->code,
+            $message,
+            route('umkm.orders.show', $lockedDispute->order),
             'shield-alert',
         ));
 
-        return back()->with('success', 'Sengketa diselesaikan dengan pengembalian dana (refund).');
+        return back()->with('success', $isSandbox
+            ? 'Sengketa pesanan demo/sandbox diselesaikan tanpa refund uang nyata.'
+            : 'Bagian pesanan yang belum dibayar dibatalkan tanpa pengembalian dana.');
     }
 
     public function reject(Request $request, OrderDispute $dispute): RedirectResponse
     {
-        abort_unless($dispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
-
         $validated = $request->validate([
             'admin_note' => ['required', 'string', 'max:500'],
         ], [], ['admin_note' => 'catatan keputusan']);
 
-        $dispute->update([
-            'status' => OrderDispute::STATUS_RESOLVED_REJECTED,
-            'admin_note' => $validated['admin_note'],
-            'resolved_by' => $request->user()->id,
-            'resolved_at' => now(),
-        ]);
+        $lockedDispute = DB::transaction(function () use ($dispute, $validated, $request): OrderDispute {
+            $lockedDispute = OrderDispute::query()
+                ->with(['order', 'customer'])
+                ->lockForUpdate()
+                ->findOrFail($dispute->id);
 
-        $dispute->customer?->notify(new SystemNotification(
-            'Komplain '.$dispute->order?->code.' ditutup',
+            abort_unless($lockedDispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
+
+            $lockedDispute->update([
+                'status' => OrderDispute::STATUS_RESOLVED_REJECTED,
+                'open_lock_key' => null,
+                'admin_note' => $validated['admin_note'],
+                'resolved_by' => $request->user()->id,
+                'resolved_at' => now(),
+            ]);
+
+            return $lockedDispute;
+        });
+
+        $lockedDispute->customer?->notify(new SystemNotification(
+            'Komplain '.$lockedDispute->order?->code.' ditutup',
             'Admin menolak pengajuan komplain: '.$validated['admin_note'],
-            route('orders.show', $dispute->order),
+            route('orders.show', $lockedDispute->order),
             'x-circle',
         ));
 

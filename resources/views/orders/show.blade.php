@@ -592,32 +592,39 @@
                                     </div>
                                 </div>
 
-                                @if ($part->business->hasPaymentDetails())
+                                @php
+                                    $snapProvider = $part->payment_provider ?? $part->business->payment_provider;
+                                    $snapNumber = $part->payment_account_number ?? $part->business->payment_account_number;
+                                    $snapHolder = $part->payment_account_holder ?? $part->business->payment_account_holder;
+                                    $snapQris = $part->payment_qris_image ?? $part->business->payment_qris_image;
+                                    $hasSnapDetails = filled($snapProvider) || filled($snapNumber) || filled($snapQris);
+                                @endphp
+                                @if ($hasSnapDetails)
                                     <dl class="mt-3 grid gap-1.5 rounded-lg bg-ivory px-3 py-2.5 text-xs">
-                                        @if ($part->business->payment_provider)
+                                        @if ($snapProvider)
                                             <div class="flex justify-between gap-3">
                                                 <dt class="text-muted">Bank / e-wallet</dt>
-                                                <dd class="font-medium text-charcoal">{{ $part->business->payment_provider }}</dd>
+                                                <dd class="font-medium text-charcoal">{{ $snapProvider }}</dd>
                                             </div>
                                         @endif
-                                        @if ($part->business->payment_account_number)
+                                        @if ($snapNumber)
                                             <div class="flex justify-between gap-3">
                                                 <dt class="text-muted">Nomor rekening</dt>
-                                                <dd class="font-semibold text-charcoal">{{ $part->business->payment_account_number }}</dd>
+                                                <dd class="font-semibold text-charcoal">{{ $snapNumber }}</dd>
                                             </div>
                                         @endif
-                                        @if ($part->business->payment_account_holder)
+                                        @if ($snapHolder)
                                             <div class="flex justify-between gap-3">
                                                 <dt class="text-muted">Nama pemilik</dt>
-                                                <dd class="font-medium text-charcoal">{{ $part->business->payment_account_holder }}</dd>
+                                                <dd class="font-medium text-charcoal">{{ $snapHolder }}</dd>
                                             </div>
                                         @endif
                                     </dl>
 
-                                    @if ($part->business->payment_qris_image)
+                                    @if ($snapQris)
                                         <div class="mt-3">
                                             <p class="text-xs text-muted">QRIS {{ $part->business->name }}</p>
-                                            <img src="{{ Storage::disk('public')->url($part->business->payment_qris_image) }}" alt="QRIS {{ $part->business->name }}" class="mt-1.5 h-40 w-40 rounded-lg border border-line object-contain">
+                                            <img src="{{ Storage::disk('public')->url($snapQris) }}" alt="QRIS {{ $part->business->name }}" class="mt-1.5 h-40 w-40 rounded-lg border border-line object-contain">
                                         </div>
                                     @else
                                         <p class="mt-3 rounded-lg bg-ivory px-3 py-2 text-xs leading-relaxed text-muted">UMKM ini belum mengunggah QRIS — silakan transfer ke rekening di atas.</p>

@@ -4,17 +4,26 @@ namespace Tests\Feature;
 
 use App\Models\BusinessProfile;
 use App\Models\Category;
+use App\Models\Conversation;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
 use App\Models\Order;
 use App\Models\OrderBusiness;
+use App\Models\OrderDispute;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductBundle;
 use App\Models\ProductBundleItem;
 use App\Models\User;
+use App\Models\Voucher;
 use App\Models\Wishlist;
+use App\Services\CartService;
+use App\Services\CmsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FrontendAuditFixesTest extends TestCase
@@ -393,7 +402,7 @@ class FrontendAuditFixesTest extends TestCase
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1])->assertRedirect();
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 2])->assertRedirect();
 
-        $items = app(\App\Services\CartService::class)->items();
+        $items = app(CartService::class)->items();
         $this->assertCount(1, $items);
         $this->assertSame(3, $items->first()['quantity']);
 
@@ -556,7 +565,7 @@ class FrontendAuditFixesTest extends TestCase
             ->assertSee('Teh Herbal Bogor')
             ->assertDontSee('name="checkout_qty" class="input', false);
 
-        $this->assertSame(2, app(\App\Services\CartService::class)->count());
+        $this->assertSame(2, app(CartService::class)->count());
     }
 
     public function test_sandbox_qris_image_chat_product_context_and_realtime_tracking(): void
@@ -587,7 +596,7 @@ class FrontendAuditFixesTest extends TestCase
             ->assertSee('Membalas / Menanyakan Produk')
             ->assertSee('Keripik Talas Premium');
 
-        $conversation = \App\Models\Conversation::query()->firstOrFail();
+        $conversation = Conversation::query()->firstOrFail();
         $this->actingAs($customer)
             ->post(route('chat.store', $conversation), [
                 'body' => 'Halo, stok masih ada?',
@@ -701,24 +710,21 @@ class FrontendAuditFixesTest extends TestCase
             'stock' => 10,
         ]);
 
-        // 1. Customer pays for an order via Sandbox
+        // 1. Customer pays for an order via Transfer
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
         $this->actingAs($customer)->post(route('checkout.store'), [
-            'payment_method' => 'sandbox',
+            'payment_method' => 'transfer',
             'delivery_method' => 'pickup',
         ])->assertRedirect();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
-            'channel' => 'qris',
-            'outcome' => 'success',
-        ])->assertRedirect(route('orders.show', $order));
+        $part = $order->orderBusinesses()->firstOrFail();
+        $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
+        $order->update(['payment_status' => Order::PAYMENT_PAID]);
 
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), [
             'status' => Order::STATUS_PROCESSING,
         ])->assertRedirect();
-
-        $part = $order->orderBusinesses()->firstOrFail();
 
         // 2. Customer visits Pusat Refund and sees eligible paid order even while processing
         $this->actingAs($customer)
@@ -741,7 +747,7 @@ class FrontendAuditFixesTest extends TestCase
             ])
             ->assertRedirect(route('refunds.index'));
 
-        $dispute = \App\Models\OrderDispute::query()->latest('id')->firstOrFail();
+        $dispute = OrderDispute::query()->latest('id')->firstOrFail();
         $this->assertSame('BCA', $dispute->refund_provider);
         $this->assertSame('8810998877', $dispute->refund_account_number);
         $this->assertEquals(75000.0, (float) $dispute->refund_amount);
@@ -804,7 +810,7 @@ class FrontendAuditFixesTest extends TestCase
             ])
             ->assertRedirect();
 
-        $platformVoucher = \App\Models\Voucher::query()->where('code', 'RANAYAPLAT10')->firstOrFail();
+        $platformVoucher = Voucher::query()->where('code', 'RANAYAPLAT10')->firstOrFail();
         $this->assertNull($platformVoucher->business_id);
 
         // 3. UMKM Bundle collaboration enforces partner selection for external products
@@ -832,7 +838,7 @@ class FrontendAuditFixesTest extends TestCase
             ])
             ->assertRedirect();
 
-        $shopVoucher = \App\Models\Voucher::query()->where('code', 'TOKO15')->firstOrFail();
+        $shopVoucher = Voucher::query()->where('code', 'TOKO15')->firstOrFail();
         $this->actingAs($businessA->user)
             ->patch(route('umkm.vouchers.update', $shopVoucher), [
                 'name' => 'Diskon Revisi',
@@ -846,18 +852,16 @@ class FrontendAuditFixesTest extends TestCase
         $customer = User::factory()->create();
         $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
         $this->actingAs($customer)->post(route('checkout.store'), [
-            'payment_method' => 'sandbox',
+            'payment_method' => 'transfer',
             'delivery_method' => 'pickup',
         ])->assertRedirect();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
-            'channel' => 'qris',
-            'outcome' => 'success',
-        ])->assertRedirect();
+        $partB = $order->orderBusinesses()->firstOrFail();
+        $partB->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
+        $order->update(['payment_status' => Order::PAYMENT_PAID]);
 
         $this->actingAs($businessB->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING]);
-        $partB = $order->orderBusinesses()->firstOrFail();
 
         $this->actingAs($customer)->post(route('refunds.store'), [
             'order_business_id' => $partB->id,
@@ -869,7 +873,7 @@ class FrontendAuditFixesTest extends TestCase
             'refund_account_holder' => $customer->name,
         ])->assertRedirect();
 
-        $dispute = \App\Models\OrderDispute::query()->latest('id')->firstOrFail();
+        $dispute = OrderDispute::query()->latest('id')->firstOrFail();
         $this->actingAs($superAdmin)->patch(route('admin.disputes.refund', $dispute), [
             'admin_note' => 'Setuju refund karena barang cacat.',
         ])->assertRedirect();
@@ -891,8 +895,8 @@ class FrontendAuditFixesTest extends TestCase
 
     public function test_admin_annual_event_umkm_opt_in_cms_and_realtime_filters_without_audit_logs(): void
     {
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('audit_logs'));
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.audit-logs.index'));
+        $this->assertFalse(Schema::hasTable('audit_logs'));
+        $this->assertFalse(Route::has('admin.audit-logs.index'));
 
         $superAdmin = User::factory()->create([
             'role' => User::ROLE_ADMIN,
@@ -926,7 +930,7 @@ class FrontendAuditFixesTest extends TestCase
             ])
             ->assertRedirect();
 
-        $event = \App\Models\Voucher::query()->where('code', 'BOGOR2026')->firstOrFail();
+        $event = Voucher::query()->where('code', 'BOGOR2026')->firstOrFail();
         $this->assertTrue($event->is_event);
         $this->assertSame(0, $event->participatingBusinesses()->count());
 
@@ -978,7 +982,7 @@ class FrontendAuditFixesTest extends TestCase
         $this->assertSame(20000.0, (float) $participatingOrder->discount_amount);
 
         // 4. Admin CMS update (including logo & favicon) & reset integrates cleanly with Home, Auth & Dashboard
-        \Illuminate\Support\Facades\Storage::fake('public');
+        Storage::fake('public');
 
         $this->actingAs($superAdmin)
             ->get(route('admin.cms.edit'))
@@ -988,8 +992,8 @@ class FrontendAuditFixesTest extends TestCase
             ->assertSee('updatePreview')
             ->assertDontSee('Live Storefront Preview');
 
-        $fakeLogo = \Illuminate\Http\UploadedFile::fake()->image('ranaya-logo.png', 200, 200);
-        $fakeFavicon = \Illuminate\Http\UploadedFile::fake()->image('ranaya-favicon.png', 64, 64);
+        $fakeLogo = UploadedFile::fake()->image('ranaya-logo.png', 200, 200);
+        $fakeFavicon = UploadedFile::fake()->image('ranaya-favicon.png', 64, 64);
 
         $this->actingAs($superAdmin)
             ->patch(route('admin.cms.update'), [
@@ -1037,11 +1041,11 @@ class FrontendAuditFixesTest extends TestCase
             ])
             ->assertRedirect(route('admin.cms.edit'));
 
-        $cmsState = app(\App\Services\CmsService::class)->all();
+        $cmsState = app(CmsService::class)->all();
         $this->assertNotEmpty($cmsState['site_logo_path']);
         $this->assertNotEmpty($cmsState['site_favicon_path']);
-        $logoUrl = \Illuminate\Support\Facades\Storage::url($cmsState['site_logo_path']);
-        $faviconUrl = \Illuminate\Support\Facades\Storage::url($cmsState['site_favicon_path']);
+        $logoUrl = Storage::url($cmsState['site_logo_path']);
+        $faviconUrl = Storage::url($cmsState['site_favicon_path']);
 
         $this->get(route('home'))
             ->assertOk()

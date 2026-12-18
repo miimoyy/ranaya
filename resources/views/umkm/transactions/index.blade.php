@@ -8,7 +8,7 @@
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="Transaksi" :value="$summary['count']" icon="receipt" />
         <x-stat-card label="Nilai transaksi" :value="rupiah($summary['gross'])" icon="banknote" tone="sage" />
-        <x-stat-card label="Potongan komisi platform" :value="rupiah($summary['platform_fee'] ?? 0)" icon="percent" tone="amber" />
+        <x-stat-card label="Estimasi biaya platform" :value="rupiah($summary['platform_fee'] ?? 0)" icon="percent" tone="amber" />
         <x-stat-card label="Hak bersih UMKM" :value="rupiah($summary['net'] ?? 0)" icon="check-circle-2" tone="forest" hint="{{ $summary['paid'] }} transaksi lunas" />
     </div>
 

@@ -22,6 +22,10 @@ class BundleCartController extends Controller
             return back()->with('error', 'Salah satu toko dalam paket ini sedang libur sementara.');
         }
 
+        if (! $bundle->hasAllItemsApproved()) {
+            return back()->with('error', 'Paket bundling belum disetujui penuh oleh semua mitra UMKM atau ada produk yang tidak tersedia.');
+        }
+
         if ($cart->bundleStock($bundle) < 1) {
             return back()->with('error', 'Stok produk dalam paket sedang tidak mencukupi.');
         }

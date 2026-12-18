@@ -370,10 +370,13 @@ class InsightService
     private function completedItems(BusinessProfile $business): Builder
     {
         return OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('order_businesses', function ($join): void {
                 $join->on('order_businesses.order_id', '=', 'order_items.order_id')
                     ->on('order_businesses.business_id', '=', 'order_items.business_id');
             })
+            ->where('orders.is_sandbox', false)
+            ->where('orders.payment_method', '!=', 'sandbox')
             ->where('order_items.business_id', $business->id)
             ->where('order_businesses.status', Order::STATUS_COMPLETED)
             ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID);

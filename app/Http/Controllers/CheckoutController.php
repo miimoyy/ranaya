@@ -70,7 +70,7 @@ class CheckoutController extends Controller
         $addressShippingMap = [];
 
         foreach ($addresses as $address) {
-            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0, 'distance_km' => null];
+            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0, 'distance_km' => null, 'distances' => []];
 
             foreach (['transfer', 'sandbox', 'cod'] as $method) {
                 $sum = 0.0;
@@ -83,36 +83,47 @@ class CheckoutController extends Controller
             }
 
             if ($address->latitude !== null && $address->longitude !== null) {
-                $distances = $businesses
+                $perBusinessDistances = $businesses
                     ->filter(fn ($b) => $b->latitude !== null && $b->longitude !== null)
-                    ->map(fn ($b) => round(haversine_km((float) $b->latitude, (float) $b->longitude, (float) $address->latitude, (float) $address->longitude), 1));
-                if ($distances->isNotEmpty()) {
-                    $perMethod['distance_km'] = round($distances->sum(), 1);
+                    ->map(fn ($b): array => [
+                        'name' => $b->name,
+                        'km' => round(haversine_km((float) $b->latitude, (float) $b->longitude, (float) $address->latitude, (float) $address->longitude), 1),
+                    ])
+                    ->values();
+                if ($perBusinessDistances->isNotEmpty()) {
+                    $perMethod['distances'] = $perBusinessDistances->all();
+                    $perMethod['distance_km'] = $perBusinessDistances->count() === 1
+                        ? $perBusinessDistances->first()['km']
+                        : $perBusinessDistances->max('km');
                 }
             }
 
             $addressShippingMap[$address->id] = $perMethod;
         }
 
+        $businessIds = $businesses->pluck('id')->all();
         $businessId = $focusedItem['product']->business_id;
 
         $eligibleVouchers = Voucher::query()
             ->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))
+            ->where(fn ($q) => $q->whereNull('business_id')->orWhereIn('business_id', $businessIds))
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
             ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
             ->latest()
             ->take(12)
             ->get()
-            ->filter(fn (Voucher $v): bool => $v->isEligibleForBusiness($businessId))
+            ->filter(fn (Voucher $v): bool => ! $v->hasReachedUserLimit($request->user()->id)
+                && collect($businessIds)->contains(fn (int $bId): bool => $v->isEligibleForBusiness($bId)))
             ->take(8)
             ->values();
 
-        $activeVoucher = $this->cart->currentVoucher(true);
-        $defaultShippingEstimate = $defaultAddress
-            ? ($addressShippingMap[$defaultAddress->id]['transfer'] ?? (float) PlatformSetting::shippingBaseFee())
-            : (float) PlatformSetting::shippingBaseFee();
+        $defaultShippingByBusiness = [];
+        foreach ($businesses as $business) {
+            $defaultShippingByBusiness[$business->id] = $this->orders->shippingFeeFor('transfer', 'delivery', $business, $defaultAddress);
+        }
+
+        $activeVoucher = $this->cart->currentVoucher(true, $request->user()->id);
 
         return view('checkout.index', [
             'focusedItem' => $focusedItem,
@@ -120,7 +131,7 @@ class CheckoutController extends Controller
             'grouped' => $grouped,
             'total' => $this->cart->total(true),
             'voucher' => $activeVoucher,
-            'discount' => $this->cart->voucherDiscount(true, $defaultShippingEstimate),
+            'discount' => $this->cart->voucherDiscount(true, $defaultShippingByBusiness, $request->user()->id),
             'eligibleVouchers' => $eligibleVouchers,
             'shippingFees' => config('payment.shipping_fee'),
             'shippingBaseFee' => PlatformSetting::shippingBaseFee(),
@@ -166,11 +177,9 @@ class CheckoutController extends Controller
                 ->findOrFail($validated['address_id']);
         }
 
-        $resolvedAddress = trim((string) ($validated['shipping_address'] ?? ''));
-
-        if ($resolvedAddress === '' && $addressModel) {
-            $resolvedAddress = $addressModel->formattedFullAddress();
-        }
+        $resolvedAddress = $addressModel
+            ? $addressModel->formattedFullAddress()
+            : trim((string) ($validated['shipping_address'] ?? ''));
 
         if ($validated['delivery_method'] === 'delivery' && $resolvedAddress === '') {
             return back()

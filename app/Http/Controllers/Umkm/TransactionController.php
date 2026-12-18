@@ -82,7 +82,16 @@ class TransactionController extends Controller
      */
     private function summary(BusinessProfile $business, array $orderIds): array
     {
-        $productGross = $orderIds === []
+        $realOrderIds = $orderIds === []
+            ? []
+            : Order::query()
+                ->whereIn('id', $orderIds)
+                ->where('is_sandbox', false)
+                ->where('payment_method', '!=', 'sandbox')
+                ->pluck('id')
+                ->all();
+
+        $productGross = $realOrderIds === []
             ? 0.0
             : (float) OrderItem::query()
                 ->join('order_businesses', function ($join): void {
@@ -90,38 +99,46 @@ class TransactionController extends Controller
                         ->on('order_businesses.business_id', '=', 'order_items.business_id');
                 })
                 ->where('order_items.business_id', $business->id)
-                ->whereIn('order_items.order_id', $orderIds)
+                ->whereIn('order_items.order_id', $realOrderIds)
                 ->where('order_businesses.status', '!=', Order::STATUS_CANCELLED)
                 ->sum('order_items.subtotal');
 
-        $shippingGross = (float) OrderBusiness::query()
-            ->where('business_id', $business->id)
-            ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->sum('shipping_fee');
+        $shippingGross = $realOrderIds === []
+            ? 0.0
+            : (float) OrderBusiness::query()
+                ->where('business_id', $business->id)
+                ->whereIn('order_id', $realOrderIds)
+                ->where('status', '!=', Order::STATUS_CANCELLED)
+                ->sum('shipping_fee');
 
-        $platformFeeSum = (float) OrderBusiness::query()
-            ->where('business_id', $business->id)
-            ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->sum('platform_fee');
+        $platformFeeSum = $realOrderIds === []
+            ? 0.0
+            : (float) OrderBusiness::query()
+                ->where('business_id', $business->id)
+                ->whereIn('order_id', $realOrderIds)
+                ->where('status', '!=', Order::STATUS_CANCELLED)
+                ->sum('platform_fee');
 
-        $netSum = (float) OrderBusiness::query()
-            ->where('business_id', $business->id)
-            ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->sum('seller_net_amount');
+        $netSum = $realOrderIds === []
+            ? 0.0
+            : (float) OrderBusiness::query()
+                ->where('business_id', $business->id)
+                ->whereIn('order_id', $realOrderIds)
+                ->where('status', '!=', Order::STATUS_CANCELLED)
+                ->sum('seller_net_amount');
 
         return [
             'count' => count($orderIds),
             'gross' => $productGross + $shippingGross,
             'platform_fee' => $platformFeeSum,
             'net' => $netSum,
-            'paid' => OrderBusiness::query()
-                ->where('business_id', $business->id)
-                ->whereIn('order_id', $orderIds)
-                ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-                ->count(),
+            'paid' => $realOrderIds === []
+                ? 0
+                : OrderBusiness::query()
+                    ->where('business_id', $business->id)
+                    ->whereIn('order_id', $realOrderIds)
+                    ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+                    ->count(),
         ];
     }
 

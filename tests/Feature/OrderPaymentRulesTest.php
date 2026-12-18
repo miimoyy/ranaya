@@ -471,7 +471,8 @@ class OrderPaymentRulesTest extends TestCase
 
         $this->assertSame(Order::STATUS_CANCELLED, $expiredOrder->fresh()->status);
         $this->assertSame(Order::STATUS_PENDING, $futureOrder->fresh()->status);
-        $this->assertSame(Order::STATUS_PENDING, $waitingOrder->fresh()->status);
+        // T11: Overdue waiting_verification also expires so unverified proofs don't hang forever
+        $this->assertSame(Order::STATUS_CANCELLED, $waitingOrder->fresh()->status);
         $this->assertSame(Order::STATUS_PENDING, $codOrder->fresh()->status);
     }
 

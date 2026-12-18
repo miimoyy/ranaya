@@ -105,6 +105,12 @@
             <td class="muted">Ongkos kirim</td>
             <td class="right">{{ $order->shippingTotal() > 0 ? rupiah($order->shippingTotal()) : 'Gratis' }}</td>
         </tr>
+        @if ((float) $order->discount_amount > 0)
+            <tr>
+                <td class="muted">Diskon voucher{{ $order->voucher_code ? ' ('.$order->voucher_code.')' : '' }}</td>
+                <td class="right">−{{ rupiah($order->discount_amount) }}</td>
+            </tr>
+        @endif
         <tr class="grand">
             <td>Total pesanan</td>
             <td class="right">{{ rupiah($order->total) }}</td>

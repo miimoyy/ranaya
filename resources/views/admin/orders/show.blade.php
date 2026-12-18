@@ -51,14 +51,17 @@
                                 </p>
                             @endif
                         </div>
-                        @if ($order->refund_status === 'pending')
-                            <form method="POST" action="{{ route('admin.orders.refunded', $order) }}" class="flex flex-wrap items-center gap-2">
+                        @foreach ($order->orderBusinesses->where('refund_status', \App\Models\Order::REFUND_PENDING)->where('refund_due', '>', 0) as $pendingPart)
+                            <form method="POST" action="{{ route('admin.orders.refunded', $order) }}" class="mt-2 flex flex-wrap items-center gap-2">
                                 @csrf
                                 @method('PATCH')
+                                <input type="hidden" name="order_business_id" value="{{ $pendingPart->id }}">
+                                <span class="text-xs font-medium text-charcoal">{{ $pendingPart->business->name }} ({{ rupiah($pendingPart->refund_due) }})</span>
                                 <input type="text" name="refund_reference" class="input bg-white py-1.5 text-xs" placeholder="No. ref / bukti transfer (opsional)">
-                                <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Tandai sudah dikembalikan</button>
+                                <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Tandai bagian ini dikembalikan</button>
                             </form>
-                        @elseif ($order->refund_reference)
+                        @endforeach
+                        @if ($order->refund_status === 'refunded' && $order->refund_reference)
                             <span class="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-forest">Ref: {{ $order->refund_reference }}</span>
                         @endif
                     </div>

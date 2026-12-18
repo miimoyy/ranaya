@@ -36,10 +36,13 @@ class OrderDispute extends Model
         'refund_account_number',
         'refund_account_holder',
         'status',
+        'open_lock_key',
         'seller_response',
         'admin_note',
         'resolved_by',
         'resolved_at',
+        'return_received_at',
+        'return_received_by',
     ];
 
     protected function casts(): array
@@ -47,6 +50,7 @@ class OrderDispute extends Model
         return [
             'refund_amount' => 'decimal:2',
             'resolved_at' => 'datetime',
+            'return_received_at' => 'datetime',
         ];
     }
 

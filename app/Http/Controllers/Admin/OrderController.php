@@ -53,26 +53,31 @@ class OrderController extends Controller
         return view('admin.orders.show', ['order' => $order]);
     }
 
-    public function markRefunded(Request $request, Order $order): RedirectResponse
+    public function markRefunded(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
-        abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
-
         $validated = $request->validate([
+            'order_business_id' => ['nullable', 'integer'],
             'refund_reference' => ['nullable', 'string', 'max:120'],
         ], [], ['refund_reference' => 'nomor referensi transfer']);
 
-        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-ADM-'.$order->code);
+        $pendingParts = $order->orderBusinesses()
+            ->where('refund_status', Order::REFUND_PENDING)
+            ->where('refund_due', '>', 0)
+            ->when(! empty($validated['order_business_id']), fn ($q) => $q->whereKey((int) $validated['order_business_id']))
+            ->get();
 
-        $order->update([
-            'refund_status' => Order::REFUND_REFUNDED,
-            'refunded_at' => now(),
-            'refunded_by' => $request->user()->id,
-            'refund_reference' => $reference,
-        ]);
+        abort_if($pendingParts->isEmpty(), 422, 'Tidak ada pengembalian dana yang menunggu.');
+
+        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-ADM-'.$order->code);
+        $totalRefundedNow = 0.0;
+
+        foreach ($pendingParts as $part) {
+            $totalRefundedNow += $orders->markPartRefunded($order, $part, $request->user(), $reference);
+        }
 
         $order->customer?->notify(new SystemNotification(
             'Pengembalian dana '.$order->code.' selesai',
-            'Dana sebesar '.rupiah($order->refund_due).' telah ditandai selesai dikembalikan (Ref: '.$reference.').',
+            'Dana sebesar '.rupiah($totalRefundedNow).' telah ditandai selesai dikembalikan (Ref: '.$reference.').',
             route('refunds.index'),
             'check-circle-2',
         ));

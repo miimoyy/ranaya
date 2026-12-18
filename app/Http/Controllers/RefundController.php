@@ -7,8 +7,10 @@ use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
 use App\Models\User;
 use App\Notifications\SystemNotification;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -98,7 +100,11 @@ class RefundController extends Controller
 
         $eligibleParts = OrderBusiness::query()
             ->with(['order.items.product.primaryImage', 'order.voucher', 'business'])
-            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id)->where('status', '!=', Order::STATUS_CANCELLED))
+            ->whereHas('order', fn ($q) => $q
+                ->where('user_id', $user->id)
+                ->where('status', '!=', Order::STATUS_CANCELLED)
+                ->where('is_sandbox', false)
+                ->where('payment_method', '!=', 'sandbox'))
             ->whereIn('status', [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED])
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
             ->whereNotIn('id', $activeDisputePartIds)
@@ -123,14 +129,17 @@ class RefundController extends Controller
             })
             ->values();
 
-        $customerRefundOrders = Order::query()
-            ->where('user_id', $user->id)
-            ->where('refund_due', '>', 0)
-            ->get(['refund_due', 'refund_status']);
+        $customerRefundParts = OrderBusiness::query()
+            ->whereHas('order', fn ($q) => $q
+                ->where('user_id', $user->id)
+                ->where('is_sandbox', false)
+                ->where('payment_method', '!=', 'sandbox'))
+            ->where(fn ($q) => $q->where('refund_due', '>', 0)->orWhere('refunded_amount', '>', 0))
+            ->get(['refund_due', 'refund_status', 'refunded_amount']);
 
         $stats = [
-            'total_refunded_rp' => (float) $customerRefundOrders->where('refund_status', Order::REFUND_REFUNDED)->sum('refund_due'),
-            'pending_payout_rp' => (float) $customerRefundOrders->where('refund_status', Order::REFUND_PENDING)->sum('refund_due'),
+            'total_refunded_rp' => (float) $customerRefundParts->sum('refunded_amount'),
+            'pending_payout_rp' => (float) $customerRefundParts->where('refund_status', Order::REFUND_PENDING)->sum('refund_due'),
             'open_cases_count' => $allDisputes->filter(fn (OrderDispute $d) => $d->isOpen())->count(),
             'eligible_count' => $eligibleParts->count(),
             'all_count' => $allDisputes->count() + $cancellationRefundOrders->count(),
@@ -177,6 +186,7 @@ class RefundController extends Controller
 
         $order = $part->order;
         abort_unless($order && $order->user_id === $request->user()->id, 403);
+        abort_if($order->isSandbox(), 422, 'Pesanan mode demo/sandbox tidak melahirkan pengembalian dana nyata.');
         abort_unless($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Pengajuan refund hanya tersedia untuk bagian pesanan yang sudah dibayar.');
         abort_unless(
             in_array($part->status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true),
@@ -184,41 +194,54 @@ class RefundController extends Controller
             'Pesanan belum diproses atau sudah dibatalkan.'
         );
 
-        $alreadyActive = OrderDispute::query()
-            ->where('order_business_id', $part->id)
-            ->whereIn('status', [
-                OrderDispute::STATUS_OPEN,
-                OrderDispute::STATUS_SELLER_RESPONDED,
-                OrderDispute::STATUS_RESOLVED_REFUND,
-            ])
-            ->exists();
-
-        if ($alreadyActive) {
-            return back()->with('error', 'Pengajuan refund untuk bagian pesanan ini sudah pernah dibuat.');
-        }
-
         $evidencePath = $request->hasFile('evidence')
             ? $request->file('evidence')->store('dispute-evidence', 'local')
             : null;
 
         $refundAmount = $order->payableSubtotalForPart($part);
 
-        $dispute = OrderDispute::create([
-            'order_id' => $order->id,
-            'order_business_id' => $part->id,
-            'user_id' => $request->user()->id,
-            'business_id' => $part->business_id,
-            'reason' => $validated['reason'],
-            'description' => $validated['description'],
-            'evidence_path' => $evidencePath,
-            'resolution_type' => 'refund',
-            'refund_amount' => $refundAmount,
-            'refund_method' => $validated['refund_method'],
-            'refund_provider' => trim($validated['refund_provider']),
-            'refund_account_number' => trim($validated['refund_account_number']),
-            'refund_account_holder' => trim($validated['refund_account_holder']),
-            'status' => OrderDispute::STATUS_OPEN,
-        ]);
+        try {
+            $dispute = DB::transaction(function () use ($order, $part, $request, $validated, $evidencePath, $refundAmount): OrderDispute {
+                $lockedPart = OrderBusiness::query()->lockForUpdate()->findOrFail($part->id);
+
+                $alreadyActive = OrderDispute::query()
+                    ->where('order_business_id', $lockedPart->id)
+                    ->whereIn('status', [
+                        OrderDispute::STATUS_OPEN,
+                        OrderDispute::STATUS_SELLER_RESPONDED,
+                        OrderDispute::STATUS_RESOLVED_REFUND,
+                    ])
+                    ->exists();
+
+                if ($alreadyActive) {
+                    throw new \RuntimeException('DISPUTE_ALREADY_ACTIVE');
+                }
+
+                return OrderDispute::create([
+                    'order_id' => $order->id,
+                    'order_business_id' => $lockedPart->id,
+                    'user_id' => $request->user()->id,
+                    'business_id' => $lockedPart->business_id,
+                    'reason' => $validated['reason'],
+                    'description' => $validated['description'],
+                    'evidence_path' => $evidencePath,
+                    'resolution_type' => 'refund',
+                    'refund_amount' => $refundAmount,
+                    'refund_method' => $validated['refund_method'],
+                    'refund_provider' => trim($validated['refund_provider']),
+                    'refund_account_number' => trim($validated['refund_account_number']),
+                    'refund_account_holder' => trim($validated['refund_account_holder']),
+                    'status' => OrderDispute::STATUS_OPEN,
+                    'open_lock_key' => (string) $lockedPart->id,
+                ]);
+            });
+        } catch (\RuntimeException|QueryException $e) {
+            if (($e instanceof \RuntimeException && $e->getMessage() === 'DISPUTE_ALREADY_ACTIVE') || $e instanceof QueryException) {
+                return back()->with('error', 'Pengajuan refund untuk bagian pesanan ini sudah pernah dibuat.');
+            }
+
+            throw $e;
+        }
 
         $part->business?->user?->notify(new SystemNotification(
             'Pengajuan refund pesanan '.$order->code,

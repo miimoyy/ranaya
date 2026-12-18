@@ -67,7 +67,9 @@
                 <div>
                     <p class="text-[10px] font-semibold uppercase tracking-wider text-amber-200">Hak Bersih Bulan Ini</p>
                     <p class="mt-0.5 font-serif text-2xl text-white tabular-nums">{{ rupiah($tasks['monthNetRevenue']) }}</p>
-                    <p class="text-[11px] text-ivory/75">Komisi platform {{ number_format($tasks['platformFeePercent'], 1, ',', '.') }}%</p>
+                    <p class="text-[11px] text-ivory/75">
+                        {{ (float) $tasks['platformFeePercent'] > 0 ? 'Estimasi biaya platform '.number_format($tasks['platformFeePercent'], 1, ',', '.').'%' : 'Biaya platform 0% (belum ditagih)' }}
+                    </p>
                 </div>
                 <a href="{{ route('umkm.transactions.index') }}" class="rounded-xl bg-amber px-3.5 py-2 text-xs font-bold text-forest-800 transition hover:bg-amber-300">
                     Rincian &amp; PDF →

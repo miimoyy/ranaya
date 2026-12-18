@@ -5,6 +5,34 @@
 @section('subheading', $business->name.' · gabungkan produk sendiri atau kolaborasi antar-UMKM')
 
 @section('content')
+    @if (isset($partnerPendingItems) && $partnerPendingItems->isNotEmpty())
+        <div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <h2 class="font-serif text-lg text-forest">Permintaan Persetujuan Bundel Kolaborasi</h2>
+            <p class="mt-1 text-xs text-muted">UMKM lain mengajukan produk Anda untuk masuk paket kolaborasi. Paket tidak dapat dijual sebelum Anda menyetujuinya.</p>
+            <div class="mt-3 space-y-2.5">
+                @foreach ($partnerPendingItems as $pItem)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs">
+                        <div>
+                            <p class="font-semibold text-charcoal">{{ $pItem->bundle?->name }} — oleh {{ $pItem->bundle?->business?->name }}</p>
+                            <p class="mt-0.5 text-muted">Produk Anda: <strong>{{ $pItem->product?->name }}</strong> · Alokasi: {{ rupiah($pItem->allocated_price ?? $pItem->product?->price) }}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <form method="POST" action="{{ route('umkm.bundles.items.approve', $pItem) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Setujui</button>
+                            </form>
+                            <form method="POST" action="{{ route('umkm.bundles.items.reject', $pItem) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-outline px-3 py-1.5 text-xs text-red-600">Tolak</button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
     @php
         $priceMap = $ownProducts->mapWithKeys(fn ($p) => [$p->id => (float) $p->price])
             ->union($partnerProducts->mapWithKeys(fn ($p) => [$p->id => (float) $p->price]));

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Umkm;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -68,15 +70,10 @@ class SettingsController extends Controller
         ]);
 
         $attributes = [
-            'name' => $validated['name'],
-            'category_id' => $validated['category_id'],
             'description' => $validated['description'] ?? null,
             'address' => $validated['address'] ?? null,
             'city' => normalize_city($validated['city']),
             'phone' => $validated['phone'],
-            'payment_provider' => $validated['payment_provider'] ?? null,
-            'payment_account_number' => $validated['payment_account_number'] ?? null,
-            'payment_account_holder' => $validated['payment_account_holder'] ?? null,
             'latitude' => $validated['latitude'] ?? null,
             'longitude' => $validated['longitude'] ?? null,
             'saran_harga_aktif' => $request->boolean('saran_harga_aktif'),
@@ -84,6 +81,21 @@ class SettingsController extends Controller
             'is_on_holiday' => $request->boolean('is_on_holiday'),
             'holiday_note' => $validated['holiday_note'] ?? null,
         ];
+
+        $sensitiveFields = [
+            'name' => $validated['name'],
+            'category_id' => (int) $validated['category_id'],
+            'payment_provider' => $validated['payment_provider'] ?? null,
+            'payment_account_number' => $validated['payment_account_number'] ?? null,
+            'payment_account_holder' => $validated['payment_account_holder'] ?? null,
+        ];
+
+        $hasSensitiveChange = $sensitiveFields['name'] !== $business->name
+            || $sensitiveFields['category_id'] !== (int) $business->category_id
+            || $sensitiveFields['payment_provider'] !== $business->payment_provider
+            || $sensitiveFields['payment_account_number'] !== $business->payment_account_number
+            || $sensitiveFields['payment_account_holder'] !== $business->payment_account_holder
+            || $request->hasFile('payment_qris_image');
 
         if ($request->hasFile('photo')) {
             if ($business->photo) {
@@ -93,12 +105,32 @@ class SettingsController extends Controller
             $attributes['photo'] = $request->file('photo')->store('businesses', 'public');
         }
 
-        if ($request->hasFile('payment_qris_image')) {
-            if ($business->payment_qris_image) {
-                Storage::disk('public')->delete($business->payment_qris_image);
+        if ($business->isApproved() && $hasSensitiveChange) {
+            $pending = $business->pending_profile_changes ?? [];
+            $pending['name'] = $sensitiveFields['name'];
+            $pending['category_id'] = $sensitiveFields['category_id'];
+            $pending['payment_provider'] = $sensitiveFields['payment_provider'];
+            $pending['payment_account_number'] = $sensitiveFields['payment_account_number'];
+            $pending['payment_account_holder'] = $sensitiveFields['payment_account_holder'];
+
+            if ($request->hasFile('payment_qris_image')) {
+                if (! empty($pending['payment_qris_image'])) {
+                    Storage::disk('public')->delete($pending['payment_qris_image']);
+                }
+                $pending['payment_qris_image'] = $request->file('payment_qris_image')->store('payment-qris', 'public');
             }
 
-            $attributes['payment_qris_image'] = $request->file('payment_qris_image')->store('payment-qris', 'public');
+            $attributes['pending_profile_changes'] = $pending;
+        } else {
+            $attributes = [...$attributes, ...$sensitiveFields];
+
+            if ($request->hasFile('payment_qris_image')) {
+                if ($business->payment_qris_image) {
+                    Storage::disk('public')->delete($business->payment_qris_image);
+                }
+
+                $attributes['payment_qris_image'] = $request->file('payment_qris_image')->store('payment-qris', 'public');
+            }
         }
 
         if ($business->status === 'rejected') {
@@ -115,6 +147,19 @@ class SettingsController extends Controller
 
         if ($ownerUpdates !== []) {
             $request->user()->update($ownerUpdates);
+        }
+
+        if ($business->isApproved() && $hasSensitiveChange) {
+            User::query()->where('role', User::ROLE_ADMIN)->each(function (User $admin) use ($business): void {
+                $admin->notify(new SystemNotification(
+                    'Perubahan rekening/identitas '.$business->name,
+                    $business->name.' mengajukan perubahan identitas/rekening/QRIS. Periksa dan setujui di halaman Verifikasi UMKM.',
+                    route('admin.businesses.show', $business),
+                    'shield-alert',
+                ));
+            });
+
+            return redirect()->route('umkm.settings.edit')->with('success', 'Profil non-sensitif diperbarui. Perubahan identitas/rekening/QRIS menunggu re-verifikasi admin sebelum berlaku untuk pesanan baru.');
         }
 
         return redirect()->route('umkm.settings.edit')->with('success', 'Profil usaha diperbarui.');

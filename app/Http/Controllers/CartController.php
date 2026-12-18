@@ -158,6 +158,10 @@ class CartController extends Controller
             return back()->withErrors(['voucher_code' => 'Kode voucher tidak ditemukan.']);
         }
 
+        if ($voucher->hasReachedUserLimit($request->user()->id)) {
+            return back()->withErrors(['voucher_code' => 'Anda sudah mencapai batas penggunaan voucher ini.']);
+        }
+
         $eligibleSubtotal = $this->cart->voucherEligibleSubtotal($voucher, true);
 
         if (! $voucher->isValidForSubtotal($eligibleSubtotal)) {

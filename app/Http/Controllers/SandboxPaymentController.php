@@ -37,7 +37,7 @@ class SandboxPaymentController extends Controller
         $qrisCards = $order->orderBusinesses
             ->where('status', '!=', Order::STATUS_CANCELLED)
             ->map(function ($part) use ($order, $techcomfestIgUrl, $techcomfestQrSrc): array {
-                $uploadedPath = $part->business?->payment_qris_image;
+                $uploadedPath = $part->payment_qris_image ?? $part->business?->payment_qris_image;
                 $hasUploaded = filled($uploadedPath);
 
                 return [
@@ -98,8 +98,8 @@ class SandboxPaymentController extends Controller
             }
 
             $part->business?->user?->notify(new SystemNotification(
-                'Pembayaran masuk '.$order->code,
-                'Pembayaran via RANAYA Pay (Sandbox) langsung diterima toko Anda (dipotong komisi platform '.number_format((float) $part->platform_fee_percent, 1, ',', '.').'%). Silakan proses pesanan.',
+                'Pembayaran demo/sandbox '.$order->code.' (bukan dana asli)',
+                'Pembayaran demo/sandbox — bukan dana asli. Simulasi senilai '.rupiah($order->payableSubtotalForPart($part)).' berhasil dicatat untuk pengujian.',
                 route('umkm.orders.show', $order),
                 'check-circle-2',
             ));
@@ -107,6 +107,6 @@ class SandboxPaymentController extends Controller
 
         return redirect()
             ->route('orders.show', $order)
-            ->with('success', 'Pembayaran RANAYA Pay (Sandbox) berhasil langsung ke UMKM mitra. Pesanan siap diproses.');
+            ->with('success', 'Simulasi pembayaran demo/sandbox berhasil (bukan dana asli). Pesanan siap diproses untuk pengujian.');
     }
 }

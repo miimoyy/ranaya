@@ -50,4 +50,19 @@ class ProductBundle extends Model
     {
         return (float) $this->items->sum(fn (ProductBundleItem $item): float => (float) ($item->product?->price ?? 0) * $item->quantity);
     }
+
+    public function hasAllItemsApproved(): bool
+    {
+        $this->loadMissing('items.product');
+
+        if ($this->items->isEmpty()) {
+            return false;
+        }
+
+        return $this->items->every(
+            fn (ProductBundleItem $item): bool => $item->product !== null
+                && $item->product->isActive()
+                && $item->approval_status === ProductBundleItem::APPROVAL_APPROVED,
+        );
+    }
 }

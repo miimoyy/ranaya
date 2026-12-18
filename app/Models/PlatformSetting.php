@@ -33,7 +33,7 @@ class PlatformSetting extends Model
 
     public static function platformFeePercent(): float
     {
-        return (float) static::getValue('platform_fee_percent', 5);
+        return (float) static::getValue('platform_fee_percent', 0);
     }
 
     public static function shippingBaseFee(): int

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\Product;
 use App\Models\ProductBundle;
+use App\Models\ProductBundleItem;
+use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,12 +42,20 @@ class BundleController extends Controller
             ->take(50)
             ->get();
 
+        $partnerPendingItems = ProductBundleItem::query()
+            ->with(['bundle.business', 'product'])
+            ->where('approval_status', ProductBundleItem::APPROVAL_PENDING)
+            ->whereHas('product', fn ($q) => $q->where('business_id', $business->id))
+            ->latest()
+            ->get();
+
         return view('umkm.bundles.index', [
             'business' => $business,
             'bundles' => $bundles,
             'ownProducts' => $ownProducts,
             'partners' => $partners,
             'partnerProducts' => $partnerProducts,
+            'partnerPendingItems' => $partnerPendingItems,
         ]);
     }
 
@@ -61,6 +71,8 @@ class BundleController extends Controller
             'bundle_price' => ['required', 'numeric', 'min:1000'],
             'product_ids' => ['required', 'array', 'min:2'],
             'product_ids.*' => ['required', 'exists:products,id'],
+            'allocated_prices' => ['nullable', 'array'],
+            'allocated_prices.*' => ['nullable', 'numeric', 'min:100'],
         ], [
             'product_ids.min' => 'Pilih minimal 2 produk untuk membuat paket bundling.',
         ], [
@@ -110,7 +122,10 @@ class BundleController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($business, $validated, $partnerId, $productIds): void {
+        $hasPartnerItems = $products->contains(fn (Product $product): bool => $product->business_id !== $business->id);
+        $allocatedPrices = $validated['allocated_prices'] ?? [];
+
+        $bundle = DB::transaction(function () use ($business, $validated, $partnerId, $products, $hasPartnerItems, $allocatedPrices): ProductBundle {
             $baseSlug = Str::slug($validated['name']) ?: 'paket';
             $slug = $baseSlug.'-'.Str::lower(Str::random(4));
 
@@ -120,18 +135,88 @@ class BundleController extends Controller
                 'slug' => $slug,
                 'description' => $validated['description'] ?? null,
                 'bundle_price' => $validated['bundle_price'],
-                'is_active' => true,
+                'is_active' => ! $hasPartnerItems,
             ]);
 
-            foreach ($productIds as $productId) {
+            foreach ($products as $product) {
+                $isOwn = $product->business_id === $business->id;
+                $allocatedPrice = isset($allocatedPrices[$product->id]) && $allocatedPrices[$product->id] !== null
+                    ? (float) $allocatedPrices[$product->id]
+                    : (float) $product->price;
+
                 $bundle->items()->create([
-                    'product_id' => (int) $productId,
+                    'product_id' => $product->id,
                     'quantity' => 1,
+                    'allocated_price' => $allocatedPrice,
+                    'approval_status' => $isOwn ? ProductBundleItem::APPROVAL_APPROVED : ProductBundleItem::APPROVAL_PENDING,
+                    'approved_at' => $isOwn ? now() : null,
                 ]);
             }
+
+            return $bundle;
         });
 
+        if ($hasPartnerItems && $partnerId !== null) {
+            $partnerUser = BusinessProfile::query()->with('user')->find($partnerId)?->user;
+            $partnerUser?->notify(new SystemNotification(
+                'Persetujuan paket kolaborasi '.$bundle->name,
+                $business->name.' mengajukan paket bundling dengan produk Anda. Setujui di menu Paket Bundling sebelum paket dijual.',
+                route('umkm.bundles.index'),
+                'boxes',
+            ));
+
+            return back()->with('success', 'Paket bundling dibuat dan menunggu persetujuan mitra UMKM sebelum aktif dijual.');
+        }
+
         return back()->with('success', 'Paket bundling berhasil dibuat dan tampil di halaman toko.');
+    }
+
+    public function approveItem(Request $request, ProductBundleItem $item): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        $item->load(['product', 'bundle.business.user']);
+        abort_unless($item->product?->business_id === $business->id, 403);
+
+        $item->update([
+            'approval_status' => ProductBundleItem::APPROVAL_APPROVED,
+            'approved_at' => now(),
+        ]);
+
+        if ($item->bundle && $item->bundle->hasAllItemsApproved()) {
+            $item->bundle->update(['is_active' => true]);
+        }
+
+        $item->bundle?->business?->user?->notify(new SystemNotification(
+            'Item bundel disetujui mitra',
+            $business->name.' menyetujui produk '.$item->product->name.' pada paket '.$item->bundle->name.'.',
+            route('umkm.bundles.index'),
+            'check-circle-2',
+        ));
+
+        return back()->with('success', 'Produk disetujui untuk paket bundling.');
+    }
+
+    public function rejectItem(Request $request, ProductBundleItem $item): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        $item->load(['product', 'bundle.business.user']);
+        abort_unless($item->product?->business_id === $business->id, 403);
+
+        $item->update([
+            'approval_status' => ProductBundleItem::APPROVAL_REJECTED,
+            'approved_at' => null,
+        ]);
+
+        $item->bundle?->update(['is_active' => false]);
+
+        $item->bundle?->business?->user?->notify(new SystemNotification(
+            'Item bundel ditolak mitra',
+            $business->name.' menolak produk '.$item->product->name.' pada paket '.$item->bundle->name.'.',
+            route('umkm.bundles.index'),
+            'x-circle',
+        ));
+
+        return back()->with('success', 'Permintaan produk untuk paket bundling ditolak.');
     }
 
     public function toggle(Request $request, ProductBundle $bundle): RedirectResponse

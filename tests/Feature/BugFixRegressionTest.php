@@ -186,6 +186,8 @@ class BugFixRegressionTest extends TestCase
             'business_id' => $businessA->id,
             'status' => Order::STATUS_CANCELLED,
             'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'refund_due' => 50000,
+            'refund_status' => Order::REFUND_PENDING,
         ]);
         OrderBusiness::create([
             'order_id' => $order->id,

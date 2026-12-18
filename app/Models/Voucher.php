@@ -30,6 +30,7 @@ class Voucher extends Model
         'min_order',
         'max_discount',
         'usage_limit',
+        'per_user_limit',
         'used_count',
         'starts_at',
         'ends_at',
@@ -44,6 +45,7 @@ class Voucher extends Model
             'min_order' => 'decimal:2',
             'max_discount' => 'decimal:2',
             'usage_limit' => 'integer',
+            'per_user_limit' => 'integer',
             'used_count' => 'integer',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
@@ -75,10 +77,25 @@ class Voucher extends Model
         $participantIds = $this->participatingBusinesses()->pluck('business_profiles.id')->all();
 
         if ($participantIds === []) {
-            return true;
+            return false;
         }
 
         return in_array($businessId, $participantIds, true);
+    }
+
+    public function hasReachedUserLimit(int $userId): bool
+    {
+        if ($this->per_user_limit === null) {
+            return false;
+        }
+
+        $usedByUser = Order::query()
+            ->where('user_id', $userId)
+            ->where('voucher_id', $this->id)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->count();
+
+        return $usedByUser >= $this->per_user_limit;
     }
 
     public function isAvailable(): bool

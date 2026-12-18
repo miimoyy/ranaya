@@ -7,6 +7,8 @@ use App\Models\Category;
 use App\Models\InventoryMovement;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductBundle;
+use App\Models\ProductBundleItem;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use Illuminate\Http\RedirectResponse;
@@ -129,6 +131,13 @@ class ProductController extends Controller
         Gate::authorize('update', $product);
 
         $validated = $this->validateProduct($request);
+
+        if ($product->moderation_reason !== null && $validated['status'] === Product::STATUS_ACTIVE) {
+            return back()
+                ->withInput()
+                ->withErrors(['status' => 'Produk ini dinonaktifkan oleh admin ('.$product->moderation_reason.'). Hanya admin yang dapat mengaktifkannya kembali.']);
+        }
+
         $business = $request->user()->businessProfile;
         $newImages = $request->file('images', []);
 
@@ -159,7 +168,6 @@ class ProductController extends Controller
                 'status' => $validated['status'],
                 'is_preorder' => $request->boolean('is_preorder'),
                 'preorder_days' => $request->boolean('is_preorder') ? ($validated['preorder_days'] ?? 3) : null,
-                'moderation_reason' => null,
             ]);
 
             if ($stockBefore !== (int) $validated['stock']) {
@@ -199,6 +207,18 @@ class ProductController extends Controller
     public function destroy(Product $product): RedirectResponse
     {
         Gate::authorize('delete', $product);
+
+        $affectedBundleIds = ProductBundleItem::query()
+            ->where('product_id', $product->id)
+            ->pluck('product_bundle_id')
+            ->unique()
+            ->all();
+
+        if ($affectedBundleIds !== []) {
+            ProductBundle::query()
+                ->whereIn('id', $affectedBundleIds)
+                ->update(['is_active' => false]);
+        }
 
         if ($product->orderItems()->exists()) {
             $product->update(['status' => Product::STATUS_INACTIVE]);

@@ -167,6 +167,8 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::get('/paket', [UmkmBundleController::class, 'index'])->name('bundles.index');
     Route::post('/paket', [UmkmBundleController::class, 'store'])->name('bundles.store');
     Route::patch('/paket/{bundle}/toggle', [UmkmBundleController::class, 'toggle'])->name('bundles.toggle');
+    Route::patch('/paket/item/{item}/setujui', [UmkmBundleController::class, 'approveItem'])->name('bundles.items.approve');
+    Route::patch('/paket/item/{item}/tolak', [UmkmBundleController::class, 'rejectItem'])->name('bundles.items.reject');
 
     Route::get('/voucher', [UmkmVoucherController::class, 'index'])->name('vouchers.index');
     Route::post('/voucher', [UmkmVoucherController::class, 'store'])->name('vouchers.store');
@@ -186,6 +188,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::patch('/pesanan/{order}/pembayaran/tolak', [UmkmOrderController::class, 'rejectPayment'])->name('orders.payment.reject');
     Route::patch('/pesanan/{order}/refund-selesai', [UmkmOrderController::class, 'markRefunded'])->name('orders.refunded');
     Route::post('/pesanan/{order}/komplain/{dispute}/tanggapi', [UmkmOrderController::class, 'respondDispute'])->name('orders.disputes.respond');
+    Route::post('/pesanan/{order}/komplain/{dispute}/barang-kembali', [UmkmOrderController::class, 'confirmDisputeReturn'])->name('orders.disputes.return-received');
 
     Route::get('/permintaan', [UmkmDemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/{demand}', [UmkmDemandController::class, 'show'])->name('demands.show');

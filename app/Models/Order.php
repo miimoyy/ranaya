@@ -53,6 +53,7 @@ class Order extends Model
         'source',
         'status',
         'payment_method',
+        'is_sandbox',
         'payment_status',
         'payment_deadline_at',
         'payment_proof',
@@ -80,6 +81,7 @@ class Order extends Model
             'discount_amount' => 'decimal:2',
             'platform_fee_total' => 'decimal:2',
             'refund_due' => 'decimal:2',
+            'is_sandbox' => 'boolean',
             'deadline' => 'date',
             'payment_deadline_at' => 'datetime',
             'paid_at' => 'datetime',
@@ -155,11 +157,16 @@ class Order extends Model
         };
     }
 
+    public function isSandbox(): bool
+    {
+        return (bool) $this->is_sandbox || $this->payment_method === 'sandbox';
+    }
+
     public function paymentLabel(): string
     {
         return match ($this->payment_method) {
             'cod' => 'COD',
-            'sandbox' => 'RANAYA Pay (Sandbox)',
+            'sandbox' => 'RANAYA Pay (Demo / Sandbox)',
             default => 'Transfer manual',
         };
     }
@@ -247,7 +254,17 @@ class Order extends Model
         }
 
         if ($activeParts->count() === 1) {
-            return $activeParts->first()->id === $part->id ? $totalDiscount : 0.0;
+            $onlyPart = $activeParts->first();
+            if ($onlyPart->id !== $part->id) {
+                return 0.0;
+            }
+
+            $voucher = $this->relationLoaded('voucher') ? $this->voucher : $this->voucher()->first();
+            if ($voucher && ! $voucher->isEligibleForBusiness((int) $part->business_id)) {
+                return 0.0;
+            }
+
+            return $totalDiscount;
         }
 
         $voucher = $this->relationLoaded('voucher') ? $this->voucher : $this->voucher()->first();
@@ -256,16 +273,32 @@ class Order extends Model
             return $voucher->business_id === $part->business_id ? $totalDiscount : 0.0;
         }
 
-        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
-        $activeGrossTotal = (float) $activeParts->sum(fn (OrderBusiness $p): float => (float) $items->where('business_id', $p->business_id)->sum('subtotal') + (float) $p->shipping_fee);
+        $eligibleParts = $voucher?->is_event
+            ? $activeParts->filter(fn (OrderBusiness $p): bool => $voucher->isEligibleForBusiness((int) $p->business_id))->values()
+            : $activeParts;
 
-        if ($activeGrossTotal <= 0) {
+        if (! $eligibleParts->contains('id', $part->id)) {
             return 0.0;
         }
 
-        $partGross = (float) $items->where('business_id', $part->business_id)->sum('subtotal') + (float) $part->shipping_fee;
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $isFreeShipping = $voucher?->type === Voucher::TYPE_FREE_SHIPPING;
 
-        return round($totalDiscount * ($partGross / $activeGrossTotal), 2);
+        $baseFor = function (OrderBusiness $p) use ($items, $isFreeShipping): float {
+            if ($isFreeShipping) {
+                return (float) $p->shipping_fee;
+            }
+
+            return (float) $items->where('business_id', $p->business_id)->sum('subtotal') + (float) $p->shipping_fee;
+        };
+
+        $eligibleGrossTotal = (float) $eligibleParts->sum($baseFor);
+
+        if ($eligibleGrossTotal <= 0) {
+            return 0.0;
+        }
+
+        return round($totalDiscount * ($baseFor($part) / $eligibleGrossTotal), 2);
     }
 
     public function payableSubtotalForPart(OrderBusiness $part): float

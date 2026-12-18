@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -133,17 +134,17 @@ class EnterpriseMarketplaceTest extends TestCase
         $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
 
         $this->actingAs($customer)->post(route('checkout.store'), [
-            'payment_method' => 'sandbox',
+            'payment_method' => 'transfer',
             'delivery_method' => 'pickup',
         ]);
 
         $order = Order::query()->firstOrFail();
         $this->assertEquals(150000, (float) $order->total);
 
-        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
-            'channel' => 'va_bca',
-            'outcome' => 'success',
-        ]);
+        foreach ($order->orderBusinesses as $part) {
+            $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
+        }
+        $order->update(['payment_status' => Order::PAYMENT_PAID]);
 
         $this->actingAs($businessA->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_CANCELLED])
@@ -170,20 +171,17 @@ class EnterpriseMarketplaceTest extends TestCase
 
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
         $this->actingAs($customer)->post(route('checkout.store'), [
-            'payment_method' => 'sandbox',
+            'payment_method' => 'transfer',
             'delivery_method' => 'pickup',
         ]);
 
         $order = Order::query()->firstOrFail();
-        $this->actingAs($customer)->post(route('orders.sandbox.simulate', $order), [
-            'channel' => 'qris',
-            'outcome' => 'success',
-        ]);
+        $part = $order->orderBusinesses()->firstOrFail();
+        $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
+        $order->update(['payment_status' => Order::PAYMENT_PAID]);
 
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING]);
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_SHIPPED]);
-
-        $part = $order->orderBusinesses()->firstOrFail();
 
         $this->actingAs($customer)->post(route('orders.disputes.store', [$order, $part]), [
             'reason' => 'tidak_sesuai',
@@ -204,6 +202,12 @@ class EnterpriseMarketplaceTest extends TestCase
 
         $this->assertSame(OrderDispute::STATUS_RESOLVED_REFUND, $dispute->fresh()->status);
         $this->assertEquals(80000, (float) $order->fresh()->refund_due);
+        // T6: Stock stays 4 until UMKM confirms return_received
+        $this->assertSame(4, $product->fresh()->stock);
+
+        $this->actingAs($business->user)->post(route('umkm.orders.disputes.return-received', [$order, $dispute]))
+            ->assertRedirect();
+
         $this->assertSame(5, $product->fresh()->stock);
     }
 
@@ -288,6 +292,6 @@ class EnterpriseMarketplaceTest extends TestCase
             'platform_account_holder' => 'RANAYA',
         ])->assertRedirect();
 
-        $this->assertEquals(7.0, \App\Models\PlatformSetting::platformFeePercent());
+        $this->assertEquals(7.0, PlatformSetting::platformFeePercent());
     }
 }

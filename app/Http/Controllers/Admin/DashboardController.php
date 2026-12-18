@@ -20,20 +20,25 @@ class DashboardController extends Controller
     public function __invoke(): View
     {
         $revenue = (float) OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('order_businesses', function ($join): void {
                 $join->on('order_businesses.order_id', '=', 'order_items.order_id')
                     ->on('order_businesses.business_id', '=', 'order_items.business_id');
             })
+            ->where('orders.is_sandbox', false)
+            ->where('orders.payment_method', '!=', 'sandbox')
             ->where('order_businesses.status', Order::STATUS_COMPLETED)
             ->where('order_businesses.payment_status', OrderBusiness::PAYMENT_PAID)
             ->sum('order_items.subtotal');
 
         $netUmkmRevenue = (float) OrderBusiness::query()
+            ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
             ->where('status', Order::STATUS_COMPLETED)
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
             ->sum('seller_net_amount');
 
         $platformFeeTotal = (float) OrderBusiness::query()
+            ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
             ->where('status', Order::STATUS_COMPLETED)
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
             ->sum('platform_fee');
@@ -70,12 +75,13 @@ class DashboardController extends Controller
         $days = collect(range(13, 0))->map(fn (int $offset) => now()->subDays($offset)->startOfDay());
         $recentOrdersWindow = Order::query()
             ->where('created_at', '>=', now()->subDays(13)->startOfDay())
-            ->get(['created_at', 'total', 'status', 'payment_status']);
+            ->get(['created_at', 'total', 'status', 'payment_status', 'payment_method', 'is_sandbox']);
 
         $gmvSeries = [
             'labels' => $days->map(fn ($day) => $day->translatedFormat('d M'))->values(),
             'revenue' => $days->map(fn ($day) => (float) $recentOrdersWindow
-                ->filter(fn ($order) => $order->status !== Order::STATUS_CANCELLED
+                ->filter(fn ($order) => ! $order->isSandbox()
+                    && $order->status !== Order::STATUS_CANCELLED
                     && $order->payment_status === Order::PAYMENT_PAID
                     && $order->created_at->isSameDay($day))
                 ->sum('total'))->values(),

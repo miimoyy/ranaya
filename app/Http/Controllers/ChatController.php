@@ -54,6 +54,7 @@ class ChatController extends Controller
         if ($request->filled('order_id')) {
             $orderId = Order::query()
                 ->where('user_id', $request->user()->id)
+                ->whereHas('orderBusinesses', fn ($q) => $q->where('business_id', $business->id))
                 ->whereKey($request->integer('order_id'))
                 ->value('id');
         }
@@ -113,6 +114,7 @@ class ChatController extends Controller
         if ($request->filled('order_id')) {
             $contextOrder = Order::query()
                 ->where('user_id', $conversation->user_id)
+                ->whereHas('orderBusinesses', fn ($q) => $q->where('business_id', $conversation->business_id))
                 ->find($request->integer('order_id'));
         }
 
@@ -153,7 +155,11 @@ class ChatController extends Controller
             : null;
 
         $orderId = ! empty($validated['order_id'])
-            ? Order::query()->where('user_id', $conversation->user_id)->whereKey((int) $validated['order_id'])->value('id')
+            ? Order::query()
+                ->where('user_id', $conversation->user_id)
+                ->whereHas('orderBusinesses', fn ($q) => $q->where('business_id', $conversation->business_id))
+                ->whereKey((int) $validated['order_id'])
+                ->value('id')
             : null;
 
         $conversation->messages()->create([

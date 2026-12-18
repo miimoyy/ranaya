@@ -34,7 +34,7 @@
 
         <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem]">
             <form id="checkout-main-form" method="POST" action="{{ route('checkout.store') }}" x-data="{
-                payment: @js(old('payment_method', $sandboxEnabled ? 'sandbox' : 'transfer')),
+                payment: @js(old('payment_method', 'transfer')),
                 delivery: @js(old('delivery_method', 'pickup')),
                 selectedAddressId: @js((string) old('address_id', $defaultAddress?->id ?? '')),
                 addressShippingMap: @js($addressShippingMap),
@@ -212,10 +212,20 @@
                             <textarea id="shipping_address" name="shipping_address" :disabled="selectedAddressId !== ''" rows="3" class="input" placeholder="Nama penerima, alamat lengkap, patokan, dan nomor HP">{{ old('shipping_address', $addresses->isEmpty() ? $fallbackAddressText : '') }}</textarea>
                             @error('shipping_address')<p class="error-text">{{ $message }}</p>@enderror
                         </div>
+                        <template x-if="selectedAddressId && addressShippingMap[selectedAddressId]?.distances?.length">
+                            <div class="rounded-xl bg-sage/30 px-3 py-2 text-xs text-forest">
+                                <p class="font-medium">Estimasi jarak pengiriman per UMKM:</p>
+                                <ul class="mt-1 space-y-0.5">
+                                    <template x-for="d in addressShippingMap[selectedAddressId].distances" :key="d.name">
+                                        <li x-text="d.name + ': ' + d.km + ' km'"></li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
                     </div>
 
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                        Ambil sendiri gratis. Ongkos kirim flat per UMKM: Rp {{ number_format($shippingFees['transfer'] ?? 15000, 0, ',', '.') }} (transfer/sandbox) dan Rp {{ number_format($shippingFees['cod'] ?? 10000, 0, ',', '.') }} (COD), atau otomatis berbasis jarak (dasar Rp {{ number_format($shippingBaseFee ?? 8000, 0, ',', '.') }} + Rp {{ number_format($shippingPerKmFee ?? 2000, 0, ',', '.') }}/km) bila alamat memakai pin peta.
+                        Ambil sendiri gratis. Ongkos kirim flat per UMKM: Rp {{ number_format($shippingFees['transfer'] ?? 15000, 0, ',', '.') }} (transfer/sandbox) dan Rp {{ number_format($shippingFees['cod'] ?? 10000, 0, ',', '.') }} (COD), atau otomatis berbasis jarak (dasar Rp {{ number_format($shippingBaseFee ?? 8000, 0, ',', '.') }} + Rp {{ number_format($shippingPerKmFee ?? 2000, 0, ',', '.') }}/km, maks. Rp 50.000/UMKM) bila alamat memakai pin peta.
                     </p>
                 </section>
 
@@ -224,16 +234,17 @@
                     <div class="mt-4 grid gap-3 sm:grid-cols-3">
                         @if ($sandboxEnabled)
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                            <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', 'sandbox') === 'sandbox')>
+                            <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method') === 'sandbox')>
                             <span>
-                                <span class="flex items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="credit-card" class="h-4 w-4 text-forest" /> RANAYA Pay (Sandbox)</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi QRIS / VA / E-Wallet langsung ke rekening UMKM mitra.</span>
+                                <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="credit-card" class="h-4 w-4 text-forest" /> RANAYA Pay (Sandbox)</span>
+                                <span class="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Mode demo — tanpa pembayaran asli</span>
+                                <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi pengujian tanpa transaksi uang nyata.</span>
                             </span>
                         </label>
                         @endif
 
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                            <input type="radio" name="payment_method" value="transfer" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', $sandboxEnabled ? 'sandbox' : 'transfer') === 'transfer')>
+                            <input type="radio" name="payment_method" value="transfer" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', 'transfer') === 'transfer')>
                             <span>
                                 <span class="flex items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="banknote" class="h-4 w-4 text-forest" /> Transfer manual</span>
                                 <span class="mt-1 block text-xs leading-relaxed text-muted">Transfer langsung ke rekening/QRIS UMKM dalam 24 jam &amp; unggah bukti.</span>

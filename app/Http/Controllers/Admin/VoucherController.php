@@ -42,6 +42,7 @@ class VoucherController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
+            'per_user_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after:today'],
         ], [
@@ -80,6 +81,7 @@ class VoucherController extends Controller
             'min_order' => $validated['min_order'] ?? 0,
             'max_discount' => $validated['type'] === Voucher::TYPE_PERCENT ? ($validated['max_discount'] ?? null) : null,
             'usage_limit' => $validated['usage_limit'] ?? null,
+            'per_user_limit' => array_key_exists('per_user_limit', $validated) ? $validated['per_user_limit'] : 1,
             'starts_at' => $validated['starts_at'] ?? null,
             'ends_at' => $validated['ends_at'] ?? null,
             'is_active' => true,

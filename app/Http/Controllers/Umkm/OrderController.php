@@ -277,45 +277,47 @@ class OrderController extends Controller
         return back()->with('success', 'Tanggapan komplain berhasil dikirim.');
     }
 
-    public function markRefunded(Request $request, Order $order): RedirectResponse
+    public function markRefunded(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
         Gate::authorize('update', $order);
         $business = $request->user()->businessProfile;
 
-        abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
-
-        $hasCancelledPart = $order->orderBusinesses()
+        $part = $order->orderBusinesses()
             ->where('business_id', $business->id)
-            ->where('status', Order::STATUS_CANCELLED)
-            ->exists();
-        $hasRefundDispute = OrderDispute::query()
-            ->where('order_id', $order->id)
-            ->where('business_id', $business->id)
-            ->where('status', OrderDispute::STATUS_RESOLVED_REFUND)
-            ->exists();
+            ->firstOrFail();
 
-        abort_unless($hasCancelledPart || $hasRefundDispute, 403, 'Pengembalian dana ini bukan untuk bagian pesanan usaha Anda.');
+        abort_unless(
+            (float) $part->refund_due > 0 && $part->refund_status === Order::REFUND_PENDING,
+            403,
+            'Tidak ada kewajiban pengembalian dana yang menunggu untuk bagian usaha Anda.'
+        );
 
         $validated = $request->validate([
             'refund_reference' => ['nullable', 'string', 'max:120'],
         ], [], ['refund_reference' => 'nomor referensi transfer']);
 
-        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-UMKM-'.$order->code);
-
-        $order->update([
-            'refund_status' => Order::REFUND_REFUNDED,
-            'refunded_at' => now(),
-            'refunded_by' => $request->user()->id,
-            'refund_reference' => $reference,
-        ]);
+        $reference = trim((string) ($validated['refund_reference'] ?? '')) ?: ('REF-UMKM-'.$part->id.'-'.$order->code);
+        $refundedAmount = $orders->markPartRefunded($order, $part, $request->user(), $reference);
 
         $order->customer?->notify(new SystemNotification(
-            'Refund '.$order->code.' dikirim oleh '.$business->name,
-            'Dana refund sebesar '.rupiah($order->refund_due).' telah ditransfer langsung oleh UMKM (Ref: '.$reference.').',
+            'Refund bagian '.$business->name.' ('.$order->code.') dikirim',
+            'Dana refund sebesar '.rupiah($refundedAmount).' dari '.$business->name.' telah ditransfer langsung (Ref: '.$reference.').',
             route('refunds.index'),
             'check-circle-2',
         ));
 
-        return back()->with('success', 'Pengembalian dana ke customer ditandai selesai.');
+        return back()->with('success', 'Pengembalian dana bagian usaha Anda ditandai selesai.');
+    }
+
+    public function confirmDisputeReturn(Request $request, Order $order, OrderDispute $dispute, OrderService $orders): RedirectResponse
+    {
+        Gate::authorize('update', $order);
+        $business = $request->user()->businessProfile;
+        abort_unless($dispute->order_id === $order->id && $dispute->business_id === $business->id, 403);
+
+        $part = $order->orderBusinesses()->where('business_id', $business->id)->firstOrFail();
+        $orders->confirmDisputeReturnReceived($order, $part, $dispute);
+
+        return back()->with('success', 'Barang retur dikonfirmasi diterima kembali dan stok telah dikembalikan.');
     }
 }

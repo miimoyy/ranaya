@@ -8,10 +8,12 @@ use App\Models\DemandRequest;
 use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\OrderBusiness;
+use App\Models\OrderDispute;
 use App\Models\OrderItem;
 use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\ProductBundle;
+use App\Models\ProductBundleItem;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\UserAddress;
@@ -50,7 +52,7 @@ class OrderService
             $base = PlatformSetting::shippingBaseFee();
             $perKm = PlatformSetting::shippingPerKmFee();
 
-            return (float) max($base, round(($base + ($distanceKm * $perKm)) / 500) * 500);
+            return (float) min(50000, max($base, round(($base + ($distanceKm * $perKm)) / 500) * 500));
         }
 
         return (float) config(
@@ -70,7 +72,7 @@ class OrderService
             throw ValidationException::withMessages(['cart' => 'Keranjang masih kosong atau belum ada item yang dipilih.']);
         }
 
-        $voucher = $this->cart->currentVoucher(true);
+        $voucher = $this->cart->currentVoucher(true, $customer->id);
         $addressModel = $data['address_model'] ?? null;
 
         return DB::transaction(function () use ($customer, $data, $items, $voucher, $addressModel): Order {
@@ -115,6 +117,7 @@ class OrderService
                 'source' => Order::SOURCE_CATALOG,
                 'status' => Order::STATUS_PENDING,
                 'payment_method' => $data['payment_method'],
+                'is_sandbox' => $data['payment_method'] === 'sandbox',
                 'payment_status' => Order::PAYMENT_UNPAID,
                 'payment_deadline_at' => $paymentDeadlineAt,
                 'delivery_method' => $data['delivery_method'],
@@ -145,6 +148,12 @@ class OrderService
                     $normalTotal = 0.0;
 
                     foreach ($bundle->items as $bundleItem) {
+                        if ($bundleItem->approval_status !== ProductBundleItem::APPROVAL_APPROVED) {
+                            throw ValidationException::withMessages([
+                                'cart' => "Paket {$bundle->name} menunggu persetujuan mitra UMKM.",
+                            ]);
+                        }
+
                         /** @var Product|null $constituent */
                         $constituent = $lockedProducts->get($bundleItem->product_id);
 
@@ -179,7 +188,7 @@ class OrderService
                             ]);
                         }
 
-                        $lineNormal = (float) $constituent->price * max(1, (int) $bundleItem->quantity);
+                        $lineNormal = (float) ($bundleItem->allocated_price ?? $constituent->price) * max(1, (int) $bundleItem->quantity);
                         $normalTotal += $lineNormal;
                         $lines[] = [
                             'product' => $constituent,
@@ -318,25 +327,38 @@ class OrderService
 
             $discountAmount = 0.0;
             $appliedVoucher = null;
+            $eligibleBusinessIds = [];
 
             if ($voucher) {
                 $lockedVoucher = Voucher::query()->lockForUpdate()->find($voucher->id);
                 $eligibleSum = 0.0;
+                $eligibleShipping = 0.0;
 
                 if ($lockedVoucher?->business_id !== null) {
-                    $eligibleSum = (float) ($businessSubtotals[$lockedVoucher->business_id] ?? 0);
+                    $bId = (int) $lockedVoucher->business_id;
+                    $eligibleSum = (float) ($businessSubtotals[$bId] ?? 0);
+                    $eligibleShipping = (float) ($shippingByBusiness[$bId] ?? 0);
+                    if (array_key_exists($bId, $businessesById)) {
+                        $eligibleBusinessIds = [$bId];
+                    }
                 } elseif ($lockedVoucher?->is_event) {
                     foreach ($businessSubtotals as $bId => $sub) {
                         if ($lockedVoucher->isEligibleForBusiness((int) $bId)) {
                             $eligibleSum += (float) $sub;
+                            $eligibleShipping += (float) ($shippingByBusiness[$bId] ?? 0);
+                            $eligibleBusinessIds[] = (int) $bId;
                         }
                     }
                 } elseif ($lockedVoucher !== null) {
                     $eligibleSum = $itemsSubtotal;
+                    $eligibleShipping = $shippingTotal;
+                    $eligibleBusinessIds = array_map('intval', array_keys($businessesById));
                 }
 
-                if ($lockedVoucher && $lockedVoucher->isValidForSubtotal($eligibleSum)) {
-                    $calculatedDiscount = $lockedVoucher->calculateDiscount($eligibleSum, $shippingTotal);
+                if ($lockedVoucher
+                    && ! $lockedVoucher->hasReachedUserLimit($customer->id)
+                    && $lockedVoucher->isValidForSubtotal($eligibleSum)) {
+                    $calculatedDiscount = $lockedVoucher->calculateDiscount($eligibleSum, $eligibleShipping);
 
                     if ($calculatedDiscount > 0) {
                         $discountAmount = $calculatedDiscount;
@@ -347,8 +369,17 @@ class OrderService
             }
 
             $platformFeeTotal = 0.0;
-            $grossSum = array_sum($businessSubtotals) + $shippingTotal;
             $isFreeShippingVoucher = $appliedVoucher?->type === Voucher::TYPE_FREE_SHIPPING;
+            $eligibleBaseSum = 0.0;
+
+            foreach ($eligibleBusinessIds as $eId) {
+                $eligibleBaseSum += $isFreeShippingVoucher
+                    ? (float) ($shippingByBusiness[$eId] ?? 0)
+                    : ((float) ($businessSubtotals[$eId] ?? 0) + (float) ($shippingByBusiness[$eId] ?? 0));
+            }
+
+            $allocatedDiscount = 0.0;
+            $lastEligibleId = $eligibleBusinessIds !== [] ? end($eligibleBusinessIds) : null;
 
             foreach ($businessesById as $businessId => $business) {
                 $shippingFee = (float) ($shippingByBusiness[$businessId] ?? 0);
@@ -356,14 +387,14 @@ class OrderService
                 $partGross = $partProductTotal + $shippingFee;
 
                 $partDiscount = 0.0;
-                if ($discountAmount > 0) {
-                    if (count($businessesById) === 1) {
-                        $partDiscount = $discountAmount;
-                    } elseif ($appliedVoucher?->business_id !== null) {
-                        $partDiscount = $appliedVoucher->business_id === $businessId ? $discountAmount : 0.0;
-                    } elseif ($grossSum > 0) {
-                        $partDiscount = round($discountAmount * ($partGross / $grossSum), 2);
+                if ($discountAmount > 0 && in_array((int) $businessId, $eligibleBusinessIds, true)) {
+                    if (count($eligibleBusinessIds) === 1 || (int) $businessId === $lastEligibleId) {
+                        $partDiscount = round(max(0.0, $discountAmount - $allocatedDiscount), 2);
+                    } elseif ($eligibleBaseSum > 0) {
+                        $partBase = $isFreeShippingVoucher ? $shippingFee : $partGross;
+                        $partDiscount = round($discountAmount * ($partBase / $eligibleBaseSum), 2);
                     }
+                    $allocatedDiscount += $partDiscount;
                 }
 
                 $partProductDiscount = $isFreeShippingVoucher ? 0.0 : min($partProductTotal, $partDiscount);
@@ -375,6 +406,10 @@ class OrderService
                     'order_id' => $order->id,
                     'business_id' => $businessId,
                     'status' => Order::STATUS_PENDING,
+                    'payment_provider' => $business->payment_provider,
+                    'payment_account_number' => $business->payment_account_number,
+                    'payment_account_holder' => $business->payment_account_holder,
+                    'payment_qris_image' => $business->payment_qris_image,
                     'shipping_fee' => $shippingFee,
                     'platform_fee' => $platformFee,
                     'platform_fee_percent' => $feePercent,
@@ -457,6 +492,7 @@ class OrderService
                 'source' => Order::SOURCE_DEMAND,
                 'status' => Order::STATUS_PENDING,
                 'payment_method' => $data['payment_method'],
+                'is_sandbox' => $data['payment_method'] === 'sandbox',
                 'payment_status' => Order::PAYMENT_UNPAID,
                 'payment_deadline_at' => in_array($data['payment_method'], ['transfer', 'sandbox'], true)
                     ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
@@ -483,6 +519,10 @@ class OrderService
                 'order_id' => $order->id,
                 'business_id' => $lockedOffer->business_id,
                 'status' => Order::STATUS_PENDING,
+                'payment_provider' => $offerBusiness->payment_provider,
+                'payment_account_number' => $offerBusiness->payment_account_number,
+                'payment_account_holder' => $offerBusiness->payment_account_holder,
+                'payment_qris_image' => $offerBusiness->payment_qris_image,
                 'shipping_fee' => $shippingFee,
                 'platform_fee' => $platformFee,
                 'platform_fee_percent' => $feePercent,
@@ -629,14 +669,19 @@ class OrderService
             if ($status === Order::STATUS_CANCELLED) {
                 $this->restockCancelledPart($lockedOrder, $part);
 
-                if ($wasPaid && $paidRefundAmount > 0) {
-                    $lockedOrder->update([
-                        'refund_due' => (float) $lockedOrder->refund_due + $paidRefundAmount,
+                if ($wasPaid && $paidRefundAmount > 0 && ! $lockedOrder->isSandbox()) {
+                    $part->update([
+                        'refund_due' => (float) $part->refund_due + $paidRefundAmount,
                         'refund_status' => Order::REFUND_PENDING,
+                    ]);
+                } elseif ($wasPaid && $lockedOrder->isSandbox()) {
+                    $part->update([
+                        'escrow_status' => OrderBusiness::ESCROW_REFUNDED,
                     ]);
                 }
 
-                $this->recalculateOrderTotal($lockedOrder);
+                $this->recalculateOrderTotal($lockedOrder, $part);
+                $this->syncOrderRefundSummary($lockedOrder);
             }
 
             if ($status === Order::STATUS_COMPLETED) {
@@ -787,40 +832,143 @@ class OrderService
         $part->business?->syncCachedMetrics();
     }
 
-    public function refundDisputedPart(Order $order, OrderBusiness $part, ?string $reason = null): void
+    /**
+     * @return bool True if real monetary refund was created; false if ordinary cancellation or sandbox demo.
+     */
+    public function refundDisputedPart(Order $order, OrderBusiness $part, ?string $reason = null): bool
     {
-        DB::transaction(function () use ($order, $part, $reason): void {
+        return DB::transaction(function () use ($order, $part): bool {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
             $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedPart->payment_status === OrderBusiness::PAYMENT_PAID
-                && $lockedPart->escrow_status !== OrderBusiness::ESCROW_REFUNDED) {
-                $refundableAmount = $lockedOrder->payableSubtotalForPart($lockedPart);
-                $lockedOrder->update([
-                    'refund_due' => (float) $lockedOrder->refund_due + $refundableAmount,
-                    'refund_status' => Order::REFUND_PENDING,
-                ]);
+            $isPaid = $lockedPart->payment_status === OrderBusiness::PAYMENT_PAID;
+            $isSandbox = $lockedOrder->isSandbox();
+            $createdRealRefund = false;
+
+            if ($isPaid && ! $isSandbox) {
+                if ($lockedPart->escrow_status !== OrderBusiness::ESCROW_REFUNDED
+                    && $lockedPart->refund_status !== Order::REFUND_PENDING) {
+                    $refundableAmount = $lockedOrder->payableSubtotalForPart($lockedPart);
+                    $lockedPart->update([
+                        'refund_due' => (float) $lockedPart->refund_due + $refundableAmount,
+                        'refund_status' => Order::REFUND_PENDING,
+                    ]);
+                    $createdRealRefund = true;
+                }
             }
 
             if ($lockedPart->status !== Order::STATUS_CANCELLED) {
-                $lockedPart->update([
-                    'status' => Order::STATUS_CANCELLED,
-                    'escrow_status' => OrderBusiness::ESCROW_REFUNDED,
-                ]);
+                $partUpdates = ['status' => Order::STATUS_CANCELLED];
 
-                if ($reason !== 'barang_rusak') {
+                if ($isPaid) {
+                    $partUpdates['escrow_status'] = OrderBusiness::ESCROW_REFUNDED;
+                }
+
+                $lockedPart->update($partUpdates);
+
+                // T7: If not yet paid (e.g. unpaid COD / waiting transfer), cancel & restock normally without refund.
+                // T6: If paid, do NOT restock immediately; UMKM marks return_received when goods return.
+                if (! $isPaid) {
                     $this->restockCancelledPart($lockedOrder, $lockedPart);
                 }
 
-                $this->recalculateOrderTotal($lockedOrder);
-            } else {
+                $this->recalculateOrderTotal($lockedOrder, $lockedPart);
+            } elseif ($isPaid) {
                 $lockedPart->update(['escrow_status' => OrderBusiness::ESCROW_REFUNDED]);
             }
 
+            $this->syncOrderRefundSummary($lockedOrder);
             $freshOrder = $lockedOrder->fresh('orderBusinesses');
             $this->syncOrderStatus($freshOrder);
             $this->syncPaymentStatus($freshOrder);
+
+            return $createdRealRefund;
         });
+    }
+
+    public function confirmDisputeReturnReceived(Order $order, OrderBusiness $part, OrderDispute $dispute): void
+    {
+        DB::transaction(function () use ($order, $part, $dispute): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
+            $lockedDispute = OrderDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+
+            abort_unless($lockedDispute->order_id === $lockedOrder->id && $lockedDispute->order_business_id === $lockedPart->id, 404);
+            abort_unless($lockedDispute->status === OrderDispute::STATUS_RESOLVED_REFUND, 422, 'Komplain ini belum diselesaikan sebagai refund.');
+            abort_if($lockedDispute->reason === 'barang_rusak', 422, 'Barang rusak tidak dapat dikembalikan ke stok jual.');
+            abort_if($lockedDispute->return_received_at !== null, 422, 'Pengembalian barang sudah dikonfirmasi sebelumnya.');
+
+            $lockedDispute->update([
+                'return_received_at' => now(),
+                'return_received_by' => auth()->id(),
+            ]);
+
+            $this->restockCancelledPart($lockedOrder, $lockedPart);
+        });
+    }
+
+    public function markPartRefunded(Order $order, OrderBusiness $part, User $actor, ?string $reference = null): float
+    {
+        return DB::transaction(function () use ($order, $part, $actor, $reference): float {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
+
+            abort_unless(
+                (float) $lockedPart->refund_due > 0 && $lockedPart->refund_status === Order::REFUND_PENDING,
+                422,
+                'Tidak ada pengembalian dana yang menunggu untuk bagian pesanan ini.',
+            );
+
+            $amount = (float) $lockedPart->refund_due;
+            $ref = trim((string) ($reference ?? '')) ?: ('REF-'.$lockedPart->id.'-'.$lockedOrder->code);
+
+            $lockedPart->update([
+                'refund_due' => 0,
+                'refund_status' => Order::REFUND_REFUNDED,
+                'refunded_amount' => (float) $lockedPart->refunded_amount + $amount,
+                'refunded_at' => now(),
+                'refunded_by' => $actor->id,
+                'refund_reference' => $ref,
+            ]);
+
+            $this->syncOrderRefundSummary($lockedOrder, $actor->id, $ref);
+
+            return $amount;
+        });
+    }
+
+    public function syncOrderRefundSummary(Order $order, ?int $actorId = null, ?string $reference = null): void
+    {
+        $parts = $order->orderBusinesses()->get();
+        $pendingDue = (float) $parts
+            ->where('refund_status', Order::REFUND_PENDING)
+            ->sum('refund_due');
+
+        $hasPending = $parts->contains(fn (OrderBusiness $p): bool => $p->refund_status === Order::REFUND_PENDING && (float) $p->refund_due > 0);
+        $hasRefunded = $parts->contains(fn (OrderBusiness $p): bool => $p->refund_status === Order::REFUND_REFUNDED || (float) $p->refunded_amount > 0);
+
+        $status = match (true) {
+            $hasPending => Order::REFUND_PENDING,
+            $hasRefunded => Order::REFUND_REFUNDED,
+            default => Order::REFUND_NONE,
+        };
+
+        $updates = [
+            'refund_due' => $pendingDue,
+            'refund_status' => $status,
+        ];
+
+        if ($status === Order::REFUND_REFUNDED) {
+            $updates['refunded_at'] = now();
+            if ($actorId !== null) {
+                $updates['refunded_by'] = $actorId;
+            }
+            if ($reference !== null) {
+                $updates['refund_reference'] = $reference;
+            }
+        }
+
+        $order->update($updates);
     }
 
     private function restockCancelledPart(Order $order, OrderBusiness $part): void
@@ -874,6 +1022,20 @@ class OrderService
                 ->where('business_id', $business->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($part->status === Order::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Bagian pesanan ini sudah dibatalkan.',
+                ]);
+            }
+
+            if ($status === OrderBusiness::PAYMENT_PAID
+                && $lockedOrder->payment_deadline_at !== null
+                && $lockedOrder->payment_deadline_at->isPast()) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Batas waktu pembayaran sudah lewat. Pembayaran tidak dapat dikonfirmasi.',
+                ]);
+            }
 
             if ($part->payment_status !== OrderBusiness::PAYMENT_WAITING) {
                 throw ValidationException::withMessages([
@@ -1067,36 +1229,47 @@ class OrderService
                 return false;
             }
 
-            $eligible = $activeParts->every(fn (OrderBusiness $part): bool => $part->status === Order::STATUS_PENDING
-                && in_array($part->payment_status, [OrderBusiness::PAYMENT_UNPAID, OrderBusiness::PAYMENT_REJECTED], true));
+            $expirableParts = $activeParts->filter(fn (OrderBusiness $part): bool => $part->status === Order::STATUS_PENDING
+                && in_array($part->payment_status, [
+                    OrderBusiness::PAYMENT_UNPAID,
+                    OrderBusiness::PAYMENT_REJECTED,
+                    OrderBusiness::PAYMENT_WAITING,
+                ], true));
 
-            if (! $eligible) {
+            if ($expirableParts->isEmpty()) {
                 return false;
             }
 
-            foreach ($activeParts as $part) {
-                $part->update(['status' => Order::STATUS_CANCELLED]);
+            foreach ($expirableParts as $part) {
+                if ($part->payment_proof) {
+                    Storage::disk('local')->delete($part->payment_proof);
+                    Storage::disk('public')->delete($part->payment_proof);
+                }
+
+                $part->update([
+                    'status' => Order::STATUS_CANCELLED,
+                    'expired_at' => now(),
+                ]);
                 $this->restockCancelledPart($order, $part);
+                $this->recalculateOrderTotal($order, $part);
             }
 
-            $this->restoreVoucherUsage($order);
             $freshOrder = $order->fresh(['orderBusinesses.business.user', 'customer']);
-
-            $this->recalculateOrderTotal($freshOrder);
             $this->syncOrderStatus($freshOrder);
             $this->syncPaymentStatus($freshOrder->fresh('orderBusinesses'));
 
             $freshOrder->customer?->notify(new SystemNotification(
                 'Pesanan '.$order->code.' kedaluwarsa',
-                'Batas waktu pembayaran sudah lewat. Pesanan otomatis dibatalkan dan stok produk dikembalikan.',
+                'Batas waktu pembayaran/verifikasi sudah lewat. Bagian yang belum terkonfirmasi dibatalkan dan stok produk dikembalikan.',
                 route('orders.show', $order),
                 'clock',
             ));
 
-            foreach ($freshOrder->orderBusinesses as $part) {
-                $part->business?->user?->notify(new SystemNotification(
+            foreach ($expirableParts as $expiredPart) {
+                $partWithBiz = $freshOrder->orderBusinesses->firstWhere('id', $expiredPart->id);
+                $partWithBiz?->business?->user?->notify(new SystemNotification(
                     'Pesanan '.$order->code.' kedaluwarsa',
-                    'Customer tidak menyelesaikan pembayaran dalam batas waktu. Pesanan otomatis dibatalkan.',
+                    'Pembayaran tidak terverifikasi dalam batas waktu. Bagian pesanan otomatis dibatalkan.',
                     route('umkm.orders.show', $order),
                     'clock',
                 ));
@@ -1120,14 +1293,20 @@ class OrderService
         $order->update(['voucher_id' => null]);
     }
 
-    public function recalculateOrderTotal(Order $order): void
+    public function recalculateOrderTotal(Order $order, ?OrderBusiness $justCancelledPart = null): void
     {
-        $activeBusinessIds = $order->orderBusinesses()
+        $activeParts = $order->orderBusinesses()
             ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->pluck('business_id');
+            ->get();
+
+        $activeBusinessIds = $activeParts->pluck('business_id');
 
         if ($activeBusinessIds->isEmpty()) {
-            $order->update(['total' => 0]);
+            $order->update([
+                'discount_amount' => 0,
+                'platform_fee_total' => 0,
+                'total' => 0,
+            ]);
 
             return;
         }
@@ -1136,61 +1315,73 @@ class OrderService
             ->whereIn('business_id', $activeBusinessIds)
             ->sum('subtotal');
 
-        $shippingTotal = (float) $order->orderBusinesses()
-            ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->sum('shipping_fee');
+        $shippingTotal = (float) $activeParts->sum('shipping_fee');
+        $discount = (float) $order->discount_amount;
 
-        $voucher = $order->voucher_id !== null ? $order->voucher : null;
+        if ($justCancelledPart !== null && $discount > 0) {
+            $voucher = $order->voucher_id !== null ? $order->voucher : null;
 
-        if ($voucher !== null) {
-            $eligibleShipping = $shippingTotal;
+            if ($voucher?->business_id !== null) {
+                if ((int) $justCancelledPart->business_id === (int) $voucher->business_id) {
+                    $discount = 0.0;
+                }
+            } else {
+                $isFreeShipping = $voucher?->type === Voucher::TYPE_FREE_SHIPPING;
+                $cancelledGross = $isFreeShipping
+                    ? (float) $justCancelledPart->shipping_fee
+                    : ((float) $order->items()->where('business_id', $justCancelledPart->business_id)->sum('subtotal') + (float) $justCancelledPart->shipping_fee);
 
-            if ($voucher->business_id !== null) {
-                $eligibleSubtotal = (float) $order->items()
-                    ->where('business_id', $voucher->business_id)
-                    ->whereIn('business_id', $activeBusinessIds)
-                    ->sum('subtotal');
-                $eligibleShipping = (float) $order->orderBusinesses()
-                    ->where('business_id', $voucher->business_id)
-                    ->where('status', '!=', Order::STATUS_CANCELLED)
-                    ->sum('shipping_fee');
-            } elseif ($voucher->is_event) {
-                $eligibleSubtotal = 0.0;
-                $eligibleBusinessIds = [];
-                $businessEligibility = [];
-                $activeItems = $order->items()
-                    ->whereIn('business_id', $activeBusinessIds)
-                    ->get();
-
-                foreach ($activeItems as $item) {
-                    $businessId = (int) $item->business_id;
-                    $businessEligibility[$businessId] ??= $voucher->isEligibleForBusiness($businessId);
-
-                    if ($businessEligibility[$businessId]) {
-                        $eligibleSubtotal += (float) $item->subtotal;
-                        $eligibleBusinessIds[$businessId] = $businessId;
+                $activeEligibleGross = 0.0;
+                foreach ($activeParts as $activePart) {
+                    if ($voucher?->is_event && ! $voucher->isEligibleForBusiness((int) $activePart->business_id)) {
+                        continue;
                     }
+                    $partItems = (float) $order->items()->where('business_id', $activePart->business_id)->sum('subtotal');
+                    $activeEligibleGross += $isFreeShipping
+                        ? (float) $activePart->shipping_fee
+                        : ($partItems + (float) $activePart->shipping_fee);
                 }
 
-                $eligibleShipping = $eligibleBusinessIds === []
-                    ? 0.0
-                    : (float) $order->orderBusinesses()
-                        ->whereIn('business_id', array_values($eligibleBusinessIds))
-                        ->where('status', '!=', Order::STATUS_CANCELLED)
-                        ->sum('shipping_fee');
-            } else {
-                $eligibleSubtotal = $itemsTotal;
-            }
+                $cancelledEligible = ! ($voucher?->is_event) || $voucher->isEligibleForBusiness((int) $justCancelledPart->business_id);
+                $prevGross = $activeEligibleGross + ($cancelledEligible ? $cancelledGross : 0.0);
 
-            $discount = min($voucher->calculateDiscount($eligibleSubtotal, $eligibleShipping), $itemsTotal + $shippingTotal);
-        } else {
-            $discount = min((float) $order->discount_amount, $itemsTotal + $shippingTotal);
+                if ($prevGross > 0 && $cancelledEligible) {
+                    $discount = round($discount * ($activeEligibleGross / $prevGross), 2);
+                }
+            }
         }
+
+        $discount = min($discount, $itemsTotal + $shippingTotal);
 
         $order->update([
             'discount_amount' => $discount,
             'total' => max(0, ($itemsTotal + $shippingTotal) - $discount),
         ]);
+
+        // S2: Sync per-part platform_fee, seller_net_amount, and order.platform_fee_total
+        $freshOrder = $order->fresh(['orderBusinesses', 'items', 'voucher']);
+        $isFreeShipping = $freshOrder->voucher?->type === Voucher::TYPE_FREE_SHIPPING;
+        $platformFeeTotal = 0.0;
+
+        foreach ($freshOrder->orderBusinesses->where('status', '!=', Order::STATUS_CANCELLED) as $part) {
+            $partProductTotal = (float) $freshOrder->items->where('business_id', $part->business_id)->sum('subtotal');
+            $partGross = $partProductTotal + (float) $part->shipping_fee;
+            $partDiscount = $freshOrder->discountForPart($part);
+            $partProductDiscount = $isFreeShipping ? 0.0 : min($partProductTotal, $partDiscount);
+            $commissionBase = max(0.0, $partProductTotal - $partProductDiscount);
+            $feePercent = (float) $part->platform_fee_percent;
+            $platformFee = round($commissionBase * ($feePercent / 100), 2);
+            $sellerNet = max(0.0, ($partGross - $partDiscount) - $platformFee);
+
+            $part->update([
+                'platform_fee' => $platformFee,
+                'seller_net_amount' => $sellerNet,
+            ]);
+
+            $platformFeeTotal += $platformFee;
+        }
+
+        $freshOrder->update(['platform_fee_total' => $platformFeeTotal]);
     }
 
     private function generateCode(): string

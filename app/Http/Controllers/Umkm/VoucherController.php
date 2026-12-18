@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Voucher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -26,7 +27,7 @@ class VoucherController extends Controller
             ->filter(fn (Voucher $v): bool => $v->isAvailable())
             ->values();
 
-        $participatingEventIds = \Illuminate\Support\Facades\DB::table('event_voucher_participants')
+        $participatingEventIds = DB::table('event_voucher_participants')
             ->where('business_id', $business->id)
             ->pluck('voucher_id')
             ->all();
@@ -57,6 +58,7 @@ class VoucherController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
+            'per_user_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after:today'],
         ], [
@@ -86,6 +88,7 @@ class VoucherController extends Controller
             'min_order' => $validated['min_order'] ?? 0,
             'max_discount' => $validated['type'] === Voucher::TYPE_PERCENT ? ($validated['max_discount'] ?? null) : null,
             'usage_limit' => $validated['usage_limit'] ?? null,
+            'per_user_limit' => array_key_exists('per_user_limit', $validated) ? $validated['per_user_limit'] : 1,
             'starts_at' => $validated['starts_at'] ?? null,
             'ends_at' => $validated['ends_at'] ?? null,
             'is_active' => true,
@@ -105,6 +108,7 @@ class VoucherController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
+            'per_user_limit' => ['nullable', 'integer', 'min:1'],
             'ends_at' => ['nullable', 'date'],
         ], [], ['name' => 'nama promo', 'value' => 'nilai diskon', 'min_order' => 'minimal belanja']);
 
@@ -112,14 +116,32 @@ class VoucherController extends Controller
             return back()->withInput()->withErrors(['value' => 'Persentase diskon maksimal 100%.']);
         }
 
-        $voucher->update([
+        $updates = [
             'name' => $validated['name'],
-            'value' => (float) ($validated['value'] ?? $voucher->value),
-            'min_order' => $validated['min_order'] ?? 0,
-            'max_discount' => $voucher->type === Voucher::TYPE_PERCENT ? ($validated['max_discount'] ?? null) : null,
-            'usage_limit' => $validated['usage_limit'] ?? null,
-            'ends_at' => $validated['ends_at'] ?? null,
-        ]);
+            'value' => $request->has('value') && $validated['value'] !== null ? (float) $validated['value'] : $voucher->value,
+        ];
+
+        if ($request->has('min_order')) {
+            $updates['min_order'] = $validated['min_order'] ?? 0;
+        }
+
+        if ($request->has('max_discount')) {
+            $updates['max_discount'] = $voucher->type === Voucher::TYPE_PERCENT ? $validated['max_discount'] : null;
+        }
+
+        if ($request->has('usage_limit')) {
+            $updates['usage_limit'] = $validated['usage_limit'];
+        }
+
+        if ($request->has('per_user_limit')) {
+            $updates['per_user_limit'] = $validated['per_user_limit'];
+        }
+
+        if ($request->has('ends_at')) {
+            $updates['ends_at'] = $validated['ends_at'];
+        }
+
+        $voucher->update($updates);
 
         return back()->with('success', "Voucher {$voucher->code} diperbarui.");
     }

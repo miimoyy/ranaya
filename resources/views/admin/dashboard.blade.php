@@ -117,7 +117,7 @@
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="Omzet pesanan lunas" :value="rupiah($stats['revenue'])" icon="banknote" tone="forest" hint="Item bagian selesai & lunas" />
         <x-stat-card label="Hak bersih UMKM" :value="rupiah($stats['netUmkmRevenue'])" icon="store" tone="sage" hint="Diterima langsung oleh UMKM" />
-        <x-stat-card label="Komisi platform ({{ number_format($stats['platformFeePercent'], 1, ',', '.') }}%)" :value="rupiah($stats['platformFeeTotal'])" icon="percent" tone="amber" hint="Diatur di menu Pengaturan Platform" />
+        <x-stat-card label="Estimasi biaya platform ({{ number_format($stats['platformFeePercent'], 1, ',', '.') }}%)" :value="rupiah($stats['platformFeeTotal'])" icon="percent" tone="amber" hint="Belum ditagih (default 0%)" />
         <x-stat-card label="Total pesanan" :value="$stats['orders']" icon="receipt" :hint="$stats['approvedBusinesses'].' UMKM · '.$stats['activeProducts'].' produk aktif'" />
     </div>
 

@@ -164,6 +164,22 @@
                                     <label class="label">Min. belanja</label>
                                     <input type="number" name="min_order" min="0" value="{{ (float) $voucher->min_order }}" class="input py-1.5 text-xs">
                                 </div>
+                                <div>
+                                    <label class="label">Maks. diskon (Rp)</label>
+                                    <input type="number" name="max_discount" min="0" value="{{ $voucher->max_discount !== null ? (float) $voucher->max_discount : '' }}" class="input py-1.5 text-xs" placeholder="Opsional">
+                                </div>
+                                <div>
+                                    <label class="label">Kuota total</label>
+                                    <input type="number" name="usage_limit" min="1" value="{{ $voucher->usage_limit }}" class="input py-1.5 text-xs" placeholder="Tanpa batas">
+                                </div>
+                                <div>
+                                    <label class="label">Batas per pembeli</label>
+                                    <input type="number" name="per_user_limit" min="1" value="{{ $voucher->per_user_limit }}" class="input py-1.5 text-xs" placeholder="Tanpa batas">
+                                </div>
+                                <div>
+                                    <label class="label">Berlaku sampai</label>
+                                    <input type="date" name="ends_at" value="{{ $voucher->ends_at?->format('Y-m-d') }}" class="input py-1.5 text-xs">
+                                </div>
                                 <div class="flex items-end gap-2">
                                     <button type="submit" class="btn-primary w-full py-1.5 text-xs">Simpan perubahan</button>
                                 </div>

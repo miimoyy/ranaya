@@ -1,5 +1,9 @@
 <?php
 
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+
 header('Content-Type: text/plain; charset=utf-8');
 
 $base = __DIR__;
@@ -90,9 +94,53 @@ if (isset($env['DB_HOST'], $env['DB_DATABASE'], $env['DB_USERNAME'])) {
             $statement->execute([$column]);
             echo "schema {$table}.{$column}: ".($statement->fetch() ? 'ok' : 'MISSING — jalankan ALTER TABLE')."\n";
         }
+
+        $requiredTables = ['product_bundles', 'product_variants', 'vouchers', 'platform_settings', 'order_disputes', 'conversations', 'messages'];
+        $missingTables = array_values(array_diff($requiredTables, $tables));
+        echo 'missing tables: '.($missingTables === [] ? 'none' : implode(', ', $missingTables))."\n";
     } catch (Throwable $e) {
         echo "DB connection: ERROR (periksa kredensial database)\n";
     }
+}
+
+echo "--- boot test ---\n";
+try {
+    require_once $base.'/ranaya/vendor/autoload.php';
+    $app = require_once $base.'/ranaya/bootstrap/app.php';
+    $app->usePublicPath($base);
+    $app->make(Kernel::class)->bootstrap();
+
+    if (isset($_GET['migrate']) && isset($pdo)) {
+        echo "--- menjalankan migrasi ---\n";
+        $existingMigrations = $pdo->query('SELECT migration FROM `migrations`')->fetchAll(PDO::FETCH_COLUMN);
+        $maxBatch = (int) $pdo->query('SELECT COALESCE(MAX(batch), 0) FROM `migrations`')->fetchColumn();
+        $alreadyApplied = [
+            '2026_12_18_024404_add_payment_deadline_to_orders_table' => ['orders', 'payment_deadline_at'],
+            '2026_12_18_024405_add_shipping_fee_to_order_businesses_table' => ['order_businesses', 'shipping_fee'],
+        ];
+        foreach ($alreadyApplied as $migrationName => [$tbl, $col]) {
+            if (! in_array($migrationName, $existingMigrations, true)) {
+                $stmt = $pdo->prepare("SHOW COLUMNS FROM `{$tbl}` LIKE ?");
+                $stmt->execute([$col]);
+                if ($stmt->fetch()) {
+                    $ins = $pdo->prepare('INSERT INTO `migrations` (`migration`, `batch`) VALUES (?, ?)');
+                    $ins->execute([$migrationName, $maxBatch + 1]);
+                    echo "marked existing: {$migrationName}\n";
+                }
+            }
+        }
+        Artisan::call('migrate', ['--force' => true]);
+        echo Artisan::output();
+    }
+
+    $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+    $response = $kernel->handle(Request::create('/', 'GET'));
+    echo 'HTTP / status: '.$response->getStatusCode()."\n";
+    if ($response->getStatusCode() >= 500) {
+        echo 'HTTP / snippet: '.substr(strip_tags((string) $response->getContent()), 0, 300)."\n";
+    }
+} catch (Throwable $e) {
+    echo 'BOOT ERROR: '.get_class($e).': '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine()."\n";
 }
 
 $logFile = $base.'/ranaya/storage/logs/laravel.log';

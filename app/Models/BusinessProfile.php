@@ -46,6 +46,7 @@ class BusinessProfile extends Model
         'target_margin',
         'is_on_holiday',
         'holiday_note',
+        'pending_profile_changes',
         'rating_avg',
         'reviews_count',
         'completed_orders_count',
@@ -57,6 +58,7 @@ class BusinessProfile extends Model
         return [
             'saran_harga_aktif' => 'boolean',
             'is_on_holiday' => 'boolean',
+            'pending_profile_changes' => 'array',
             'target_margin' => 'integer',
             'rating_avg' => 'float',
             'reviews_count' => 'integer',

@@ -7,8 +7,10 @@ use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
 use App\Models\User;
 use App\Notifications\SystemNotification;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -62,22 +64,50 @@ class OrderDisputeController extends Controller
             ? $request->file('evidence')->store('dispute-evidence', 'local')
             : null;
 
-        $dispute = OrderDispute::create([
-            'order_id' => $order->id,
-            'order_business_id' => $part->id,
-            'user_id' => $request->user()->id,
-            'business_id' => $part->business_id,
-            'reason' => $validated['reason'],
-            'description' => $validated['description'],
-            'evidence_path' => $evidencePath,
-            'resolution_type' => $validated['resolution_type'],
-            'refund_amount' => $validated['resolution_type'] === 'refund' ? $order->payableSubtotalForPart($part) : null,
-            'refund_method' => $validated['refund_method'] ?? null,
-            'refund_provider' => $validated['refund_provider'] ?? null,
-            'refund_account_number' => $validated['refund_account_number'] ?? null,
-            'refund_account_holder' => $validated['refund_account_holder'] ?? null,
-            'status' => OrderDispute::STATUS_OPEN,
-        ]);
+        try {
+            $dispute = DB::transaction(function () use ($order, $part, $request, $validated, $evidencePath): OrderDispute {
+                $lockedPart = OrderBusiness::query()->lockForUpdate()->findOrFail($part->id);
+
+                $alreadyOpen = OrderDispute::query()
+                    ->where('order_business_id', $lockedPart->id)
+                    ->whereIn('status', [OrderDispute::STATUS_OPEN, OrderDispute::STATUS_SELLER_RESPONDED])
+                    ->exists();
+
+                if ($alreadyOpen) {
+                    throw new \RuntimeException('DISPUTE_ALREADY_OPEN');
+                }
+
+                return OrderDispute::create([
+                    'order_id' => $order->id,
+                    'order_business_id' => $lockedPart->id,
+                    'user_id' => $request->user()->id,
+                    'business_id' => $lockedPart->business_id,
+                    'reason' => $validated['reason'],
+                    'description' => $validated['description'],
+                    'evidence_path' => $evidencePath,
+                    'resolution_type' => $validated['resolution_type'],
+                    'refund_amount' => $validated['resolution_type'] === 'refund' && ! $order->isSandbox() && $lockedPart->payment_status === OrderBusiness::PAYMENT_PAID
+                        ? $order->payableSubtotalForPart($lockedPart)
+                        : null,
+                    'refund_method' => $validated['refund_method'] ?? null,
+                    'refund_provider' => $validated['refund_provider'] ?? null,
+                    'refund_account_number' => $validated['refund_account_number'] ?? null,
+                    'refund_account_holder' => $validated['refund_account_holder'] ?? null,
+                    'status' => OrderDispute::STATUS_OPEN,
+                    'open_lock_key' => (string) $lockedPart->id,
+                ]);
+            });
+        } catch (\RuntimeException|QueryException $e) {
+            if ($e instanceof \RuntimeException && $e->getMessage() === 'DISPUTE_ALREADY_OPEN') {
+                return back()->with('error', 'Komplain untuk bagian pesanan ini masih aktif ditinjau.');
+            }
+
+            if ($e instanceof QueryException) {
+                return back()->with('error', 'Komplain untuk bagian pesanan ini masih aktif ditinjau.');
+            }
+
+            throw $e;
+        }
 
         $part->business?->user?->notify(new SystemNotification(
             'Komplain baru pada pesanan '.$order->code,

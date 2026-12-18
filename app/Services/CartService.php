@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductBundle;
+use App\Models\ProductBundleItem;
 use App\Models\ProductVariant;
 use App\Models\Voucher;
 use Illuminate\Support\Collection;
@@ -49,6 +50,10 @@ class CartService
         $min = null;
 
         foreach ($bundle->items as $bundleItem) {
+            if ($bundleItem->approval_status !== ProductBundleItem::APPROVAL_APPROVED) {
+                return 0;
+            }
+
             $product = $bundleItem->product;
 
             if (! $product || ! $product->isActive() || ! $product->business?->canSell()) {
@@ -150,6 +155,10 @@ class CartService
                 $availableStock = null;
 
                 foreach ($bundle->items as $bundleItem) {
+                    if ($bundleItem->approval_status !== ProductBundleItem::APPROVAL_APPROVED) {
+                        return null;
+                    }
+
                     /** @var Product|null $constituent */
                     $constituent = $products->get($bundleItem->product_id);
 
@@ -426,7 +435,7 @@ class CartService
         session()->put(self::VOUCHER_KEY, strtoupper(trim($code)));
     }
 
-    public function currentVoucher(bool $onlySelected = true): ?Voucher
+    public function currentVoucher(bool $onlySelected = true, ?int $userId = null): ?Voucher
     {
         $code = session()->get(self::VOUCHER_KEY);
 
@@ -440,33 +449,135 @@ class CartService
             return null;
         }
 
+        if ($userId !== null && $voucher->hasReachedUserLimit($userId)) {
+            return null;
+        }
+
         $eligibleSubtotal = $this->voucherEligibleSubtotal($voucher, $onlySelected);
 
         return $voucher->isValidForSubtotal($eligibleSubtotal) ? $voucher : null;
     }
 
-    public function voucherEligibleSubtotal(Voucher $voucher, bool $onlySelected = true): float
+    /**
+     * @return array<int, float>
+     */
+    public function businessSubtotals(bool $onlySelected = true): array
     {
         $items = $this->items($onlySelected);
+        $subtotals = [];
 
-        if ($voucher->business_id !== null) {
-            $items = $items->filter(fn (array $item): bool => $item['product']->business_id === $voucher->business_id);
-        } elseif ($voucher->is_event) {
-            $items = $items->filter(fn (array $item): bool => $voucher->isEligibleForBusiness($item['product']->business_id));
+        foreach ($items as $item) {
+            if (! empty($item['bundle'])) {
+                /** @var ProductBundle $bundle */
+                $bundle = $item['bundle'];
+                $qtyBundles = max(1, (int) $item['quantity']);
+                $lines = [];
+                $normalTotal = 0.0;
+
+                foreach ($bundle->items as $bundleItem) {
+                    $constituent = $bundleItem->product;
+                    if (! $constituent) {
+                        continue;
+                    }
+                    $lineNormal = (float) ($bundleItem->allocated_price ?? $constituent->price) * max(1, (int) $bundleItem->quantity);
+                    $normalTotal += $lineNormal;
+                    $lines[] = [
+                        'business_id' => (int) $constituent->business_id,
+                        'line_normal' => $lineNormal,
+                    ];
+                }
+
+                if ($lines === [] || $normalTotal <= 0) {
+                    continue;
+                }
+
+                $bundleTotal = (float) $bundle->bundle_price * $qtyBundles;
+                $allocated = 0.0;
+                $lastIndex = count($lines) - 1;
+
+                foreach ($lines as $index => $line) {
+                    $lineSubtotal = $index === $lastIndex
+                        ? round($bundleTotal - $allocated, 2)
+                        : round($bundleTotal * ($line['line_normal'] / $normalTotal), 2);
+                    $allocated += $lineSubtotal;
+                    $bId = $line['business_id'];
+                    $subtotals[$bId] = ($subtotals[$bId] ?? 0.0) + $lineSubtotal;
+                }
+
+                continue;
+            }
+
+            $bId = (int) $item['product']->business_id;
+            $subtotals[$bId] = ($subtotals[$bId] ?? 0.0) + (float) $item['subtotal'];
         }
 
-        return (float) $items->sum('subtotal');
+        return $subtotals;
     }
 
-    public function voucherDiscount(bool $onlySelected = true, float $shippingTotal = 0.0): float
+    /**
+     * @param  array<int, float>  $shippingByBusiness
+     */
+    public function voucherEligibleSubtotal(Voucher $voucher, bool $onlySelected = true): float
     {
-        $voucher = $this->currentVoucher($onlySelected);
+        $businessSubtotals = $this->businessSubtotals($onlySelected);
+
+        if ($voucher->business_id !== null) {
+            return (float) ($businessSubtotals[$voucher->business_id] ?? 0.0);
+        }
+
+        if ($voucher->is_event) {
+            $sum = 0.0;
+            foreach ($businessSubtotals as $bId => $sub) {
+                if ($voucher->isEligibleForBusiness((int) $bId)) {
+                    $sum += (float) $sub;
+                }
+            }
+
+            return $sum;
+        }
+
+        return (float) array_sum($businessSubtotals);
+    }
+
+    /**
+     * @param  array<int, float>  $shippingByBusiness
+     */
+    public function voucherEligibleShipping(Voucher $voucher, array $shippingByBusiness): float
+    {
+        if ($voucher->business_id !== null) {
+            return (float) ($shippingByBusiness[$voucher->business_id] ?? 0.0);
+        }
+
+        if ($voucher->is_event) {
+            $sum = 0.0;
+            foreach ($shippingByBusiness as $bId => $fee) {
+                if ($voucher->isEligibleForBusiness((int) $bId)) {
+                    $sum += (float) $fee;
+                }
+            }
+
+            return $sum;
+        }
+
+        return (float) array_sum($shippingByBusiness);
+    }
+
+    /**
+     * @param  array<int, float>|float  $shipping
+     */
+    public function voucherDiscount(bool $onlySelected = true, array|float $shipping = 0.0, ?int $userId = null): float
+    {
+        $voucher = $this->currentVoucher($onlySelected, $userId);
 
         if (! $voucher) {
             return 0.0;
         }
 
-        return $voucher->calculateDiscount($this->voucherEligibleSubtotal($voucher, $onlySelected), $shippingTotal);
+        $eligibleShipping = is_array($shipping)
+            ? $this->voucherEligibleShipping($voucher, $shipping)
+            : $shipping;
+
+        return $voucher->calculateDiscount($this->voucherEligibleSubtotal($voucher, $onlySelected), $eligibleShipping);
     }
 
     public function count(): int
