@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductBundle;
 use App\Models\ProductVariant;
 use App\Models\Voucher;
 use App\Services\CartService;
@@ -70,6 +71,20 @@ class CartController extends Controller
         abort_unless($product->isActive() && $product->business->isApproved(), 404);
 
         $key = $request->string('cart_key')->toString() ?: $this->cart->keyFor($product->id);
+
+        if ($this->cart->isBundleKey($key)) {
+            $bundle = ProductBundle::query()->findOrFail((int) substr($key, strlen('bundle:')));
+            $maxStock = max(1, $this->cart->bundleStock($bundle));
+
+            $validated = $request->validate([
+                'quantity' => ['required', 'integer', 'min:0', 'max:'.$maxStock],
+            ], [], ['quantity' => 'jumlah']);
+
+            $this->cart->updateQuantityByKey($key, (int) $validated['quantity'], $maxStock);
+
+            return redirect()->route('cart.index')->with('success', 'Keranjang diperbarui.');
+        }
+
         $parts = explode(':', $key);
         $variantId = isset($parts[1]) ? (int) $parts[1] : null;
         $variant = $variantId ? ProductVariant::query()->where('product_id', $product->id)->find($variantId) : null;

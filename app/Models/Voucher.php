@@ -82,6 +82,11 @@ class Voucher extends Model
             return 0.0;
         }
 
+        return $this->discountAmountFor($subtotal, $shippingTotal);
+    }
+
+    public function discountAmountFor(float $subtotal, float $shippingTotal = 0.0): float
+    {
         if ($this->type === self::TYPE_FREE_SHIPPING) {
             if ($shippingTotal <= 0) {
                 return 0.0;

@@ -17,6 +17,7 @@ class SandboxPaymentController extends Controller
 {
     public function show(Request $request, Order $order, OrderService $orders, QrCodeService $qrCodeService): View|RedirectResponse
     {
+        abort_unless((bool) config('payment.sandbox_enabled', false), 404, 'Pembayaran sandbox tidak tersedia.');
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
         abort_unless($order->payment_method === 'sandbox', 404);
@@ -65,8 +66,10 @@ class SandboxPaymentController extends Controller
 
     public function simulate(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
+        abort_unless((bool) config('payment.sandbox_enabled', false), 404, 'Pembayaran sandbox tidak tersedia.');
         Gate::authorize('view', $order);
         abort_unless($order->user_id === $request->user()->id, 403);
+        abort_unless($order->payment_method === 'sandbox', 404);
 
         $validated = $request->validate([
             'channel' => ['required', Rule::in(['qris', 'va_bca', 'va_mandiri', 'ewallet_gopay'])],

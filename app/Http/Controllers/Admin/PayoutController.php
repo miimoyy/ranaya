@@ -49,16 +49,21 @@ class PayoutController extends Controller
 
     public function approve(Request $request, PayoutRequest $payout): RedirectResponse
     {
-        abort_unless($payout->status === PayoutRequest::STATUS_PENDING, 422, 'Pengajuan sudah diproses.');
+        DB::transaction(function () use ($request, $payout): void {
+            $locked = PayoutRequest::query()->lockForUpdate()->findOrFail($payout->id);
+            abort_unless($locked->status === PayoutRequest::STATUS_PENDING, 422, 'Pengajuan sudah diproses.');
 
-        $payout->update([
-            'status' => PayoutRequest::STATUS_APPROVED,
-            'processed_by' => $request->user()->id,
-            'processed_at' => now(),
-            'admin_note' => $request->string('admin_note')->toString() ?: 'Dana telah ditransfer.',
-        ]);
+            $locked->update([
+                'status' => PayoutRequest::STATUS_APPROVED,
+                'processed_by' => $request->user()->id,
+                'processed_at' => now(),
+                'admin_note' => $request->string('admin_note')->toString() ?: 'Dana telah ditransfer.',
+            ]);
 
-        AuditLog::record('payout.approved', $payout, ['amount' => $payout->amount]);
+            AuditLog::record('payout.approved', $locked, ['amount' => $locked->amount]);
+        });
+
+        $payout->refresh();
 
         $payout->business?->user?->notify(new SystemNotification(
             'Pencairan dana disetujui',
@@ -72,19 +77,20 @@ class PayoutController extends Controller
 
     public function reject(Request $request, PayoutRequest $payout): RedirectResponse
     {
-        abort_unless($payout->status === PayoutRequest::STATUS_PENDING, 422, 'Pengajuan sudah diproses.');
-
         $validated = $request->validate([
             'admin_note' => ['required', 'string', 'max:300'],
         ], [], ['admin_note' => 'alasan penolakan']);
 
         DB::transaction(function () use ($payout, $request, $validated): void {
-            $business = BusinessProfile::query()->lockForUpdate()->findOrFail($payout->business_id);
-            $newBalance = (float) $business->available_balance + (float) $payout->amount;
+            $locked = PayoutRequest::query()->lockForUpdate()->findOrFail($payout->id);
+            abort_unless($locked->status === PayoutRequest::STATUS_PENDING, 422, 'Pengajuan sudah diproses.');
+
+            $business = BusinessProfile::query()->lockForUpdate()->findOrFail($locked->business_id);
+            $newBalance = (float) $business->available_balance + (float) $locked->amount;
 
             $business->update(['available_balance' => $newBalance]);
 
-            $payout->update([
+            $locked->update([
                 'status' => PayoutRequest::STATUS_REJECTED,
                 'admin_note' => $validated['admin_note'],
                 'processed_by' => $request->user()->id,
@@ -94,13 +100,15 @@ class PayoutController extends Controller
             WalletTransaction::create([
                 'business_id' => $business->id,
                 'type' => WalletTransaction::TYPE_ESCROW_RELEASE,
-                'amount' => $payout->amount,
+                'amount' => $locked->amount,
                 'balance_after' => $newBalance,
                 'description' => 'Pengembalian saldo dari pencairan dana yang ditolak',
             ]);
+
+            AuditLog::record('payout.rejected', $locked, ['reason' => $validated['admin_note']]);
         });
 
-        AuditLog::record('payout.rejected', $payout, ['reason' => $validated['admin_note']]);
+        $payout->refresh();
 
         $payout->business?->user?->notify(new SystemNotification(
             'Pencairan dana ditolak',

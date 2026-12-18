@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class BundleController extends Controller
@@ -68,12 +69,53 @@ class BundleController extends Controller
             'product_ids' => 'produk dalam paket',
         ]);
 
-        DB::transaction(function () use ($business, $validated): void {
+        $partnerId = filled($validated['partner_business_id'] ?? null)
+            ? (int) $validated['partner_business_id']
+            : null;
+        $allowedBusinessIds = [$business->id];
+
+        if ($partnerId !== null) {
+            if ($partnerId === $business->id) {
+                throw ValidationException::withMessages([
+                    'partner_business_id' => 'Mitra kolaborasi tidak boleh usaha sendiri.',
+                ]);
+            }
+
+            $partner = BusinessProfile::query()
+                ->whereKey($partnerId)
+                ->where('status', BusinessProfile::STATUS_APPROVED)
+                ->first();
+
+            if (! $partner) {
+                throw ValidationException::withMessages([
+                    'partner_business_id' => 'Mitra kolaborasi tidak ditemukan atau belum disetujui.',
+                ]);
+            }
+
+            $allowedBusinessIds[] = $partner->id;
+        }
+
+        $productIds = array_values(array_unique(array_map('intval', $validated['product_ids'])));
+        $products = Product::query()
+            ->whereIn('id', $productIds)
+            ->where('status', Product::STATUS_ACTIVE)
+            ->get();
+
+        $hasInvalidProduct = $products->count() !== count($productIds)
+            || $products->contains(fn (Product $product): bool => ! in_array($product->business_id, $allowedBusinessIds, true));
+
+        if ($hasInvalidProduct) {
+            throw ValidationException::withMessages([
+                'product_ids' => 'Produk paket hanya boleh berasal dari usaha Anda sendiri atau mitra kolaborasi yang dipilih dan berstatus aktif.',
+            ]);
+        }
+
+        DB::transaction(function () use ($business, $validated, $partnerId, $productIds): void {
             $baseSlug = Str::slug($validated['name']) ?: 'paket';
             $slug = $baseSlug.'-'.Str::lower(Str::random(4));
 
             $bundle = $business->bundles()->create([
-                'partner_business_id' => $validated['partner_business_id'] ?: null,
+                'partner_business_id' => $partnerId,
                 'name' => $validated['name'],
                 'slug' => $slug,
                 'description' => $validated['description'] ?? null,
@@ -81,7 +123,7 @@ class BundleController extends Controller
                 'is_active' => true,
             ]);
 
-            foreach (array_unique($validated['product_ids']) as $productId) {
+            foreach ($productIds as $productId) {
                 $bundle->items()->create([
                     'product_id' => (int) $productId,
                     'quantity' => 1,

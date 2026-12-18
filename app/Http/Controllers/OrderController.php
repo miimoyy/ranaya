@@ -23,7 +23,11 @@ class OrderController extends Controller
 {
     public function index(Request $request, OrderService $orders): View
     {
-        $orders->expireOverdueOrders();
+        $orders->expireOverdueOrders(null, $request->user()->id);
+
+        if (cache()->add('orders.auto_complete_tick', true, 300)) {
+            $orders->autoCompleteShippedOrders();
+        }
 
         $filters = $request->validate([
             'status' => ['nullable', Rule::in([

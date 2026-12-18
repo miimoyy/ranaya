@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Notifications\VerifyEmailNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -30,7 +31,9 @@ class EmailVerificationController extends Controller
                 ->with('demo_verify_url', $verifyUrl);
         }
 
-        return back()->with('success', 'Tautan verifikasi telah disiapkan.');
+        $user->notify(new VerifyEmailNotification($verifyUrl));
+
+        return back()->with('success', 'Tautan verifikasi email telah dikirim ke alamat email Anda.');
     }
 
     public function verify(Request $request, User $user, string $hash): RedirectResponse

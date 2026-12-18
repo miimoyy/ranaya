@@ -29,6 +29,13 @@ class UserAddressController extends Controller
         ]);
 
         $user = $request->user();
+
+        if ($user->addresses()->count() >= 10) {
+            return back()->withInput()->withErrors([
+                'label' => 'Maksimal 10 alamat tersimpan. Hapus alamat lama sebelum menambah yang baru.',
+            ]);
+        }
+
         $isDefault = $request->boolean('is_default') || ! $user->addresses()->exists();
 
         DB::transaction(function () use ($user, $validated, $isDefault): void {

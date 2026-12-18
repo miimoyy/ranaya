@@ -17,6 +17,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | RANAYA Pay (Sandbox)
+    |--------------------------------------------------------------------------
+    |
+    | Simulasi pembayaran hanya untuk lokal/pengujian. Di production nilainya
+    | false sehingga metode sandbox tidak tampil dan tidak bisa dipanggil.
+    |
+    */
+
+    'sandbox_enabled' => (bool) env(
+        'PAYMENT_SANDBOX_ENABLED',
+        env('APP_ENV', 'production') !== 'production',
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
     | Ongkos kirim flat per UMKM
     |--------------------------------------------------------------------------
     |

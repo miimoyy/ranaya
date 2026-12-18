@@ -11,7 +11,9 @@ use App\Notifications\SystemNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderDisputeController extends Controller
 {
@@ -46,7 +48,7 @@ class OrderDisputeController extends Controller
         ]);
 
         $evidencePath = $request->hasFile('evidence')
-            ? $request->file('evidence')->store('dispute-evidence', 'public')
+            ? $request->file('evidence')->store('dispute-evidence', 'local')
             : null;
 
         $dispute = OrderDispute::create([
@@ -80,5 +82,30 @@ class OrderDisputeController extends Controller
         });
 
         return back()->with('success', 'Komplain diajukan. UMKM dan admin RANAYA akan meninjaunya.');
+    }
+
+    public function showEvidence(Request $request, OrderDispute $dispute): StreamedResponse
+    {
+        $user = $request->user();
+        $isOwner = $dispute->user_id === $user->id;
+        $isBusinessOwner = $user->businessProfile !== null
+            && $dispute->business_id === $user->businessProfile->id;
+
+        abort_unless($user->isAdmin() || $isOwner || $isBusinessOwner, 403);
+        abort_unless(filled($dispute->evidence_path), 404);
+
+        $path = $dispute->evidence_path;
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($path) && Storage::disk('public')->exists($path)) {
+            $disk = Storage::disk('public');
+        }
+
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, [
+            'Content-Disposition' => 'inline; filename="bukti-komplain-'.$dispute->id.'.'.pathinfo($path, PATHINFO_EXTENSION).'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

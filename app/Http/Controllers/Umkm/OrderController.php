@@ -20,9 +20,13 @@ class OrderController extends Controller
 {
     public function index(Request $request, OrderService $orders): View
     {
-        $orders->expireOverdueOrders();
-
         $business = $request->user()->businessProfile()->firstOrFail();
+        $orders->expireOverdueOrders(null, null, $business->id);
+
+        if (cache()->add('orders.auto_complete_tick', true, 300)) {
+            $orders->autoCompleteShippedOrders();
+        }
+
         $filters = $this->filters($request);
 
         $orders = Order::query()

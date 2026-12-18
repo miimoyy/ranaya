@@ -211,7 +211,7 @@
                                             <p class="mt-1 text-xs leading-relaxed text-muted">Memilih penawaran ini akan membuat pesanan dan menolak penawaran lain secara otomatis.</p>
 
                                             <form method="POST" action="{{ route('demands.select', [$demand, $offer]) }}" class="mt-4 space-y-4" x-data="{
-                                                payment: 'sandbox',
+                                                payment: @js($sandboxEnabled ? 'sandbox' : 'transfer'),
                                                 delivery: 'pickup',
                                                 addressId: @js((string) ($defaultAddress?->id ?? '')),
                                                 shipMap: @js($offerShippingMap[$offer->id] ?? []),
@@ -227,12 +227,14 @@
                                                 @csrf
 
                                                 <div class="grid gap-3 sm:grid-cols-3">
+                                                    @if ($sandboxEnabled)
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" checked>
+                                                        <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" @checked($sandboxEnabled)>
                                                         RANAYA Pay (Sandbox)
                                                     </label>
+                                                    @endif
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                                                        <input type="radio" name="payment_method" value="transfer" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30">
+                                                        <input type="radio" name="payment_method" value="transfer" x-model="payment" class="h-4 w-4 text-forest focus:ring-forest/30" @checked(! $sandboxEnabled)>
                                                         Transfer manual
                                                     </label>
                                                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage/50">

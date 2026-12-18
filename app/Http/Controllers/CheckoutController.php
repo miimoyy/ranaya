@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformSetting;
 use App\Models\UserAddress;
+use App\Models\Voucher;
 use App\Notifications\SystemNotification;
 use App\Services\CartService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CheckoutController extends Controller
@@ -53,7 +56,16 @@ class CheckoutController extends Controller
         $addresses = $request->user()->addresses()->get();
         $defaultAddress = $addresses->firstWhere('is_default', true) ?? $addresses->first();
 
-        $businesses = $grouped->map(fn ($group) => $group->first()['product']->business);
+        $businesses = $selectedItems->flatMap(function (array $item): array {
+            if ($item['bundle'] ?? null) {
+                return $item['bundle']->items
+                    ->map(fn ($bundleItem) => $bundleItem->product?->business)
+                    ->filter()
+                    ->all();
+            }
+
+            return [$item['product']->business];
+        })->filter()->unique('id')->values();
 
         $addressShippingMap = [];
 
@@ -82,7 +94,7 @@ class CheckoutController extends Controller
             $addressShippingMap[$address->id] = $perMethod;
         }
 
-        $eligibleVouchers = \App\Models\Voucher::query()
+        $eligibleVouchers = Voucher::query()
             ->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $focusedItem['product']->business_id))
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
@@ -94,8 +106,8 @@ class CheckoutController extends Controller
 
         $activeVoucher = $this->cart->currentVoucher(true);
         $defaultShippingEstimate = $defaultAddress
-            ? ($addressShippingMap[$defaultAddress->id]['sandbox'] ?? (float) \App\Models\PlatformSetting::shippingBaseFee())
-            : (float) \App\Models\PlatformSetting::shippingBaseFee();
+            ? ($addressShippingMap[$defaultAddress->id]['transfer'] ?? (float) PlatformSetting::shippingBaseFee())
+            : (float) PlatformSetting::shippingBaseFee();
 
         return view('checkout.index', [
             'focusedItem' => $focusedItem,
@@ -106,19 +118,21 @@ class CheckoutController extends Controller
             'discount' => $this->cart->voucherDiscount(true, $defaultShippingEstimate),
             'eligibleVouchers' => $eligibleVouchers,
             'shippingFees' => config('payment.shipping_fee'),
-            'shippingBaseFee' => \App\Models\PlatformSetting::shippingBaseFee(),
-            'shippingPerKmFee' => \App\Models\PlatformSetting::shippingPerKmFee(),
+            'shippingBaseFee' => PlatformSetting::shippingBaseFee(),
+            'shippingPerKmFee' => PlatformSetting::shippingPerKmFee(),
             'addresses' => $addresses,
             'defaultAddress' => $defaultAddress,
             'addressShippingMap' => $addressShippingMap,
             'fallbackAddressText' => $defaultAddress?->formattedFullAddress() ?: ($request->user()->default_address ?? ''),
+            'sandboxEnabled' => $this->sandboxEnabled(),
+            'shippingBusinessCount' => $businesses->count(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'payment_method' => ['required', 'in:transfer,cod,sandbox'],
+            'payment_method' => ['required', Rule::in($this->allowedPaymentMethods())],
             'delivery_method' => ['required', 'in:pickup,delivery'],
             'checkout_qty' => ['nullable', 'integer', 'min:1'],
             'address_id' => ['nullable', 'integer'],
@@ -178,5 +192,20 @@ class CheckoutController extends Controller
         return redirect()
             ->route('orders.show', $order)
             ->with('success', "Pesanan {$order->code} berhasil dibuat.");
+    }
+
+    private function sandboxEnabled(): bool
+    {
+        return (bool) config('payment.sandbox_enabled', false);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function allowedPaymentMethods(): array
+    {
+        return $this->sandboxEnabled()
+            ? ['transfer', 'cod', 'sandbox']
+            : ['transfer', 'cod'];
     }
 }

@@ -34,11 +34,11 @@
 
         <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem]">
             <form id="checkout-main-form" method="POST" action="{{ route('checkout.store') }}" x-data="{
-                payment: @js(old('payment_method', 'sandbox')),
+                payment: @js(old('payment_method', $sandboxEnabled ? 'sandbox' : 'transfer')),
                 delivery: @js(old('delivery_method', 'pickup')),
                 selectedAddressId: @js((string) old('address_id', $defaultAddress?->id ?? '')),
                 addressShippingMap: @js($addressShippingMap),
-                businesses: {{ $grouped->count() }},
+                businesses: {{ $shippingBusinessCount }},
                 fees: @js($shippingFees),
                 unitPrice: {{ (float) $focusedItem['unit_price'] }},
                 qty: {{ (int) old('checkout_qty', $focusedItem['quantity']) }},
@@ -122,21 +122,33 @@
                 <section class="card reveal p-5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-serif text-xl text-forest">Produk yang dibeli</h2>
-                        <a href="{{ route('businesses.show', $focusedItem['product']->business) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline">
-                            <x-icon name="store" class="h-3.5 w-3.5" /> {{ $focusedItem['product']->business->name }}
+                        @php $focusedBusiness = ($focusedItem['bundle'] ?? null)?->business ?? $focusedItem['product']->business; @endphp
+                        <a href="{{ route('businesses.show', $focusedBusiness) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline">
+                            <x-icon name="store" class="h-3.5 w-3.5" /> {{ $focusedBusiness->name }}
                         </a>
                     </div>
 
                     <div class="mt-4 flex flex-col gap-4 rounded-2xl border border-line bg-ivory/60 p-4 sm:flex-row sm:items-center">
-                        <a href="{{ route('products.show', $focusedItem['product']) }}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
+                        @php $focusedBundle = $focusedItem['bundle'] ?? null; @endphp
+                        <a href="{{ $focusedBundle ? route('businesses.show', $focusedBundle->business) : route('products.show', $focusedItem['product']) }}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
                             <x-product-image :product="$focusedItem['product']" class="h-full w-full object-cover" />
                         </a>
                         <div class="min-w-0 flex-1">
-                            <a href="{{ route('products.show', $focusedItem['product']) }}" class="font-serif text-lg text-forest hover:underline">{{ $focusedItem['product']->name }}</a>
-                            @if ($focusedItem['variant'])
-                                <p class="mt-0.5 text-xs font-medium text-forest">Varian: {{ $focusedItem['variant']->name }}</p>
+                            @if ($focusedBundle)
+                                <p class="inline-flex items-center gap-1.5 rounded-full bg-amber/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-forest">Paket bundling</p>
+                                <a href="{{ route('businesses.show', $focusedBundle->business) }}" class="mt-1 block font-serif text-lg text-forest hover:underline">{{ $focusedBundle->name }}</a>
+                                <p class="mt-0.5 text-xs text-muted">
+                                    @foreach ($focusedBundle->items as $bundleItem)
+                                        {{ $bundleItem->product?->name }} × {{ $bundleItem->quantity }}@if (! $loop->last), @endif
+                                    @endforeach
+                                </p>
+                            @else
+                                <a href="{{ route('products.show', $focusedItem['product']) }}" class="font-serif text-lg text-forest hover:underline">{{ $focusedItem['product']->name }}</a>
+                                @if ($focusedItem['variant'])
+                                    <p class="mt-0.5 text-xs font-medium text-forest">Varian: {{ $focusedItem['variant']->name }}</p>
+                                @endif
                             @endif
-                            <p class="mt-1 text-xs text-muted">{{ rupiah($focusedItem['unit_price']) }} / item · stok tersedia {{ $focusedItem['available_stock'] }}</p>
+                            <p class="mt-1 text-xs text-muted">{{ rupiah($focusedItem['unit_price']) }} / {{ $focusedBundle ? 'paket' : 'item' }} · stok tersedia {{ $focusedItem['available_stock'] }}</p>
 
                             <div class="mt-3 flex flex-wrap items-center gap-3">
                                 <div class="flex items-center rounded-xl border border-line bg-white">
@@ -210,6 +222,7 @@
                 <section class="card reveal p-5">
                     <h2 class="font-serif text-xl text-forest">Metode pembayaran</h2>
                     <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                        @if ($sandboxEnabled)
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
                             <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', 'sandbox') === 'sandbox')>
                             <span>
@@ -217,9 +230,10 @@
                                 <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi QRIS / VA / E-Wallet dengan dana ditahan di escrow.</span>
                             </span>
                         </label>
+                        @endif
 
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                            <input type="radio" name="payment_method" value="transfer" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method') === 'transfer')>
+                            <input type="radio" name="payment_method" value="transfer" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', $sandboxEnabled ? 'sandbox' : 'transfer') === 'transfer')>
                             <span>
                                 <span class="flex items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="banknote" class="h-4 w-4 text-forest" /> Transfer manual</span>
                                 <span class="mt-1 block text-xs leading-relaxed text-muted">Transfer langsung ke rekening/QRIS UMKM dalam 24 jam &amp; unggah bukti.</span>

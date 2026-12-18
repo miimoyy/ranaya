@@ -89,6 +89,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/chat/{conversation}', [ChatController::class, 'store'])->middleware('throttle:30,1')->name('chat.store');
 
     Route::get('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
+    Route::get('/komplain/{dispute}/bukti', [OrderDisputeController::class, 'showEvidence'])->name('disputes.evidence');
 });
 
 Route::middleware(['auth', 'role:customer'])->group(function (): void {
@@ -196,58 +197,58 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/umkm', [AdminBusinessController::class, 'index'])->name('businesses.index');
     Route::get('/umkm/{business}', [AdminBusinessController::class, 'show'])->name('businesses.show');
-    Route::patch('/umkm/{business}/approve', [AdminBusinessController::class, 'approve'])->name('businesses.approve');
-    Route::patch('/umkm/{business}/reject', [AdminBusinessController::class, 'reject'])->name('businesses.reject');
-    Route::patch('/umkm/{business}/suspend', [AdminBusinessController::class, 'suspend'])->name('businesses.suspend');
-    Route::patch('/umkm/{business}/reactivate', [AdminBusinessController::class, 'reactivate'])->name('businesses.reactivate');
+    Route::patch('/umkm/{business}/approve', [AdminBusinessController::class, 'approve'])->middleware('admin.permission:verification')->name('businesses.approve');
+    Route::patch('/umkm/{business}/reject', [AdminBusinessController::class, 'reject'])->middleware('admin.permission:verification')->name('businesses.reject');
+    Route::patch('/umkm/{business}/suspend', [AdminBusinessController::class, 'suspend'])->middleware('admin.permission:verification')->name('businesses.suspend');
+    Route::patch('/umkm/{business}/reactivate', [AdminBusinessController::class, 'reactivate'])->middleware('admin.permission:verification')->name('businesses.reactivate');
 
     Route::get('/kategori', [AdminCategoryController::class, 'index'])->name('categories.index');
-    Route::post('/kategori', [AdminCategoryController::class, 'store'])->name('categories.store');
-    Route::patch('/kategori/{category}', [AdminCategoryController::class, 'update'])->name('categories.update');
-    Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
+    Route::post('/kategori', [AdminCategoryController::class, 'store'])->middleware('admin.permission:super')->name('categories.store');
+    Route::patch('/kategori/{category}', [AdminCategoryController::class, 'update'])->middleware('admin.permission:super')->name('categories.update');
+    Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->middleware('admin.permission:super')->name('categories.destroy');
 
-    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
-    Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
-    Route::post('/pengguna/admin', [AdminUserController::class, 'storeAdmin'])->name('users.store-admin');
-    Route::patch('/pengguna/{user}/suspend', [AdminUserController::class, 'suspend'])->name('users.suspend');
-    Route::patch('/pengguna/{user}/reactivate', [AdminUserController::class, 'reactivate'])->name('users.reactivate');
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->middleware('admin.permission:super')->name('users.index');
+    Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->middleware('admin.permission:super')->name('users.show');
+    Route::post('/pengguna/admin', [AdminUserController::class, 'storeAdmin'])->middleware('admin.permission:super')->name('users.store-admin');
+    Route::patch('/pengguna/{user}/suspend', [AdminUserController::class, 'suspend'])->middleware('admin.permission:super')->name('users.suspend');
+    Route::patch('/pengguna/{user}/reactivate', [AdminUserController::class, 'reactivate'])->middleware('admin.permission:super')->name('users.reactivate');
 
     Route::get('/produk', [AdminProductController::class, 'index'])->name('products.index');
-    Route::patch('/produk/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
+    Route::patch('/produk/{product}/toggle', [AdminProductController::class, 'toggle'])->middleware('admin.permission:moderation')->name('products.toggle');
 
     Route::get('/permintaan', [AdminDemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/{demand}', [AdminDemandController::class, 'show'])->name('demands.show');
-    Route::patch('/permintaan/{demand}/tutup', [AdminDemandController::class, 'forceClose'])->name('demands.close');
+    Route::patch('/permintaan/{demand}/tutup', [AdminDemandController::class, 'forceClose'])->middleware('admin.permission:moderation')->name('demands.close');
 
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
-    Route::patch('/pesanan/{order}/refund-selesai', [AdminOrderController::class, 'markRefunded'])->name('orders.refunded');
+    Route::patch('/pesanan/{order}/refund-selesai', [AdminOrderController::class, 'markRefunded'])->middleware('admin.permission:finance')->name('orders.refunded');
 
-    Route::get('/transaksi', [AdminTransactionController::class, 'index'])->name('transactions.index');
-    Route::get('/transaksi/pdf', [AdminTransactionController::class, 'pdf'])->name('transactions.pdf');
+    Route::get('/transaksi', [AdminTransactionController::class, 'index'])->middleware('admin.permission:finance')->name('transactions.index');
+    Route::get('/transaksi/pdf', [AdminTransactionController::class, 'pdf'])->middleware('admin.permission:finance')->name('transactions.pdf');
 
-    Route::get('/pencairan', [AdminPayoutController::class, 'index'])->name('payouts.index');
-    Route::patch('/pencairan/{payout}/setujui', [AdminPayoutController::class, 'approve'])->name('payouts.approve');
-    Route::patch('/pencairan/{payout}/tolak', [AdminPayoutController::class, 'reject'])->name('payouts.reject');
+    Route::get('/pencairan', [AdminPayoutController::class, 'index'])->middleware('admin.permission:finance')->name('payouts.index');
+    Route::patch('/pencairan/{payout}/setujui', [AdminPayoutController::class, 'approve'])->middleware('admin.permission:finance')->name('payouts.approve');
+    Route::patch('/pencairan/{payout}/tolak', [AdminPayoutController::class, 'reject'])->middleware('admin.permission:finance')->name('payouts.reject');
 
-    Route::get('/sengketa', [AdminDisputeController::class, 'index'])->name('disputes.index');
-    Route::patch('/sengketa/{dispute}/refund', [AdminDisputeController::class, 'resolveRefund'])->name('disputes.refund');
-    Route::patch('/sengketa/{dispute}/tolak', [AdminDisputeController::class, 'reject'])->name('disputes.reject');
+    Route::get('/sengketa', [AdminDisputeController::class, 'index'])->middleware('admin.permission:moderation,finance')->name('disputes.index');
+    Route::patch('/sengketa/{dispute}/refund', [AdminDisputeController::class, 'resolveRefund'])->middleware('admin.permission:finance')->name('disputes.refund');
+    Route::patch('/sengketa/{dispute}/tolak', [AdminDisputeController::class, 'reject'])->middleware('admin.permission:moderation')->name('disputes.reject');
 
-    Route::get('/laporan', [AdminReportController::class, 'index'])->name('reports.index');
-    Route::get('/laporan/{report}', [AdminReportController::class, 'show'])->name('reports.show');
-    Route::patch('/laporan/{report}/proses', [AdminReportController::class, 'process'])->name('reports.process');
-    Route::patch('/laporan/{report}/tolak', [AdminReportController::class, 'reject'])->name('reports.reject');
-    Route::patch('/laporan/{report}/peringatkan', [AdminReportController::class, 'warn'])->name('reports.warn');
-    Route::patch('/laporan/{report}/tangguhkan', [AdminReportController::class, 'suspend'])->name('reports.suspend');
+    Route::get('/laporan', [AdminReportController::class, 'index'])->middleware('admin.permission:moderation')->name('reports.index');
+    Route::get('/laporan/{report}', [AdminReportController::class, 'show'])->middleware('admin.permission:moderation')->name('reports.show');
+    Route::patch('/laporan/{report}/proses', [AdminReportController::class, 'process'])->middleware('admin.permission:moderation')->name('reports.process');
+    Route::patch('/laporan/{report}/tolak', [AdminReportController::class, 'reject'])->middleware('admin.permission:moderation')->name('reports.reject');
+    Route::patch('/laporan/{report}/peringatkan', [AdminReportController::class, 'warn'])->middleware('admin.permission:moderation')->name('reports.warn');
+    Route::patch('/laporan/{report}/tangguhkan', [AdminReportController::class, 'suspend'])->middleware('admin.permission:moderation')->name('reports.suspend');
 
-    Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('reviews.index');
-    Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
+    Route::get('/ulasan', [AdminReviewController::class, 'index'])->middleware('admin.permission:moderation')->name('reviews.index');
+    Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->middleware('admin.permission:moderation')->name('reviews.destroy');
 
-    Route::get('/pengaturan', [AdminSettingController::class, 'edit'])->name('settings.edit');
-    Route::patch('/pengaturan', [AdminSettingController::class, 'update'])->name('settings.update');
+    Route::get('/pengaturan', [AdminSettingController::class, 'edit'])->middleware('admin.permission:super')->name('settings.edit');
+    Route::patch('/pengaturan', [AdminSettingController::class, 'update'])->middleware('admin.permission:super')->name('settings.update');
 
-    Route::get('/log-audit', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
+    Route::get('/log-audit', [AdminAuditLogController::class, 'index'])->middleware('admin.permission:super')->name('audit-logs.index');
 });
 
 Route::get('/umkm/{business}', [BusinessController::class, 'show'])->name('businesses.show');

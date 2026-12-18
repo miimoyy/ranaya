@@ -37,13 +37,13 @@ class ProductReviewController extends Controller
             ->whereHas('orderBusinesses', fn ($q) => $q
                 ->where('business_id', $product->business_id)
                 ->where('status', Order::STATUS_COMPLETED))
-            ->whereDoesntHave('reviews', fn ($q) => $q->where('business_id', $product->business_id))
+            ->whereDoesntHave('reviews', fn ($q) => $q->where('product_id', $product->id))
             ->latest()
             ->first();
 
         if (! $eligibleOrder) {
             throw ValidationException::withMessages([
-                'rating' => 'Ulasan produk hanya dapat dikirim setelah Anda menyelesaikan pembelian produk ini (dan belum mengulas pesanan tersebut).',
+                'rating' => 'Ulasan produk hanya dapat dikirim setelah Anda menyelesaikan pembelian produk ini (dan belum mengulas produk ini pada pesanan tersebut).',
             ]);
         }
 
