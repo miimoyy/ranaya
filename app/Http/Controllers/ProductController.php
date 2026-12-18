@@ -71,7 +71,7 @@ class ProductController extends Controller
                 ->whereHas('orderBusinesses', fn ($q) => $q
                     ->where('business_id', $product->business_id)
                     ->where('status', Order::STATUS_COMPLETED))
-                ->whereDoesntHave('reviews', fn ($q) => $q->where('business_id', $product->business_id))
+                ->whereDoesntHave('reviews', fn ($q) => $q->where('product_id', $product->id))
                 ->exists();
         }
 

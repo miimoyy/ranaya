@@ -91,6 +91,8 @@ class UserAddressController extends Controller
             if ($next) {
                 $next->update(['is_default' => true]);
                 $request->user()->update(['default_address' => $next->formattedFullAddress()]);
+            } else {
+                $request->user()->update(['default_address' => null]);
             }
         }
 

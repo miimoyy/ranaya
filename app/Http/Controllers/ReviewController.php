@@ -45,6 +45,25 @@ class ReviewController extends Controller
             ]);
         }
 
+        $linkedProductId = null;
+
+        if (! empty($validated['product_id'])) {
+            $belongsToOrder = $order->items()
+                ->where('business_id', $validated['business_id'])
+                ->where('product_id', (int) $validated['product_id'])
+                ->exists();
+
+            if (! $belongsToOrder) {
+                throw ValidationException::withMessages([
+                    'product_id' => 'Produk yang diulas tidak terkait dengan pesanan ini.',
+                ]);
+            }
+
+            $linkedProductId = (int) $validated['product_id'];
+        } else {
+            $linkedProductId = $order->items()->where('business_id', $validated['business_id'])->whereNotNull('product_id')->value('product_id');
+        }
+
         $alreadyReviewed = Review::query()
             ->where('order_id', $order->id)
             ->where('business_id', $validated['business_id'])
@@ -59,9 +78,6 @@ class ReviewController extends Controller
         $photoPath = $request->hasFile('photo')
             ? $request->file('photo')->store('reviews', 'public')
             : null;
-
-        $linkedProductId = $validated['product_id']
-            ?? $order->items()->where('business_id', $validated['business_id'])->whereNotNull('product_id')->value('product_id');
 
         Review::create([
             'order_id' => $order->id,
@@ -82,14 +98,19 @@ class ReviewController extends Controller
                 ->whereNotNull('product_id')
                 ->pluck('product_id');
 
-            Product::query()->whereIn('id', $productIds)->update([
-                'rating_avg' => $business->fresh()->rating_avg,
-            ]);
+            $businessAvg = (float) $business->fresh()->rating_avg;
+
+            foreach (Product::query()->whereIn('id', $productIds)->get() as $orderProduct) {
+                $productAvg = Review::query()->where('product_id', $orderProduct->id)->avg('rating');
+                $orderProduct->update([
+                    'rating_avg' => $productAvg !== null ? round((float) $productAvg, 2) : $businessAvg,
+                ]);
+            }
         }
 
         $business?->user?->notify(new SystemNotification(
             'Ulasan baru '.$validated['rating'].' bintang',
-            $request->user()->name.' memberi ulasan untuk pesanan '.$order->code.($validated['comment'] ? ': "'.str($validated['comment'])->limit(80).'"' : '.'),
+            $request->user()->name.' memberi ulasan untuk pesanan '.$order->code.(! empty($validated['comment']) ? ': "'.str($validated['comment'])->limit(80).'"' : '.'),
             route('umkm.reviews.index'),
             'star',
         ));

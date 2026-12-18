@@ -284,6 +284,18 @@ class OrderController extends Controller
 
         abort_unless((float) $order->refund_due > 0 && $order->refund_status === Order::REFUND_PENDING, 422, 'Tidak ada pengembalian dana yang menunggu.');
 
+        $hasCancelledPart = $order->orderBusinesses()
+            ->where('business_id', $business->id)
+            ->where('status', Order::STATUS_CANCELLED)
+            ->exists();
+        $hasRefundDispute = OrderDispute::query()
+            ->where('order_id', $order->id)
+            ->where('business_id', $business->id)
+            ->where('status', OrderDispute::STATUS_RESOLVED_REFUND)
+            ->exists();
+
+        abort_unless($hasCancelledPart || $hasRefundDispute, 403, 'Pengembalian dana ini bukan untuk bagian pesanan usaha Anda.');
+
         $validated = $request->validate([
             'refund_reference' => ['nullable', 'string', 'max:120'],
         ], [], ['refund_reference' => 'nomor referensi transfer']);

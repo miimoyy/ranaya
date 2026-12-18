@@ -28,6 +28,8 @@
             'shipped' => [['status' => 'completed', 'label' => 'Selesaikan pesanan', 'style' => 'btn-primary px-3.5 py-2 text-xs']],
         ];
         $paymentBlocksProcessing = in_array($order->payment_method, ['transfer', 'sandbox'], true) && $part->payment_status !== 'paid';
+        $businessHasRefundPart = $order->orderBusinesses->where('business_id', $business->id)->where('status', 'cancelled')->isNotEmpty()
+            || $disputes->where('status', 'resolved_refund')->isNotEmpty();
     @endphp
 
     <div class="grid gap-6 xl:grid-cols-[1fr_21rem]">
@@ -114,7 +116,7 @@
                                 @endif
                             @endforeach
 
-                            @if ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_PENDING)
+                            @if ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_PENDING && $businessHasRefundPart)
                                 <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
                                     <p class="font-bold">Kewajiban Pengembalian Dana ke Customer: {{ rupiah($order->refund_due) }}</p>
                                     <p class="mt-1 leading-relaxed">Karena pembayaran langsung masuk ke toko Anda, silakan transfer pengembalian dana ke rekening/e-wallet tujuan customer lalu catat nomor referensinya di bawah.</p>
@@ -125,7 +127,7 @@
                                         <button type="submit" class="btn-primary shrink-0 px-3.5 py-2 text-xs">Tandai Refund Sudah Ditransfer</button>
                                     </form>
                                 </div>
-                            @elseif ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_REFUNDED)
+                            @elseif ((float) $order->refund_due > 0 && $order->refund_status === \App\Models\Order::REFUND_REFUNDED && $businessHasRefundPart)
                                 <div class="rounded-xl border border-forest/20 bg-sage/40 p-3 text-xs text-forest">
                                     <strong>Refund {{ rupiah($order->refund_due) }} selesai ditransfer</strong>
                                     @if ($order->refund_reference)

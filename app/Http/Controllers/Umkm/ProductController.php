@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Umkm;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\InventoryMovement;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
@@ -300,7 +301,21 @@ class ProductController extends Controller
         }
 
         if ($product->variants()->exists()) {
-            $product->variants()->whereNotIn('id', $keptIds)->delete();
+            $removedVariants = $product->variants()->whereNotIn('id', $keptIds)->get();
+            $usedVariantIds = OrderItem::query()
+                ->whereNotNull('product_variant_id')
+                ->whereIn('product_variant_id', $removedVariants->pluck('id'))
+                ->pluck('product_variant_id')
+                ->all();
+
+            foreach ($removedVariants as $variant) {
+                if (in_array($variant->id, $usedVariantIds, true)) {
+                    // Keep variants that already appear in orders so cancellation/restock still works.
+                    $variant->update(['is_active' => false]);
+                } else {
+                    $variant->delete();
+                }
+            }
         }
     }
 

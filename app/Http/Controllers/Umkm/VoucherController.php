@@ -74,6 +74,10 @@ class VoucherController extends Controller
             return back()->withInput()->withErrors(['value' => 'Nilai diskon harus minimal 1.']);
         }
 
+        if ($validated['type'] === Voucher::TYPE_PERCENT && (float) ($validated['value'] ?? 0) > 100) {
+            return back()->withInput()->withErrors(['value' => 'Persentase diskon maksimal 100%.']);
+        }
+
         $business->vouchers()->create([
             'code' => strtoupper(trim($validated['code'])),
             'name' => $validated['name'],
@@ -103,6 +107,10 @@ class VoucherController extends Controller
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'ends_at' => ['nullable', 'date'],
         ], [], ['name' => 'nama promo', 'value' => 'nilai diskon', 'min_order' => 'minimal belanja']);
+
+        if ($voucher->type === Voucher::TYPE_PERCENT && (float) ($validated['value'] ?? $voucher->value) > 100) {
+            return back()->withInput()->withErrors(['value' => 'Persentase diskon maksimal 100%.']);
+        }
 
         $voucher->update([
             'name' => $validated['name'],

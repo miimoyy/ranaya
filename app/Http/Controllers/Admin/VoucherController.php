@@ -60,6 +60,10 @@ class VoucherController extends Controller
             return back()->withInput()->withErrors(['value' => 'Nilai diskon harus minimal 1.']);
         }
 
+        if ($validated['type'] === Voucher::TYPE_PERCENT && (float) ($validated['value'] ?? 0) > 100) {
+            return back()->withInput()->withErrors(['value' => 'Persentase diskon maksimal 100%.']);
+        }
+
         $eventTitle = trim((string) ($validated['event_title'] ?? '')) ?: trim((string) $validated['name']);
         $promoName = trim((string) ($validated['name'] ?? '')) ?: $eventTitle;
 
