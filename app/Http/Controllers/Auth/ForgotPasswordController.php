@@ -6,10 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ForgotPasswordController extends Controller
@@ -31,25 +28,15 @@ class ForgotPasswordController extends Controller
             return back()->with('status', 'Jika email terdaftar, tautan reset kata sandi telah dikirim.');
         }
 
-        $token = Str::random(64);
-
-        DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $user->email],
-            [
-                'token' => Hash::make($token),
-                'created_at' => now(),
-            ],
-        );
-
-        $resetUrl = route('password.reset', ['token' => $token, 'email' => $user->email]);
+        $token = Password::broker()->createToken($user);
 
         if (app()->environment('local', 'testing')) {
             return back()
                 ->with('status', 'Tautan reset kata sandi dibuat (mode demo/lokal).')
-                ->with('demo_reset_url', $resetUrl);
+                ->with('demo_reset_url', route('password.reset', ['token' => $token, 'email' => $user->email]));
         }
 
-        Password::sendResetLink(['email' => $user->email]);
+        $user->sendPasswordResetNotification($token);
 
         return back()->with('status', 'Jika email terdaftar, tautan reset kata sandi telah dikirim.');
     }

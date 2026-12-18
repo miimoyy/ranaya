@@ -7,11 +7,13 @@ use App\Models\Category;
 use App\Models\DemandOffer;
 use App\Models\DemandRequest;
 use App\Models\User;
+use App\Models\UserAddress;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DemandController extends Controller
@@ -227,6 +229,7 @@ class DemandController extends Controller
             'defaultAddress' => $defaultAddress,
             'shippingFees' => config('payment.shipping_fee'),
             'offerShippingMap' => $offerShippingMap,
+            'sandboxEnabled' => (bool) config('payment.sandbox_enabled', false),
         ]);
     }
 
@@ -235,8 +238,12 @@ class DemandController extends Controller
         abort_unless($demand->user_id === $request->user()->id, 403);
         abort_unless($offer->demand_request_id === $demand->id, 404);
 
+        $allowedPaymentMethods = config('payment.sandbox_enabled', false)
+            ? ['sandbox', 'transfer', 'cod']
+            : ['transfer', 'cod'];
+
         $validated = $request->validate([
-            'payment_method' => ['required', 'in:sandbox,transfer,cod'],
+            'payment_method' => ['required', Rule::in($allowedPaymentMethods)],
             'delivery_method' => ['required', 'in:pickup,delivery'],
             'address_id' => ['nullable', 'integer'],
             'shipping_address' => ['nullable', 'string', 'max:255'],
@@ -245,7 +252,7 @@ class DemandController extends Controller
 
         $addressModel = null;
         if (! empty($validated['address_id'])) {
-            $addressModel = \App\Models\UserAddress::query()
+            $addressModel = UserAddress::query()
                 ->where('user_id', $request->user()->id)
                 ->findOrFail($validated['address_id']);
         }

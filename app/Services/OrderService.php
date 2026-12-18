@@ -11,6 +11,7 @@ use App\Models\OrderBusiness;
 use App\Models\OrderItem;
 use App\Models\PlatformSetting;
 use App\Models\Product;
+use App\Models\ProductBundle;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\UserAddress;
@@ -73,17 +74,36 @@ class OrderService
         $addressModel = $data['address_model'] ?? null;
 
         return DB::transaction(function () use ($customer, $data, $items, $voucher, $addressModel): Order {
+            $bundleIds = $items->pluck('bundle_id')->filter()->unique();
+            $lockedBundles = $bundleIds->isNotEmpty()
+                ? ProductBundle::query()
+                    ->with(['items', 'business', 'partnerBusiness'])
+                    ->whereIn('id', $bundleIds)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id')
+                : collect();
+
+            $productIds = $items->flatMap(function (array $item) use ($lockedBundles): array {
+                if (! empty($item['bundle_id'])) {
+                    return $lockedBundles->get($item['bundle_id'])?->items->pluck('product_id')->all() ?? [];
+                }
+
+                return [$item['product']->id];
+            })->filter()->unique();
+
             $lockedProducts = Product::query()
-                ->with('business')
-                ->whereIn('id', $items->pluck('product.id')->unique())
+                ->with(['business', 'variants'])
+                ->whereIn('id', $productIds)
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
 
-            $variantIds = $items->pluck('variant.id')->filter()->unique();
-            $lockedVariants = $variantIds->isNotEmpty()
-                ? ProductVariant::query()->whereIn('id', $variantIds)->lockForUpdate()->get()->keyBy('id')
-                : collect();
+            $lockedVariants = ProductVariant::query()
+                ->whereIn('product_id', $productIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
             $paymentDeadlineAt = in_array($data['payment_method'], ['transfer', 'sandbox'], true)
                 ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
@@ -108,6 +128,125 @@ class OrderService
             $businessesById = [];
 
             foreach ($items as $item) {
+                if (! empty($item['bundle_id'])) {
+                    $bundle = $lockedBundles->get($item['bundle_id']);
+
+                    if (! $bundle || ! $bundle->is_active
+                        || ! $bundle->business?->isApproved() || $bundle->business->is_on_holiday
+                        || ($bundle->partnerBusiness !== null
+                            && (! $bundle->partnerBusiness->isApproved() || $bundle->partnerBusiness->is_on_holiday))) {
+                        throw ValidationException::withMessages([
+                            'cart' => 'Paket bundling sudah tidak tersedia atau salah satu toko sedang libur.',
+                        ]);
+                    }
+
+                    $qtyBundles = max(1, (int) $item['quantity']);
+                    $lines = [];
+                    $normalTotal = 0.0;
+
+                    foreach ($bundle->items as $bundleItem) {
+                        /** @var Product|null $constituent */
+                        $constituent = $lockedProducts->get($bundleItem->product_id);
+
+                        if (! $constituent || ! $constituent->isActive()
+                            || ! $constituent->business?->isApproved() || $constituent->business->is_on_holiday) {
+                            throw ValidationException::withMessages([
+                                'cart' => "Produk dalam paket {$bundle->name} sudah tidak tersedia atau toko sedang libur.",
+                            ]);
+                        }
+
+                        $need = max(1, (int) $bundleItem->quantity) * $qtyBundles;
+                        $activeVariants = $lockedVariants
+                            ->where('product_id', $constituent->id)
+                            ->where('is_active', true)
+                            ->sortByDesc('stock')
+                            ->values();
+                        $variant = $activeVariants->isNotEmpty()
+                            ? $activeVariants->first(fn (ProductVariant $candidate): bool => (int) $candidate->stock >= $need)
+                            : null;
+
+                        if ($activeVariants->isNotEmpty() && ! $variant) {
+                            throw ValidationException::withMessages([
+                                'cart' => "Stok varian {$constituent->name} dalam paket {$bundle->name} tidak mencukupi.",
+                            ]);
+                        }
+
+                        $availableStock = $variant ? (int) $variant->stock : (int) $constituent->stock;
+
+                        if ($availableStock < $need) {
+                            throw ValidationException::withMessages([
+                                'cart' => "Stok {$constituent->name} dalam paket {$bundle->name} tinggal {$availableStock}.",
+                            ]);
+                        }
+
+                        $lineNormal = (float) $constituent->price * max(1, (int) $bundleItem->quantity);
+                        $normalTotal += $lineNormal;
+                        $lines[] = [
+                            'product' => $constituent,
+                            'variant' => $variant,
+                            'need' => $need,
+                            'line_normal' => $lineNormal,
+                        ];
+                    }
+
+                    if ($lines === [] || $normalTotal <= 0) {
+                        throw ValidationException::withMessages([
+                            'cart' => "Paket {$bundle->name} tidak memiliki produk yang valid.",
+                        ]);
+                    }
+
+                    $bundleTotal = (float) $bundle->bundle_price * $qtyBundles;
+                    $allocated = 0.0;
+                    $lastIndex = count($lines) - 1;
+
+                    foreach ($lines as $index => $line) {
+                        $lineSubtotal = $index === $lastIndex
+                            ? round($bundleTotal - $allocated, 2)
+                            : round($bundleTotal * ($line['line_normal'] / $normalTotal), 2);
+                        $allocated += $lineSubtotal;
+
+                        /** @var Product $constituent */
+                        $constituent = $line['product'];
+                        /** @var ProductVariant|null $variant */
+                        $variant = $line['variant'];
+
+                        $unitPrice = round($lineSubtotal / $line['need'], 2);
+
+                        $itemsSubtotal += $lineSubtotal;
+                        $businessSubtotals[$constituent->business_id] = ($businessSubtotals[$constituent->business_id] ?? 0) + $lineSubtotal;
+                        $businessesById[$constituent->business_id] = $constituent->business;
+
+                        OrderItem::create([
+                            'order_id' => $order->id,
+                            'business_id' => $constituent->business_id,
+                            'product_id' => $constituent->id,
+                            'product_variant_id' => $variant?->id,
+                            'name' => $constituent->name,
+                            'variant_name' => $variant?->name,
+                            'quantity' => $line['need'],
+                            'price' => $unitPrice,
+                            'subtotal' => $lineSubtotal,
+                        ]);
+
+                        if ($variant) {
+                            $variant->decrement('stock', $line['need']);
+                        } else {
+                            $constituent->decrement('stock', $line['need']);
+                        }
+
+                        InventoryMovement::create([
+                            'product_id' => $constituent->id,
+                            'business_id' => $constituent->business_id,
+                            'order_id' => $order->id,
+                            'type' => InventoryMovement::TYPE_OUT,
+                            'quantity' => $line['need'],
+                            'note' => 'Pesanan '.$order->code.' (paket '.$bundle->name.')'.($variant ? " ({$variant->name})" : ''),
+                        ]);
+                    }
+
+                    continue;
+                }
+
                 /** @var Product|null $product */
                 $product = $lockedProducts->get($item['product']->id);
                 /** @var ProductVariant|null $variant */
@@ -365,6 +504,8 @@ class OrderService
 
     public function processSandboxPayment(Order $order, string $channel): void
     {
+        abort_unless((bool) config('payment.sandbox_enabled', false), 404, 'Pembayaran sandbox tidak tersedia.');
+
         DB::transaction(function () use ($order, $channel): void {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
@@ -788,6 +929,7 @@ class OrderService
             default => Order::STATUS_PENDING,
         };
 
+        $previousStatus = $order->status;
         $attributes = ['status' => $orderStatus];
 
         if ($orderStatus === Order::STATUS_COMPLETED) {
@@ -795,6 +937,10 @@ class OrderService
         }
 
         $order->update($attributes);
+
+        if ($orderStatus === Order::STATUS_CANCELLED && $previousStatus !== Order::STATUS_CANCELLED) {
+            $this->restoreVoucherUsage($order);
+        }
 
         if ($orderStatus === Order::STATUS_COMPLETED && $order->source === Order::SOURCE_DEMAND) {
             $order->demandRequest?->update(['status' => DemandRequest::STATUS_COMPLETED]);
@@ -822,6 +968,7 @@ class OrderService
                 $this->restockCancelledPart($lockedOrder, $part);
             }
 
+            $this->restoreVoucherUsage($lockedOrder);
             $freshOrder = $lockedOrder->fresh(['orderBusinesses.business.user']);
 
             $this->recalculateOrderTotal($freshOrder);
@@ -839,7 +986,7 @@ class OrderService
         });
     }
 
-    public function autoCompleteShippedOrders(): int
+    public function autoCompleteShippedOrders(int $limit = 50): int
     {
         $parts = OrderBusiness::query()
             ->with(['order', 'business'])
@@ -847,6 +994,7 @@ class OrderService
             ->whereNotNull('auto_complete_at')
             ->where('auto_complete_at', '<=', now())
             ->whereHas('order', fn ($q) => $q->whereDoesntHave('disputes', fn ($d) => $d->whereIn('status', ['open', 'seller_responded'])))
+            ->limit($limit)
             ->get();
 
         $count = 0;
@@ -863,8 +1011,12 @@ class OrderService
         return $count;
     }
 
-    public function expireOverdueOrders(?Order $target = null): int
-    {
+    public function expireOverdueOrders(
+        ?Order $target = null,
+        ?int $customerId = null,
+        ?int $businessId = null,
+        int $limit = 100,
+    ): int {
         $query = Order::query()
             ->whereIn('payment_method', ['transfer', 'sandbox'])
             ->whereNotIn('status', [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED])
@@ -875,9 +1027,17 @@ class OrderService
             $query->whereKey($target->id);
         }
 
+        if ($customerId !== null) {
+            $query->where('user_id', $customerId);
+        }
+
+        if ($businessId !== null) {
+            $query->whereHas('orderBusinesses', fn ($part) => $part->where('business_id', $businessId));
+        }
+
         $expired = 0;
 
-        foreach ($query->pluck('id') as $orderId) {
+        foreach ($query->limit($limit)->pluck('id') as $orderId) {
             if ($this->expireOrder((int) $orderId)) {
                 $expired++;
             }
@@ -918,6 +1078,7 @@ class OrderService
                 $this->restockCancelledPart($order, $part);
             }
 
+            $this->restoreVoucherUsage($order);
             $freshOrder = $order->fresh(['orderBusinesses.business.user', 'customer']);
 
             $this->recalculateOrderTotal($freshOrder);
@@ -944,6 +1105,20 @@ class OrderService
         });
     }
 
+    private function restoreVoucherUsage(Order $order): void
+    {
+        if ($order->voucher_id === null) {
+            return;
+        }
+
+        Voucher::query()
+            ->whereKey($order->voucher_id)
+            ->where('used_count', '>', 0)
+            ->decrement('used_count');
+
+        $order->update(['voucher_id' => null]);
+    }
+
     public function recalculateOrderTotal(Order $order): void
     {
         $activeBusinessIds = $order->orderBusinesses()
@@ -964,9 +1139,57 @@ class OrderService
             ->where('status', '!=', Order::STATUS_CANCELLED)
             ->sum('shipping_fee');
 
-        $discount = min((float) $order->discount_amount, $itemsTotal + $shippingTotal);
+        $voucher = $order->voucher_id !== null ? $order->voucher : null;
 
-        $order->update(['total' => max(0, ($itemsTotal + $shippingTotal) - $discount)]);
+        if ($voucher !== null) {
+            $eligibleShipping = $shippingTotal;
+
+            if ($voucher->business_id !== null) {
+                $eligibleSubtotal = (float) $order->items()
+                    ->where('business_id', $voucher->business_id)
+                    ->whereIn('business_id', $activeBusinessIds)
+                    ->sum('subtotal');
+                $eligibleShipping = (float) $order->orderBusinesses()
+                    ->where('business_id', $voucher->business_id)
+                    ->where('status', '!=', Order::STATUS_CANCELLED)
+                    ->sum('shipping_fee');
+            } elseif ($voucher->is_event) {
+                $eligibleSubtotal = 0.0;
+                $eligibleBusinessIds = [];
+                $businessEligibility = [];
+                $activeItems = $order->items()
+                    ->whereIn('business_id', $activeBusinessIds)
+                    ->get();
+
+                foreach ($activeItems as $item) {
+                    $businessId = (int) $item->business_id;
+                    $businessEligibility[$businessId] ??= $voucher->isEligibleForBusiness($businessId);
+
+                    if ($businessEligibility[$businessId]) {
+                        $eligibleSubtotal += (float) $item->subtotal;
+                        $eligibleBusinessIds[$businessId] = $businessId;
+                    }
+                }
+
+                $eligibleShipping = $eligibleBusinessIds === []
+                    ? 0.0
+                    : (float) $order->orderBusinesses()
+                        ->whereIn('business_id', array_values($eligibleBusinessIds))
+                        ->where('status', '!=', Order::STATUS_CANCELLED)
+                        ->sum('shipping_fee');
+            } else {
+                $eligibleSubtotal = $itemsTotal;
+            }
+
+            $discount = min($voucher->calculateDiscount($eligibleSubtotal, $eligibleShipping), $itemsTotal + $shippingTotal);
+        } else {
+            $discount = min((float) $order->discount_amount, $itemsTotal + $shippingTotal);
+        }
+
+        $order->update([
+            'discount_amount' => $discount,
+            'total' => max(0, ($itemsTotal + $shippingTotal) - $discount),
+        ]);
     }
 
     private function generateCode(): string

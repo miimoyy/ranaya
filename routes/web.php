@@ -89,6 +89,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/chat/{conversation}', [ChatController::class, 'store'])->middleware('throttle:30,1')->name('chat.store');
 
     Route::get('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'showProof'])->name('orders.proof.show');
+    Route::get('/komplain/{dispute}/bukti', [OrderDisputeController::class, 'showEvidence'])->name('disputes.evidence');
 });
 
 Route::middleware(['auth', 'role:customer'])->group(function (): void {

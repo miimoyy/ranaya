@@ -60,7 +60,9 @@
                 </div>
                 <select name="metode" class="input py-2.5 text-xs" aria-label="Filter metode bayar">
                     <option value="">Semua metode bayar</option>
-                    <option value="sandbox" @selected($paymentMethod === 'sandbox')>RANAYA Pay (Sandbox)</option>
+                    @if (config('payment.sandbox_enabled'))
+                        <option value="sandbox" @selected($paymentMethod === 'sandbox')>RANAYA Pay (Sandbox)</option>
+                    @endif
                     <option value="transfer" @selected($paymentMethod === 'transfer')>Transfer manual</option>
                     <option value="cod" @selected($paymentMethod === 'cod')>COD</option>
                 </select>
@@ -91,7 +93,7 @@
                             $livePart = $order->orderBusinesses
                                 ->where('status', '!=', 'cancelled')
                                 ->first(fn ($p) => filled($p->tracking_location) || $p->status === 'shipped');
-                            $needsPay = $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
+                            $needsPay = config('payment.sandbox_enabled') && $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
                         @endphp
                         <article class="card reveal group overflow-hidden border border-line bg-white transition duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-elevated">
                             {{-- Top Bar --}}

@@ -318,7 +318,7 @@
                                     </p>
                                 @endif
                                 @if ($dispute->evidence_path)
-                                    <img src="{{ Storage::disk('public')->url($dispute->evidence_path) }}" alt="Bukti komplain" class="mt-2 h-24 w-24 rounded-lg border border-line object-cover">
+                                    <img src="{{ route('disputes.evidence', $dispute) }}" alt="Bukti komplain" class="mt-2 h-24 w-24 rounded-lg border border-line object-cover">
                                 @endif
                                 @if ($dispute->seller_response)
                                     <p class="mt-2 rounded-lg bg-white p-2.5 text-charcoal/80"><strong>Tanggapan Anda:</strong> {{ $dispute->seller_response }}</p>

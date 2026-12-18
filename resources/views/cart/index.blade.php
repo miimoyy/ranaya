@@ -41,16 +41,27 @@
                             @foreach ($group as $item)
                                 @php $stockBad = $item['available_stock'] < $item['quantity']; @endphp
                                 <div class="flex flex-col gap-4 px-5 py-5 transition-colors hover:bg-ivory/35 sm:flex-row sm:items-center">
-                                    <a href="{{ route('products.show', $item['product']) }}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
+                                    @php $itemBundle = $item['bundle'] ?? null; @endphp
+                                    <a href="{{ $itemBundle ? route('businesses.show', $itemBundle->business) : route('products.show', $item['product']) }}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
                                         <x-product-image :product="$item['product']" class="h-full w-full object-cover" />
                                     </a>
 
                                     <div class="min-w-0 flex-1">
-                                        <a href="{{ route('products.show', $item['product']) }}" class="font-serif text-lg text-forest hover:underline">{{ $item['product']->name }}</a>
-                                        @if ($item['variant'])
-                                            <p class="mt-0.5 text-xs font-medium text-forest">Varian: {{ $item['variant']->name }}</p>
+                                        @if ($itemBundle)
+                                            <p class="inline-flex items-center gap-1.5 rounded-full bg-amber/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-forest">Paket bundling</p>
+                                            <a href="{{ route('businesses.show', $itemBundle->business) }}" class="mt-1 block font-serif text-lg text-forest hover:underline">{{ $itemBundle->name }}</a>
+                                            <p class="mt-0.5 text-xs text-muted">
+                                                @foreach ($itemBundle->items as $bundleItem)
+                                                    {{ $bundleItem->product?->name }} × {{ $bundleItem->quantity }}@if (! $loop->last), @endif
+                                                @endforeach
+                                            </p>
+                                        @else
+                                            <a href="{{ route('products.show', $item['product']) }}" class="font-serif text-lg text-forest hover:underline">{{ $item['product']->name }}</a>
+                                            @if ($item['variant'])
+                                                <p class="mt-0.5 text-xs font-medium text-forest">Varian: {{ $item['variant']->name }}</p>
+                                            @endif
                                         @endif
-                                        <p class="mt-1 text-xs text-muted">{{ rupiah($item['unit_price']) }} · stok tersedia {{ $item['available_stock'] }}</p>
+                                        <p class="mt-1 text-xs text-muted">{{ rupiah($item['unit_price']) }} / {{ $itemBundle ? 'paket' : 'item' }} · stok tersedia {{ $item['available_stock'] }}</p>
                                         @if ($stockBad)
                                             <p class="error-text">Stok tinggal {{ $item['available_stock'] }}. Kurangi jumlah terlebih dahulu.</p>
                                         @endif

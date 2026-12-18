@@ -401,8 +401,8 @@
                                         <p class="font-serif text-2xl text-forest">{{ rupiah($caseAmount) }}</p>
                                     </div>
                                     @if ($dispute->evidence_path)
-                                        <a href="{{ Storage::disk('public')->url($dispute->evidence_path) }}" target="_blank" rel="noopener" class="group overflow-hidden rounded-xl border border-line">
-                                            <img src="{{ Storage::disk('public')->url($dispute->evidence_path) }}" alt="Bukti refund" class="h-14 w-14 object-cover transition group-hover:scale-105">
+                                        <a href="{{ route('disputes.evidence', $dispute) }}" target="_blank" rel="noopener" class="group overflow-hidden rounded-xl border border-line">
+                                            <img src="{{ route('disputes.evidence', $dispute) }}" alt="Bukti refund" class="h-14 w-14 object-cover transition group-hover:scale-105">
                                         </a>
                                     @endif
                                 </div>

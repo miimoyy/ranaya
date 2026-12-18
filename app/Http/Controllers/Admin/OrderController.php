@@ -16,6 +16,10 @@ class OrderController extends Controller
     {
         $orders->expireOverdueOrders();
 
+        if (cache()->add('orders.auto_complete_tick', true, 300)) {
+            $orders->autoCompleteShippedOrders();
+        }
+
         $orders = Order::query()
             ->with(['customer', 'orderBusinesses.business'])
             ->withCount('items')

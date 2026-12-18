@@ -52,7 +52,8 @@
             $cancelledBusinessIds = $order->orderBusinesses->where('status', 'cancelled')->pluck('business_id');
             $activeSubtotal = (float) $order->items->whereNotIn('business_id', $cancelledBusinessIds)->sum('subtotal');
             $cancelledSubtotal = (float) $order->items->whereIn('business_id', $cancelledBusinessIds)->sum('subtotal');
-            $needsSandboxPay = $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
+            $sandboxEnabled = (bool) config('payment.sandbox_enabled', false);
+            $needsSandboxPay = $sandboxEnabled && $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
             $needsTransferProof = $order->payment_method === 'transfer' && $order->orderBusinesses->contains(fn ($p) => $p->status !== 'cancelled' && in_array($p->payment_status, ['unpaid', 'rejected'], true)) && $order->status !== 'cancelled';
             $hasShippedPart = $order->orderBusinesses->contains(fn ($p) => $p->status === 'shipped');
             $needsReviewCount = $order->orderBusinesses->filter(fn ($p) => $p->status === 'completed' && ! $order->reviews->firstWhere('business_id', $p->business_id))->count();
@@ -548,7 +549,7 @@
                                 </div>
                             @endif
 
-                            @if (! $order->isPaymentDeadlinePassed())
+                            @if ($sandboxEnabled && ! $order->isPaymentDeadlinePassed())
                                 <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
                                     <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui RANAYA Pay (Sandbox)</p>
                                     <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulator.</p>
@@ -556,6 +557,8 @@
                                         <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang (Sandbox)
                                     </a>
                                 </div>
+                            @elseif (! $sandboxEnabled && ! $order->isPaid())
+                                <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran RANAYA Pay (Sandbox) tidak tersedia di lingkungan ini. Silakan buat pesanan baru dengan metode transfer manual atau COD.</p>
                             @endif
                         @endif
                     @elseif ($order->payment_method === 'transfer')

@@ -198,7 +198,7 @@ class RefundController extends Controller
         }
 
         $evidencePath = $request->hasFile('evidence')
-            ? $request->file('evidence')->store('dispute-evidence', 'public')
+            ? $request->file('evidence')->store('dispute-evidence', 'local')
             : null;
 
         $refundAmount = $order->payableSubtotalForPart($part);

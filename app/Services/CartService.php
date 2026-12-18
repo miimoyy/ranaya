@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\ProductBundle;
 use App\Models\ProductVariant;
 use App\Models\Voucher;
 use Illuminate\Support\Collection;
@@ -17,13 +18,57 @@ class CartService
 
     private const VOUCHER_KEY = 'cart_voucher';
 
+    private const BUNDLE_KEY_PREFIX = 'bundle:';
+
     public function keyFor(int $productId, ?int $variantId = null): string
     {
         return $variantId ? "{$productId}:{$variantId}" : (string) $productId;
     }
 
+    public function bundleKeyFor(int $bundleId): string
+    {
+        return self::BUNDLE_KEY_PREFIX.$bundleId;
+    }
+
+    public function isBundleKey(string $key): bool
+    {
+        return str_starts_with($key, self::BUNDLE_KEY_PREFIX);
+    }
+
+    public function bundleStock(ProductBundle $bundle): int
+    {
+        $bundle->loadMissing(['items.product.variants', 'business', 'partnerBusiness']);
+
+        if (! $bundle->is_active
+            || ! $bundle->business?->canSell() || $bundle->business->is_on_holiday
+            || ($bundle->partnerBusiness !== null
+                && (! $bundle->partnerBusiness->canSell() || $bundle->partnerBusiness->is_on_holiday))) {
+            return 0;
+        }
+
+        $min = null;
+
+        foreach ($bundle->items as $bundleItem) {
+            $product = $bundleItem->product;
+
+            if (! $product || ! $product->isActive() || ! $product->business?->canSell()) {
+                return 0;
+            }
+
+            $activeVariants = $product->variants->where('is_active', true);
+            $stock = $activeVariants->isNotEmpty()
+                ? (int) $activeVariants->max('stock')
+                : (int) $product->stock;
+
+            $capacity = intdiv(max(0, $stock), max(1, (int) $bundleItem->quantity));
+            $min = $min === null ? $capacity : min($min, $capacity);
+        }
+
+        return max(0, (int) ($min ?? 0));
+    }
+
     /**
-     * @return Collection<int, array{key: string, product: Product, variant: ?ProductVariant, unit_price: float, available_stock: int, quantity: int, subtotal: float, selected: bool}>
+     * @return Collection<int, array{key: string, product: Product, variant: ?ProductVariant, bundle: ?ProductBundle, bundle_id: ?int, unit_price: float, available_stock: int, quantity: int, subtotal: float, selected: bool}>
      */
     public function items(bool $onlySelected = false): Collection
     {
@@ -34,19 +79,52 @@ class CartService
         }
 
         $parsed = collect($cart)->map(function ($qty, $rawKey): array {
-            $parts = explode(':', (string) $rawKey);
+            $key = (string) $rawKey;
+
+            if ($this->isBundleKey($key)) {
+                return [
+                    'key' => $key,
+                    'is_bundle' => true,
+                    'bundle_id' => (int) substr($key, strlen(self::BUNDLE_KEY_PREFIX)),
+                    'product_id' => null,
+                    'variant_id' => null,
+                    'quantity' => (int) $qty,
+                ];
+            }
+
+            $parts = explode(':', $key);
 
             return [
-                'key' => (string) $rawKey,
+                'key' => $key,
+                'is_bundle' => false,
+                'bundle_id' => null,
                 'product_id' => (int) $parts[0],
                 'variant_id' => isset($parts[1]) ? (int) $parts[1] : null,
                 'quantity' => (int) $qty,
             ];
         });
 
+        $bundleIds = $parsed->where('is_bundle', true)->pluck('bundle_id')->filter()->unique();
+
+        $bundles = $bundleIds->isNotEmpty()
+            ? ProductBundle::query()
+                ->with(['items.product.business', 'items.product.primaryImage', 'items.product.variants', 'business', 'partnerBusiness'])
+                ->whereIn('id', $bundleIds)
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        $productIds = $parsed->flatMap(function (array $entry) use ($bundles): array {
+            if (! $entry['is_bundle']) {
+                return [$entry['product_id']];
+            }
+
+            return $bundles->get($entry['bundle_id'])?->items->pluck('product_id')->all() ?? [];
+        })->filter()->unique();
+
         $products = Product::query()
             ->with(['business', 'primaryImage', 'variants'])
-            ->whereIn('id', $parsed->pluck('product_id')->unique())
+            ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
 
@@ -56,7 +134,74 @@ class CartService
             ? (string) $selectedSession[0]
             : null;
 
-        $items = $parsed->map(function (array $entry) use ($products, $selectedSession, $onlySelected, $checkoutQtyOverride, $singleSelectedKey): ?array {
+        $items = $parsed->map(function (array $entry) use ($products, $bundles, $selectedSession, $onlySelected, $checkoutQtyOverride, $singleSelectedKey): ?array {
+            if ($entry['is_bundle']) {
+                /** @var ProductBundle|null $bundle */
+                $bundle = $bundles->get($entry['bundle_id']);
+
+                if (! $bundle || ! $bundle->is_active
+                    || ! $bundle->business?->isApproved() || $bundle->business->is_on_holiday
+                    || ($bundle->partnerBusiness !== null
+                        && (! $bundle->partnerBusiness->isApproved() || $bundle->partnerBusiness->is_on_holiday))) {
+                    return null;
+                }
+
+                $firstProduct = null;
+                $availableStock = null;
+
+                foreach ($bundle->items as $bundleItem) {
+                    /** @var Product|null $constituent */
+                    $constituent = $products->get($bundleItem->product_id);
+
+                    if (! $constituent || ! $constituent->isActive()
+                        || ! $constituent->business?->isApproved() || $constituent->business->is_on_holiday) {
+                        return null;
+                    }
+
+                    $activeVariants = $constituent->variants->where('is_active', true);
+                    $stock = $activeVariants->isNotEmpty()
+                        ? (int) $activeVariants->max('stock')
+                        : (int) $constituent->stock;
+                    $capacity = intdiv(max(0, $stock), max(1, (int) $bundleItem->quantity));
+                    $availableStock = $availableStock === null ? $capacity : min($availableStock, $capacity);
+
+                    $firstProduct ??= $constituent;
+                }
+
+                if (! $firstProduct) {
+                    return null;
+                }
+
+                $unitPrice = (float) $bundle->bundle_price;
+                $cartQuantity = $entry['quantity'];
+
+                if ($cartQuantity <= 0) {
+                    return null;
+                }
+
+                $isSelected = $selectedSession === null || in_array($entry['key'], (array) $selectedSession, true);
+                $effectiveQuantity = $cartQuantity;
+                $availableStock = max(0, (int) ($availableStock ?? 0));
+
+                if ($onlySelected && $isSelected && $checkoutQtyOverride !== null && ($singleSelectedKey === null || $singleSelectedKey === $entry['key'])) {
+                    $effectiveQuantity = max(1, min((int) $checkoutQtyOverride, $cartQuantity, max(1, $availableStock)));
+                }
+
+                return [
+                    'key' => $entry['key'],
+                    'product' => $firstProduct,
+                    'variant' => null,
+                    'bundle' => $bundle,
+                    'bundle_id' => $bundle->id,
+                    'unit_price' => $unitPrice,
+                    'available_stock' => $availableStock,
+                    'cart_quantity' => $cartQuantity,
+                    'quantity' => $effectiveQuantity,
+                    'subtotal' => $unitPrice * $effectiveQuantity,
+                    'selected' => $isSelected,
+                ];
+            }
+
             /** @var Product|null $product */
             $product = $products->get($entry['product_id']);
 
@@ -93,6 +238,8 @@ class CartService
                 'key' => $entry['key'],
                 'product' => $product,
                 'variant' => $variant,
+                'bundle' => null,
+                'bundle_id' => null,
                 'unit_price' => $unitPrice,
                 'available_stock' => $availableStock,
                 'cart_quantity' => $cartQuantity,
@@ -110,7 +257,7 @@ class CartService
     }
 
     /**
-     * @return Collection<string, Collection<int, array{key: string, product: Product, variant: ?ProductVariant, unit_price: float, available_stock: int, quantity: int, subtotal: float, selected: bool}>>
+     * @return Collection<string, Collection<int, array{key: string, product: Product, variant: ?ProductVariant, bundle: ?ProductBundle, bundle_id: ?int, unit_price: float, available_stock: int, quantity: int, subtotal: float, selected: bool}>>
      */
     public function groupedByBusiness(bool $onlySelected = false): Collection
     {
@@ -122,6 +269,25 @@ class CartService
         $cart = session()->get(self::SESSION_KEY, []);
         $key = $this->keyFor($product->id, $variant?->id);
         $stock = $variant ? $variant->stock : $product->stock;
+        $current = (int) ($cart[$key] ?? 0);
+        $cart[$key] = min($current + max(1, $quantity), max(1, $stock));
+        session()->put(self::SESSION_KEY, $cart);
+
+        $selected = session()->get(self::SELECTED_KEY);
+
+        if (is_array($selected) && ! in_array($key, $selected, true)) {
+            $selected[] = $key;
+            session()->put(self::SELECTED_KEY, $selected);
+        }
+
+        return (int) $cart[$key];
+    }
+
+    public function addBundle(ProductBundle $bundle, int $quantity = 1): int
+    {
+        $cart = session()->get(self::SESSION_KEY, []);
+        $key = $this->bundleKeyFor($bundle->id);
+        $stock = $this->bundleStock($bundle);
         $current = (int) ($cart[$key] ?? 0);
         $cart[$key] = min($current + max(1, $quantity), max(1, $stock));
         session()->put(self::SESSION_KEY, $cart);

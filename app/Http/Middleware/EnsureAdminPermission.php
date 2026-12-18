@@ -8,14 +8,20 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureAdminPermission
 {
-    public function handle(Request $request, Closure $next, string $permission): Response
+    public function handle(Request $request, Closure $next, string ...$permissions): Response
     {
         $user = $request->user();
 
-        if (! $user || ! $user->hasAdminPermission($permission)) {
-            abort(403, 'Akun admin Anda tidak memiliki hak akses untuk modul ini.');
+        if (! $user || ! $user->isAdmin()) {
+            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 
-        return $next($request);
+        foreach ($permissions as $permission) {
+            if ($user->hasAdminPermission($permission)) {
+                return $next($request);
+            }
+        }
+
+        abort(403, 'Anda tidak memiliki izin untuk aksi admin ini.');
     }
 }
