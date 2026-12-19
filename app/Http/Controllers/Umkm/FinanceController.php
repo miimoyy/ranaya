@@ -55,11 +55,13 @@ class FinanceController extends Controller
 
         $validated = $request->validate([
             'type' => ['required', 'in:income,expense'],
-            'amount' => ['required', 'numeric', 'min:1', 'max:999999999'],
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999'],
             'description' => ['required', 'string', 'max:200'],
             'date' => ['required', 'date', 'before_or_equal:today'],
         ], [
             'date.before_or_equal' => 'Tanggal tidak boleh melewati hari ini.',
+            'amount.integer' => 'Jumlah harus bilangan bulat rupiah (tanpa sen/desimal).',
+            'amount.min' => 'Jumlah minimal Rp 1.',
         ], [
             'type' => 'jenis transaksi',
             'amount' => 'jumlah',

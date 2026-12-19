@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -77,6 +78,12 @@ class OrderDisputeController extends Controller
                     throw new \RuntimeException('DISPUTE_ALREADY_OPEN');
                 }
 
+                // FR-39: sengketa pesanan simulasi gateway tidak menyimpan
+                // tujuan pengembalian dana; refund_amount hanya nilai
+                // simulasi untuk tampilan dan tidak melahirkan refund_due.
+                $isSimulation = $lockedPart->isSimulationPaid()
+                    || ($order->isSandbox() && empty($lockedPart->payment_proof));
+
                 return OrderDispute::create([
                     'order_id' => $order->id,
                     'order_business_id' => $lockedPart->id,
@@ -86,40 +93,45 @@ class OrderDisputeController extends Controller
                     'description' => $validated['description'],
                     'evidence_path' => $evidencePath,
                     'resolution_type' => $validated['resolution_type'],
-                    'refund_amount' => $validated['resolution_type'] === 'refund' && ! $order->isSandbox() && $lockedPart->payment_status === OrderBusiness::PAYMENT_PAID
+                    'refund_amount' => $validated['resolution_type'] === 'refund' && $lockedPart->payment_status === OrderBusiness::PAYMENT_PAID
                         ? $order->payableSubtotalForPart($lockedPart)
                         : null,
-                    'refund_method' => $validated['refund_method'] ?? null,
-                    'refund_provider' => $validated['refund_provider'] ?? null,
-                    'refund_account_number' => $validated['refund_account_number'] ?? null,
-                    'refund_account_holder' => $validated['refund_account_holder'] ?? null,
+                    'refund_method' => $isSimulation ? null : ($validated['refund_method'] ?? null),
+                    'refund_provider' => $isSimulation ? null : ($validated['refund_provider'] ?? null),
+                    'refund_account_number' => $isSimulation ? null : ($validated['refund_account_number'] ?? null),
+                    'refund_account_holder' => $isSimulation ? null : ($validated['refund_account_holder'] ?? null),
                     'status' => OrderDispute::STATUS_OPEN,
                     'open_lock_key' => (string) $lockedPart->id,
                 ]);
             });
         } catch (\RuntimeException|QueryException $e) {
-            if ($e instanceof \RuntimeException && $e->getMessage() === 'DISPUTE_ALREADY_OPEN') {
+            if (($e instanceof \RuntimeException && $e->getMessage() === 'DISPUTE_ALREADY_OPEN')
+                || ($e instanceof QueryException && OrderDispute::isOpenLockUniqueViolation($e))) {
                 return back()->with('error', 'Komplain untuk bagian pesanan ini masih aktif ditinjau.');
             }
 
             if ($e instanceof QueryException) {
-                return back()->with('error', 'Komplain untuk bagian pesanan ini masih aktif ditinjau.');
+                Log::error('Gagal membuka sengketa pesanan.', ['exception' => $e]);
             }
 
             throw $e;
         }
 
+        $simulationNote = $order->isSandbox()
+            ? ' Pesanan ini dibayar via simulasi gateway; bila disetujui, penyelesaian berupa refund simulasi — tidak ada dana yang ditransfer.'
+            : '';
+
         $part->business?->user?->notify(new SystemNotification(
             'Komplain baru pada pesanan '.$order->code,
-            $request->user()->name.' mengajukan komplain: '.$dispute->reasonLabel().'. Segera berikan tanggapan.',
+            $request->user()->name.' mengajukan komplain: '.$dispute->reasonLabel().'. Segera berikan tanggapan.'.$simulationNote,
             route('umkm.orders.show', $order),
             'alert-triangle',
         ));
 
-        User::query()->where('role', User::ROLE_ADMIN)->each(function (User $admin) use ($order, $dispute): void {
+        User::query()->where('role', User::ROLE_ADMIN)->each(function (User $admin) use ($order, $dispute, $simulationNote): void {
             $admin->notify(new SystemNotification(
                 'Sengketa pesanan '.$order->code,
-                'Komplain baru dibuka: '.$dispute->reasonLabel().'.',
+                'Komplain baru dibuka: '.$dispute->reasonLabel().'.'.$simulationNote,
                 route('admin.disputes.index'),
                 'shield-alert',
             ));

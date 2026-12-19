@@ -67,7 +67,8 @@
                                 <td class="text-charcoal/75">{{ $order->customer->name }}</td>
                                 <td class="text-charcoal/75">{{ $order->orderBusinesses->map(fn ($part) => $part->business->name)->unique()->join(', ') }}</td>
                                 <td class="text-charcoal/75">{{ $order->items_count }}</td>
-                                <td class="font-semibold text-forest">{{ rupiah($order->total) }}</td>
+                                {{-- FR-41: pesanan batal tampilkan total sebenarnya, bukan Rp0 hasil rekalkulasi. --}}
+                                <td class="font-semibold text-forest">{{ rupiah($order->displayTotal()) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
                                     <x-badge :tone="$order->paymentStatusColor()" class="mt-1">{{ $order->paymentStatusLabel() }}</x-badge>

@@ -99,7 +99,9 @@ class ChatController extends Controller
             'business.user',
             'messages.sender',
             'messages.product.primaryImage',
-            'messages.order',
+            // FR-41: items pesanan agar kartu produk menampilkan harga
+            // varian yang dipesan, bukan harga dasar katalog.
+            'messages.order.items',
         ]);
 
         $contextProduct = null;
@@ -113,6 +115,7 @@ class ChatController extends Controller
         $contextOrder = null;
         if ($request->filled('order_id')) {
             $contextOrder = Order::query()
+                ->with('items')
                 ->where('user_id', $conversation->user_id)
                 ->whereHas('orderBusinesses', fn ($q) => $q->where('business_id', $conversation->business_id))
                 ->find($request->integer('order_id'));

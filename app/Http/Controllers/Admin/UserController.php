@@ -47,6 +47,8 @@ class UserController extends Controller
 
         $recentOrders = Order::query()
             ->where('user_id', $user->id)
+            // FR-41b: items dimuat agar displayTotal() pesanan batal tidak N+1.
+            ->with(['items', 'orderBusinesses'])
             ->withCount('items')
             ->latest()
             ->take(6)

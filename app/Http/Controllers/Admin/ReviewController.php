@@ -38,17 +38,22 @@ class ReviewController extends Controller
     {
         $businessId = $review->business_id;
         $productId = $review->product_id;
+        // Ulasan produk terhitung untuk pemilik produk saat ini, yang bisa
+        // berbeda dari business_id legacy pada ulasan lama.
+        $productBusinessId = $productId !== null
+            ? Product::withTrashed()->whereKey($productId)->value('business_id')
+            : null;
 
         $review->delete();
 
         BusinessProfile::query()->find($businessId)?->syncCachedMetrics();
 
+        if ($productBusinessId !== null && (int) $productBusinessId !== (int) $businessId) {
+            BusinessProfile::query()->find($productBusinessId)?->syncCachedMetrics();
+        }
+
         if ($productId !== null) {
-            $product = Product::query()->find($productId);
-            if ($product) {
-                $avg = Review::query()->where('product_id', $productId)->avg('rating');
-                $product->update(['rating_avg' => $avg !== null ? round((float) $avg, 2) : 0]);
-            }
+            Product::query()->find($productId)?->syncCachedRating();
         }
 
         return back()->with('success', 'Ulasan dihapus.');

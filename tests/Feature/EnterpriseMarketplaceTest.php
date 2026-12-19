@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
+use App\Models\OrderItem;
 use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -130,21 +131,45 @@ class EnterpriseMarketplaceTest extends TestCase
         $productA = Product::factory()->create(['business_id' => $businessA->id, 'price' => 100000, 'stock' => 10]);
         $productB = Product::factory()->create(['business_id' => $businessB->id, 'price' => 50000, 'stock' => 10]);
 
-        $this->actingAs($customer)->post(route('cart.store', $productA), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
-
-        $this->actingAs($customer)->post(route('checkout.store'), [
+        // FR-39: refund_due uang nyata hanya lahir dari pesanan transfer
+        // lama. Fixture dibangun langsung di DB sebagai pesanan lama yang
+        // sudah lunas nyata (bukti terisi, bukan simulasi).
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'code' => 'RNY-PARTIAL-LEGACY',
+            'source' => Order::SOURCE_CATALOG,
+            'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'paid_at' => now()->subHour(),
             'delivery_method' => 'pickup',
+            'total' => 150000,
         ]);
 
-        $order = Order::query()->firstOrFail();
-        $this->assertEquals(150000, (float) $order->total);
+        foreach ([[$businessA, $productA, 100000], [$businessB, $productB, 50000]] as [$business, $product, $amount]) {
+            OrderItem::create([
+                'order_id' => $order->id,
+                'business_id' => $business->id,
+                'product_id' => $product->id,
+                'name' => $product->name,
+                'quantity' => 1,
+                'price' => $amount,
+                'subtotal' => $amount,
+            ]);
+            $product->decrement('stock');
 
-        foreach ($order->orderBusinesses as $part) {
-            $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
+            OrderBusiness::create([
+                'order_id' => $order->id,
+                'business_id' => $business->id,
+                'status' => Order::STATUS_PENDING,
+                'payment_status' => OrderBusiness::PAYMENT_PAID,
+                'payment_proof' => 'payment-proofs/bukti-'.$business->id.'.jpg',
+                'paid_via_simulation' => false,
+            ]);
         }
-        $order->update(['payment_status' => Order::PAYMENT_PAID]);
+
+        $this->assertEquals(150000, (float) $order->total);
 
         $this->actingAs($businessA->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_CANCELLED])
@@ -169,16 +194,39 @@ class EnterpriseMarketplaceTest extends TestCase
         $business = BusinessProfile::factory()->create();
         $product = Product::factory()->create(['business_id' => $business->id, 'price' => 80000, 'stock' => 5]);
 
-        $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('checkout.store'), [
+        // FR-39: sengketa refund uang nyata memakai pesanan transfer lama
+        // yang dibangun langsung di DB (lunas nyata, bukti terisi).
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'code' => 'RNY-DISPUTE-LEGACY',
+            'source' => Order::SOURCE_CATALOG,
+            'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'paid_at' => now()->subHour(),
             'delivery_method' => 'pickup',
+            'total' => 80000,
         ]);
-
-        $order = Order::query()->firstOrFail();
-        $part = $order->orderBusinesses()->firstOrFail();
-        $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        $order->update(['payment_status' => Order::PAYMENT_PAID]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 1,
+            'price' => 80000,
+            'subtotal' => 80000,
+        ]);
+        $product->decrement('stock'); // stok berkurang seperti saat checkout
+        $part = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti.jpg',
+            'paid_via_simulation' => false,
+        ]);
+        $this->assertFalse($part->isSimulationPaid());
 
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING]);
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_SHIPPED]);
@@ -187,9 +235,15 @@ class EnterpriseMarketplaceTest extends TestCase
             'reason' => 'tidak_sesuai',
             'resolution_type' => 'refund',
             'description' => 'Varian pesanan tidak sesuai permintaan.',
+            'refund_method' => 'bank_transfer',
+            'refund_provider' => 'BCA',
+            'refund_account_number' => '8810123456',
+            'refund_account_holder' => $customer->name,
         ])->assertRedirect();
 
         $dispute = OrderDispute::query()->firstOrFail();
+        $this->assertSame('BCA', $dispute->refund_provider);
+        $this->assertSame('8810123456', $dispute->refund_account_number);
 
         $this->actingAs($business->user)->post(route('umkm.orders.disputes.respond', [$order, $dispute]), [
             'seller_response' => 'Mohon maaf, kami setuju pengembalian dana.',

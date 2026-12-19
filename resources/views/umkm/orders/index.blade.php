@@ -55,9 +55,11 @@
                             <p class="mt-2 text-sm text-charcoal/75">{{ $items->pluck('name')->join(', ') }}</p>
                         </div>
                         <div class="text-right">
-                            <p class="font-serif text-xl text-forest">{{ rupiah($part->subtotal()) }}</p>
-                            <p class="mt-1 text-xs text-muted">{{ $items->sum('quantity') }} item · {{ $order->paymentLabel() }}</p>
-                            <x-badge :tone="$part->paymentStatusColor()" class="mt-1.5">{{ $part->paymentStatusLabel() }}</x-badge>
+                            {{-- FR-40: tampilkan total yang harus dibayar (sesudah diskon), bukan subtotal pra-diskon. --}}
+                            <p class="font-serif text-xl text-forest">{{ rupiah($part->status === 'cancelled' ? $part->subtotal() : $order->payableSubtotalForPart($part)) }}</p>
+                            <p class="mt-1 text-xs text-muted">{{ $items->sum('quantity') }} item · {{ $order->payment_method === 'transfer' && $part->payment_status !== 'paid' ? 'Simulasi Gateway' : $order->paymentLabel() }}</p>
+                            {{-- FR-39: status lama waiting/rejected ditampilkan sebagai belum dibayar. --}}
+                            <x-badge :tone="$part->payment_status === 'paid' ? 'forest' : 'amber'" class="mt-1.5">{{ $part->paymentBadgeLabel($order) }}</x-badge>
                         </div>
                     </div>
                 </a>

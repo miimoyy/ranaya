@@ -52,31 +52,37 @@ class SecurityHardeningTest extends TestCase
         ]);
     }
 
-    public function test_payment_proof_is_stored_privately_and_only_visible_to_authorized_users(): void
+    public function test_legacy_payment_proof_is_read_only_and_only_visible_to_authorized_users(): void
     {
         Storage::fake('local');
+        Storage::disk('local')->put('payment-proofs/bukti.jpg', 'bukti');
 
         $owner = User::factory()->create();
         $other = User::factory()->create();
         $business = BusinessProfile::factory()->create();
         $order = $this->makeOrderFor($owner, [], [$business]);
         $part = $order->orderBusinesses()->firstOrFail();
+        $part->update([
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti.jpg',
+            'paid_via_simulation' => false,
+        ]);
 
-        $this->actingAs($owner)
-            ->post(route('orders.proof', [$order, $part]), [
-                'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
-            ])
-            ->assertRedirect();
-
-        $part->refresh();
-
-        $this->assertNotNull($part->payment_proof);
-        $this->assertStringStartsWith('payment-proofs/', $part->payment_proof);
+        // FR-39: bukti lama tersimpan privat dan hanya bisa dilihat
+        // (read-only) — endpoint unggah sudah tidak ada.
         Storage::disk('local')->assertExists($part->payment_proof);
         Storage::disk('public')->assertMissing($part->payment_proof);
         $this->assertNull($order->fresh()->payment_proof);
 
+        $this->actingAs($owner)
+            ->post("/pesanan/{$order->id}/bagian/{$part->id}/bukti-transfer", [
+                'payment_proof' => UploadedFile::fake()->image('bukti-baru.jpg'),
+            ])
+            ->assertStatus(405);
+        $this->assertSame('payment-proofs/bukti.jpg', $part->fresh()->payment_proof);
+
         $this->actingAs($owner)->get(route('orders.proof.show', [$order, $part]))->assertOk();
+        $this->actingAs($business->user)->get(route('orders.proof.show', [$order, $part]))->assertOk();
         $this->actingAs($other)->get(route('orders.proof.show', [$order, $part]))->assertForbidden();
     }
 
@@ -93,22 +99,22 @@ class SecurityHardeningTest extends TestCase
         $this->get(route('orders.proof.show', [$order, $part]))->assertRedirect(route('login'));
     }
 
-    public function test_payment_proof_cannot_be_uploaded_for_cancelled_or_completed_orders(): void
+    public function test_proof_upload_endpoint_is_gone_for_any_order_status(): void
     {
         Storage::fake('local');
 
         $owner = User::factory()->create();
         $business = BusinessProfile::factory()->create();
 
-        foreach ([Order::STATUS_CANCELLED, Order::STATUS_COMPLETED] as $status) {
+        foreach ([Order::STATUS_PENDING, Order::STATUS_CANCELLED, Order::STATUS_COMPLETED] as $status) {
             $order = $this->makeOrderFor($owner, ['status' => $status], [$business]);
             $part = $order->orderBusinesses()->firstOrFail();
 
             $this->actingAs($owner)
-                ->post(route('orders.proof', [$order, $part]), [
+                ->post("/pesanan/{$order->id}/bagian/{$part->id}/bukti-transfer", [
                     'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
                 ])
-                ->assertStatus(422);
+                ->assertStatus(405);
 
             $this->assertNull($part->fresh()->payment_proof);
             $this->assertSame('unpaid', $part->fresh()->payment_status);

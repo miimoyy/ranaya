@@ -93,6 +93,12 @@ class OrderController extends Controller
             ->download('nota-'.$order->code.'.pdf');
     }
 
+    /**
+     * FR-39: unggah bukti transfer dihapus (pembayaran prabayar hanya via
+     * simulasi gateway). Endpoint baca ini dipertahankan read-only agar
+     * bukti lama pada pesanan transfer historis tetap dapat diaudit
+     * (mis. untuk sengketa/refund); tidak ada lagi UI yang mengunggah.
+     */
     public function showProof(Order $order, OrderBusiness $part): StreamedResponse
     {
         Gate::authorize('view', $order);
@@ -120,56 +126,6 @@ class OrderController extends Controller
             'Content-Disposition' => 'inline; filename="bukti-transfer-'.$order->code.'-'.$part->id.'.'.pathinfo($path, PATHINFO_EXTENSION).'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    public function uploadProof(Request $request, Order $order, OrderBusiness $part, OrderService $orders): RedirectResponse
-    {
-        Gate::authorize('view', $order);
-        abort_unless($order->user_id === $request->user()->id, 403);
-        abort_unless($part->order_id === $order->id, 404);
-        abort_unless($order->payment_method === 'transfer', 422, 'Bukti transfer hanya untuk metode transfer manual.');
-
-        $orders->expireOverdueOrders($order);
-        $order->refresh();
-
-        abort_if(
-            $order->payment_deadline_at !== null && $order->payment_deadline_at->isPast(),
-            422,
-            'Batas waktu pembayaran transfer sudah lewat. Pesanan tidak dapat dibayar.',
-        );
-        abort_if(in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan ini sudah selesai atau dibatalkan.');
-        abort_if($part->status === Order::STATUS_CANCELLED, 422, 'Bagian pesanan ini sudah dibatalkan.');
-        abort_if($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Bagian pesanan ini sudah ditandai lunas.');
-
-        $validated = $request->validate([
-            'payment_proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
-        ], [
-            'payment_proof.required' => 'Pilih file bukti transfer.',
-            'payment_proof.mimes' => 'File harus berupa gambar JPG/PNG/WebP atau PDF.',
-        ], ['payment_proof' => 'bukti transfer']);
-
-        if ($part->payment_proof) {
-            Storage::disk('local')->delete($part->payment_proof);
-            Storage::disk('public')->delete($part->payment_proof);
-        }
-
-        $path = $validated['payment_proof']->store('payment-proofs', 'local');
-
-        $part->update([
-            'payment_proof' => $path,
-            'payment_status' => OrderBusiness::PAYMENT_WAITING,
-        ]);
-
-        $orders->syncPaymentStatus($order->fresh('orderBusinesses'));
-
-        $part->business?->user?->notify(new SystemNotification(
-            'Bukti transfer diunggah',
-            'Customer mengunggah bukti transfer untuk bagian pesanan '.$order->code.'. Periksa dan konfirmasi pembayaran.',
-            route('umkm.orders.show', $order),
-            'upload',
-        ));
-
-        return back()->with('success', 'Bukti transfer diunggah. Menunggu verifikasi UMKM.');
     }
 
     public function cancel(Request $request, Order $order, OrderService $orders): RedirectResponse
@@ -248,13 +204,19 @@ class OrderController extends Controller
         $order->refresh();
         $order->load('orderBusinesses.business');
 
+        // FR-39: status lama waiting_verification/rejected ditampilkan
+        // sebagai belum dibayar (pembayaran hanya via simulasi gateway).
+        $orderPaymentLabel = $order->payment_status === Order::PAYMENT_WAITING
+            ? 'Belum dibayar — bayar via simulasi gateway'
+            : $order->paymentStatusLabel();
+
         return response()->json([
             'code' => $order->code,
             'status' => $order->status,
             'status_label' => $order->statusLabel(),
             'status_color' => $order->statusColor(),
             'payment_status' => $order->payment_status,
-            'payment_status_label' => $order->paymentStatusLabel(),
+            'payment_status_label' => $orderPaymentLabel,
             'payment_status_color' => $order->paymentStatusColor(),
             'payment_deadline_at' => $order->payment_deadline_at?->toIso8601String(),
             'payment_deadline_passed' => $order->isPaymentDeadlinePassed(),
@@ -269,7 +231,11 @@ class OrderController extends Controller
                 'status' => $part->status,
                 'status_label' => $part->statusLabel(),
                 'payment_status' => $part->payment_status,
-                'payment_status_label' => $part->paymentStatusLabel(),
+                'payment_status_label' => match (true) {
+                    $part->payment_status === OrderBusiness::PAYMENT_PAID => 'Sudah dibayar',
+                    $order->payment_method === 'cod' => 'Belum dibayar',
+                    default => 'Belum dibayar — bayar via simulasi gateway',
+                },
                 'subtotal' => $part->subtotal(),
                 'shipping_fee' => (float) $part->shipping_fee,
                 'courier_name' => $part->courier_name,

@@ -43,6 +43,91 @@ class InsightService
     }
 
     /**
+     * Satu definisi pendapatan UMKM (dipakai dashboard, riwayat transaksi,
+     * dan keuangan):
+     * - Omzet per bagian = jumlah yang dibayar pembeli untuk bagian itu
+     *   (produk + ongkir − diskon bagian), dari bagian yang LUNAS & TIDAK DIBATALKAN
+     *   pada pesanan non-sandbox.
+     * - Hak bersih per bagian = omzet bagian − biaya platform bagian itu
+     *   (seller_net_amount tersimpan bila ada). Fee 0% → hak bersih = omzet.
+     */
+    public function partOmzet(OrderBusiness $part): float
+    {
+        if ($part->status === Order::STATUS_CANCELLED || $part->order === null) {
+            return 0.0;
+        }
+
+        return $part->order->payableSubtotalForPart($part);
+    }
+
+    public function partNet(OrderBusiness $part): float
+    {
+        if ($part->status === Order::STATUS_CANCELLED) {
+            return 0.0;
+        }
+
+        $storedNet = (float) $part->seller_net_amount;
+
+        if ($storedNet > 0) {
+            return $storedNet;
+        }
+
+        return max(0.0, round($this->partOmzet($part) - (float) $part->platform_fee, 2));
+    }
+
+    /**
+     * Tarif komisi yang berlaku untuk bagian ini: snapshot persen pesanan
+     * bila ada, jika tidak mengikuti fee platform aktif (saat ini 0%).
+     */
+    public function partFeePercent(OrderBusiness $part): float
+    {
+        return $part->platform_fee_percent !== null
+            ? (float) $part->platform_fee_percent
+            : \App\Models\PlatformSetting::platformFeePercent();
+    }
+
+    /**
+     * Bagian pesanan yang menjadi basis omzet: lunas & tidak dibatalkan, non-sandbox.
+     * Satu definisi untuk admin, dashboard UMKM, riwayat, dan keuangan (FR-38 butir 5);
+     * basis yang sama dengan dashboard admin (paidParts) agar kartu tidak Rp0 pada
+     * pesanan lunas yang masih diproses (FR-37 #26).
+     *
+     * @return Collection<int, OrderBusiness>
+     */
+    public function completedParts(BusinessProfile $business, ?Carbon $from = null, ?Carbon $to = null): Collection
+    {
+        return OrderBusiness::query()
+            ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
+            ->where('business_id', $business->id)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
+            ->whereHas('order', function (Builder $query) use ($from, $to): void {
+                $query->where('is_sandbox', false)
+                    ->where('payment_method', '!=', 'sandbox')
+                    ->when($from !== null && $to !== null, fn ($q) => $q->whereBetween('created_at', [$from, $to]));
+            })
+            ->get();
+    }
+
+    public function revenueBetween(BusinessProfile $business, Carbon $from, Carbon $to): float
+    {
+        return round((float) $this->completedParts($business, $from, $to)
+            ->sum(fn (OrderBusiness $part): float => $this->partOmzet($part)), 2);
+    }
+
+    public function netRevenueBetween(BusinessProfile $business, Carbon $from, Carbon $to): float
+    {
+        return round((float) $this->completedParts($business, $from, $to)
+            ->sum(fn (OrderBusiness $part): float => $this->partNet($part)), 2);
+    }
+
+    public function platformFeeBetween(BusinessProfile $business, Carbon $from, Carbon $to): float
+    {
+        return round((float) $this->completedParts($business, $from, $to)
+            ->sum(fn (OrderBusiness $part): float => (float) $part->platform_fee), 2);
+    }
+
+    /**
      * @return array{today: float, week: float, month: float}
      */
     public function revenueSummary(BusinessProfile $business): array
@@ -56,13 +141,6 @@ class InsightService
         ];
     }
 
-    private function revenueBetween(BusinessProfile $business, Carbon $from, Carbon $to): float
-    {
-        return (float) $this->completedItems($business)
-            ->whereBetween('order_items.created_at', [$from, $to])
-            ->sum('order_items.subtotal');
-    }
-
     /**
      * @return array{labels: array<int, string>, values: array<int, float>}
      */
@@ -70,12 +148,9 @@ class InsightService
     {
         $start = Carbon::now()->subDays($days - 1)->startOfDay();
 
-        $totals = $this->completedItems($business)
-            ->where('order_items.created_at', '>=', $start)
-            ->selectRaw('DATE(order_items.created_at) as day, SUM(order_items.subtotal) as total')
-            ->groupBy('day')
-            ->orderBy('day')
-            ->pluck('total', 'day');
+        $totals = $this->completedParts($business, $start, Carbon::now()->endOfDay())
+            ->groupBy(fn (OrderBusiness $part): string => $part->order->created_at->toDateString())
+            ->map(fn (Collection $parts): float => (float) $parts->sum(fn (OrderBusiness $part): float => $this->partOmzet($part)));
 
         $labels = [];
         $values = [];

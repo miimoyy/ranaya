@@ -20,7 +20,9 @@ class BusinessController extends Controller
         $ratingFilter = $request->integer('ulasan_rating') ?: null;
 
         $products = Product::query()
-            ->with(['primaryImage', 'category', 'variants'])
+            ->with(['business', 'primaryImage', 'category', 'variants'])
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
             ->where('business_id', $business->id)
             ->where('status', Product::STATUS_ACTIVE)
             ->when($frozen, fn ($query) => $query->whereRaw('1 = 0'))
@@ -32,9 +34,12 @@ class BusinessController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        $reviews = $business->reviews()
+        // Daftar ulasan memakai sumber yang sama dengan rating toko
+        // (termasuk ulasan legacy yang business_id-nya masih toko lama).
+        $reviews = $business->storeReviewsQuery()
             ->with(['customer', 'product'])
             ->when($ratingFilter, fn ($q, $r) => $q->where('rating', $r))
+            ->latest()
             ->take(12)
             ->get();
 

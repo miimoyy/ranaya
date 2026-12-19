@@ -51,6 +51,7 @@ class OrderBusiness extends Model
         'business_id',
         'status',
         'payment_status',
+        'paid_via_simulation',
         'payment_proof',
         'payment_provider',
         'payment_account_number',
@@ -84,6 +85,7 @@ class OrderBusiness extends Model
     {
         return [
             'shipping_fee' => 'integer',
+            'paid_via_simulation' => 'boolean',
             'platform_fee' => 'decimal:2',
             'platform_fee_percent' => 'float',
             'seller_net_amount' => 'decimal:2',
@@ -133,14 +135,59 @@ class OrderBusiness extends Model
         };
     }
 
+    /**
+     * Apakah bagian ini dibayar via simulasi gateway (bukan dana nyata).
+     * Kolom paid_via_simulation adalah sumber kebenaran; fallback untuk data
+     * lama: pesanan simulasi tanpa bukti transfer nyata.
+     */
+    public function isSimulationPaid(): bool
+    {
+        if ($this->payment_status !== self::PAYMENT_PAID) {
+            return false;
+        }
+
+        if ((bool) $this->paid_via_simulation) {
+            return true;
+        }
+
+        $order = $this->relationLoaded('order') ? $this->order : $this->order()->first();
+
+        return (bool) ($order?->isSandbox()) && empty($this->payment_proof);
+    }
+
     public function paymentStatusLabel(): string
     {
         return match ($this->payment_status) {
-            self::PAYMENT_WAITING => 'Menunggu verifikasi UMKM',
+            self::PAYMENT_WAITING, self::PAYMENT_REJECTED => 'Belum dibayar — bayar via simulasi gateway',
             self::PAYMENT_PAID => 'Sudah dibayar',
-            self::PAYMENT_REJECTED => 'Bukti ditolak — unggah ulang',
             default => 'Belum dibayar',
         };
+    }
+
+    /**
+     * FR-40: label badge pembayaran per bagian yang sadar metode bayar.
+     * Pesanan COD tidak pernah "menunggu pembayaran simulasi" — tunai
+     * diterima UMKM saat serah terima, lalu dikonfirmasi UMKM.
+     */
+    public function paymentBadgeLabel(Order $order): string
+    {
+        if ($this->status === Order::STATUS_CANCELLED) {
+            return 'Dibatalkan';
+        }
+
+        if ($order->payment_method === 'cod') {
+            if ($this->payment_status === self::PAYMENT_PAID) {
+                return 'Tunai diterima UMKM';
+            }
+
+            return $this->status === Order::STATUS_COMPLETED
+                ? 'COD — menunggu konfirmasi tunai diterima'
+                : 'COD — dibayar tunai saat serah terima';
+        }
+
+        return $this->payment_status === self::PAYMENT_PAID
+            ? 'Sudah dibayar'
+            : 'Belum dibayar — menunggu pembayaran simulasi customer';
     }
 
     public function paymentStatusColor(): string

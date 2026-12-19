@@ -15,9 +15,10 @@ class ReviewController extends Controller
     {
         $business = $request->user()->businessProfile()->firstOrFail();
 
-        $reviews = Review::query()
+        // Penjual melihat ulasan yang sama dengan yang terhitung pada
+        // rating tokonya (termasuk ulasan legacy atas produknya).
+        $reviews = $business->storeReviewsQuery()
             ->with(['customer', 'order'])
-            ->where('business_id', $business->id)
             ->latest()
             ->paginate(12);
 
@@ -30,7 +31,7 @@ class ReviewController extends Controller
     public function reply(Request $request, Review $review): RedirectResponse
     {
         $business = $request->user()->businessProfile()->firstOrFail();
-        abort_unless($review->business_id === $business->id, 403);
+        abort_unless($business->storeReviewsQuery()->whereKey($review->id)->exists(), 403);
 
         $validated = $request->validate([
             'seller_reply' => ['required', 'string', 'min:2', 'max:500'],

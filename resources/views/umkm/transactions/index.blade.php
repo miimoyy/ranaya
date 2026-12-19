@@ -8,12 +8,12 @@
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="Transaksi" :value="$summary['count']" icon="receipt" />
         <x-stat-card label="Nilai transaksi" :value="rupiah($summary['gross'])" icon="banknote" tone="sage" />
-        <x-stat-card label="Estimasi biaya platform" :value="rupiah($summary['platform_fee'] ?? 0)" icon="percent" tone="amber" />
-        <x-stat-card label="Hak bersih UMKM" :value="rupiah($summary['net'] ?? 0)" icon="check-circle-2" tone="forest" hint="{{ $summary['paid'] }} transaksi lunas" />
+        <x-stat-card label="Biaya platform (bagian lunas)" :value="rupiah($summary['platform_fee'] ?? 0)" icon="percent" tone="amber" />
+        <x-stat-card label="Hak bersih UMKM" :value="rupiah($summary['net'] ?? 0)" icon="check-circle-2" tone="forest" hint="Omzet lunas {{ rupiah($summary['omzet'] ?? 0) }} · {{ $summary['paid'] }} bagian lunas" />
     </div>
 
     <div id="umkm-transactions-export" class="dash-panel mt-5 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-        <p class="text-xs text-muted">Pembayaran masuk langsung ke toko Anda; filter berjalan otomatis dan dapat diunduh sebagai PDF.</p>
+        <p class="text-xs text-muted">Pembayaran masuk langsung ke toko Anda; filter berjalan otomatis dan dapat diunduh sebagai PDF. Hak bersih dihitung dari bagian pesanan lunas &amp; tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata.</p>
         <a href="{{ route('umkm.transactions.pdf', request()->query()) }}" class="btn-outline !py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Unduh PDF</a>
     </div>
 
@@ -54,10 +54,12 @@
                             @php
                                 $part = $order->orderBusinesses->firstWhere('business_id', $business->id);
                                 $items = $order->items->where('business_id', $business->id);
-                                $payable = $part ? $order->payableSubtotalForPart($part) : $items->sum('subtotal');
-                                $feePct = (float) ($part->platform_fee_percent ?? 5);
+                                $insights = app(\App\Services\InsightService::class);
+                                $payable = $part ? $insights->partOmzet($part) : $items->sum('subtotal');
+                                $feePct = $part ? $insights->partFeePercent($part) : \App\Models\PlatformSetting::platformFeePercent();
                                 $feeAmt = (float) ($part->platform_fee ?? 0);
-                                $netAmt = (float) ($part->seller_net_amount ?: max(0, $payable - $feeAmt));
+                                $isCompletedPaid = $part && $part->status === \App\Models\Order::STATUS_COMPLETED && $part->payment_status === \App\Models\OrderBusiness::PAYMENT_PAID;
+                                $netAmt = $part ? $insights->partNet($part) : 0.0;
                             @endphp
                             <tr>
                                 <td><a href="{{ route('umkm.orders.show', $order) }}" class="font-medium text-forest hover:underline">{{ $order->code }}</a></td>
@@ -72,7 +74,12 @@
                                     −{{ rupiah($feeAmt) }}
                                     <span class="block text-[10px] text-muted">Tarif {{ number_format($feePct, 1, ',', '.') }}%</span>
                                 </td>
-                                <td class="font-semibold text-forest">{{ rupiah($netAmt) }}</td>
+                                <td class="font-semibold text-forest">
+                                    {{ rupiah($netAmt) }}
+                                    @if ($part && $part->status !== \App\Models\Order::STATUS_CANCELLED && ! $isCompletedPaid)
+                                        <span class="block text-[10px] font-normal text-muted">estimasi, belum selesai</span>
+                                    @endif
+                                </td>
                                 <td>
                                     <x-badge :tone="match ($part->status) { 'completed' => 'forest', 'shipped' => 'sage', 'cancelled' => 'red', 'processing' => 'amber', default => 'neutral' }">{{ $part->statusLabel() }}</x-badge>
                                     <x-badge :tone="$part->paymentStatusColor()" class="mt-1">{{ $part->paymentStatusLabel() }}</x-badge>

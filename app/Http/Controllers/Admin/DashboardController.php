@@ -147,7 +147,8 @@ class DashboardController extends Controller
                 ->take(5)
                 ->get(),
             'recentOrders' => Order::query()
-                ->with('customer')
+                // FR-41b: items dimuat agar displayTotal() pesanan batal tidak N+1.
+                ->with(['customer', 'items', 'orderBusinesses'])
                 ->latest()
                 ->take(5)
                 ->get(),

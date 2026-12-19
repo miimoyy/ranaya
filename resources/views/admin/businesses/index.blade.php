@@ -2,7 +2,7 @@
 
 @section('title', 'Verifikasi UMKM')
 @section('heading', 'Verifikasi UMKM')
-@section('subheading', 'Setujui atau tolak pendaftaran usaha.')
+@section('subheading', 'Setujui atau tolak pendaftaran usaha dan perubahan profil UMKM.')
 
 @section('content')
     <form
@@ -42,6 +42,9 @@
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h2 class="font-serif text-xl text-forest">{{ $business->name }}</h2>
                                     <x-badge :tone="match ($business->status) { 'approved' => 'forest', 'rejected', 'suspended' => 'red', default => 'amber' }">{{ $business->statusLabel() }}</x-badge>
+                                    @if (! empty($business->pending_profile_changes))
+                                        <a href="{{ route('admin.businesses.show', $business) }}" class="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600"><x-icon name="clock" class="h-3 w-3" /> Perubahan menunggu persetujuan</a>
+                                    @endif
                                     @if ($business->sanctions_count > 0)
                                         <span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600"><x-icon name="shield-alert" class="h-3 w-3" /> {{ $business->sanctions_count }} sanksi</span>
                                     @endif

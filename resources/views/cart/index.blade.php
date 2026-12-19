@@ -110,7 +110,7 @@
                 <p class="flex items-start gap-2 rounded-2xl border border-line bg-white px-5 py-4 text-xs leading-relaxed text-muted">
                     <x-icon name="info" class="mt-0.5 h-4 w-4 shrink-0 text-forest" />
                     <span>
-                        Satu pesanan bisa berisi beberapa UMKM. Pembayaran dilakukan per UMKM: transfer dan unggah bukti untuk tiap bagian. Untuk membeli banyak produk berbeda sekaligus, gunakan fitur <a href="{{ route('demands.create') }}" class="link">Permintaan</a>.
+                        Satu pesanan bisa berisi beberapa UMKM. Pembayaran prabayar dilakukan sekali via simulasi gateway untuk seluruh bagian UMKM sekaligus (atau bayar tunai per bagian dengan COD). Untuk membeli banyak produk berbeda sekaligus, gunakan fitur <a href="{{ route('demands.create') }}" class="link">Permintaan</a>.
                     </span>
                 </p>
             </div>

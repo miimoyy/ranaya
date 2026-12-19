@@ -17,7 +17,7 @@ class WishlistController extends Controller
         $search = trim($request->string('q')->toString());
 
         $wishlists = Wishlist::query()
-            ->with(['product' => fn ($query) => $query->with(['business', 'primaryImage', 'category', 'variants'])])
+            ->with(['product' => fn ($query) => $query->with(['business', 'primaryImage', 'category', 'variants'])->withCount('reviews')->withAvg('reviews', 'rating')])
             ->where('user_id', $user->id)
             ->whereHas('product', fn ($query) => $query
                 ->where('status', Product::STATUS_ACTIVE)

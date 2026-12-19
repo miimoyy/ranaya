@@ -38,14 +38,20 @@ class RefundController extends Controller
         $filteredDisputes = $allDisputes
             ->filter(function (OrderDispute $dispute) use ($statusFilter, $search): bool {
                 $order = $dispute->order;
+                // FR-39: refund pesanan simulasi gateway selesai sebagai
+                // refund simulasi (tanpa pencairan dana), jadi tidak pernah
+                // masuk antrean pencairan dan langsung terhitung selesai.
+                $isSimulation = (bool) $dispute->orderBusiness?->isSimulationPaid()
+                    || ((bool) $order?->isSandbox() && empty($dispute->orderBusiness?->payment_proof));
+                $isSimulationRefundDone = $isSimulation && $dispute->status === OrderDispute::STATUS_RESOLVED_REFUND;
 
                 if ($statusFilter === 'open' && ! $dispute->isOpen()) {
                     return false;
                 }
-                if ($statusFilter === 'pending_payout' && ! ($dispute->status === OrderDispute::STATUS_RESOLVED_REFUND && $order?->refund_status === Order::REFUND_PENDING)) {
+                if ($statusFilter === 'pending_payout' && ! (! $isSimulation && $dispute->status === OrderDispute::STATUS_RESOLVED_REFUND && $order?->refund_status === Order::REFUND_PENDING)) {
                     return false;
                 }
-                if ($statusFilter === 'refunded' && ! ($dispute->status === OrderDispute::STATUS_RESOLVED_REFUND && $order?->refund_status === Order::REFUND_REFUNDED)) {
+                if ($statusFilter === 'refunded' && ! (($dispute->status === OrderDispute::STATUS_RESOLVED_REFUND && $order?->refund_status === Order::REFUND_REFUNDED) || $isSimulationRefundDone)) {
                     return false;
                 }
                 if ($statusFilter === 'rejected' && $dispute->status !== OrderDispute::STATUS_RESOLVED_REJECTED) {
@@ -92,7 +98,48 @@ class RefundController extends Controller
             })
             ->values();
 
-        // Paid active order parts that customer can request refund for right now
+        // FR-39: bagian pesanan simulasi gateway yang dibatalkan setelah
+        // pembayaran simulasi diterima selesai sebagai refund simulasi —
+        // tidak ada refund_due, jadi tidak tertangkap query di atas.
+        $simulationRefundOrdersAll = Order::query()
+            ->with(['orderBusinesses.business', 'items'])
+            ->where('user_id', $user->id)
+            ->where(fn ($q) => $q->where('is_sandbox', true)->orWhere('payment_method', 'sandbox'))
+            ->whereHas('orderBusinesses', fn ($q) => $q
+                ->where('status', Order::STATUS_CANCELLED)
+                ->where('escrow_status', OrderBusiness::ESCROW_REFUNDED))
+            ->whereNotIn('id', $disputeOrderIdsWithRefund)
+            ->when($search !== '', fn ($q) => $q->where('code', 'like', '%'.$search.'%'))
+            ->latest()
+            ->get()
+            ->map(function (Order $order): array {
+                // FR-39 per bagian: hanya bagian yang dibayar via simulasi
+                // yang dihitung refund simulasi (pesanan lama bisa campuran).
+                $cancelledParts = $order->orderBusinesses
+                    ->where('status', Order::STATUS_CANCELLED)
+                    ->where('escrow_status', OrderBusiness::ESCROW_REFUNDED)
+                    ->filter(fn (OrderBusiness $part): bool => (bool) $part->paid_via_simulation || empty($part->payment_proof));
+
+                $simulationAmount = (float) $cancelledParts->sum(function (OrderBusiness $part) use ($order): float {
+                    return (float) $order->items->where('business_id', $part->business_id)->sum('subtotal')
+                        + (float) $part->shipping_fee;
+                });
+
+                return [
+                    'order' => $order,
+                    'business_names' => $cancelledParts->map(fn (OrderBusiness $part): string => $part->business?->name ?? 'UMKM')->implode(', '),
+                    'simulation_amount' => $simulationAmount,
+                ];
+            })
+            ->values();
+
+        $simulationRefundOrders = in_array($statusFilter, ['all', 'refunded'], true)
+            ? $simulationRefundOrdersAll
+            : collect();
+
+        // Paid active order parts that customer can request refund for right now.
+        // FR-39: prabayar hanya via simulasi gateway, jadi bagian simulasi
+        // yang lunas ikut layak diajukan (penyelesaiannya refund simulasi).
         $activeDisputePartIds = $allDisputes
             ->filter(fn (OrderDispute $d) => $d->isOpen() || $d->status === OrderDispute::STATUS_RESOLVED_REFUND)
             ->pluck('order_business_id')
@@ -102,9 +149,7 @@ class RefundController extends Controller
             ->with(['order.items.product.primaryImage', 'order.voucher', 'business'])
             ->whereHas('order', fn ($q) => $q
                 ->where('user_id', $user->id)
-                ->where('status', '!=', Order::STATUS_CANCELLED)
-                ->where('is_sandbox', false)
-                ->where('payment_method', '!=', 'sandbox'))
+                ->where('status', '!=', Order::STATUS_CANCELLED))
             ->whereIn('status', [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED])
             ->where('payment_status', OrderBusiness::PAYMENT_PAID)
             ->whereNotIn('id', $activeDisputePartIds)
@@ -120,6 +165,8 @@ class RefundController extends Controller
                     'order_code' => $order->code,
                     'order_status_label' => $part->statusLabel(),
                     'business_name' => $part->business?->name ?? 'UMKM',
+                    'is_simulation' => $part->isSimulationPaid() || ($order->isSandbox() && empty($part->payment_proof)),
+                    'payment_label' => $order->paymentLabel(),
                     'amount' => (float) $order->payableSubtotalForPart($part),
                     'first_item_name' => $items->first()?->name ?? 'Pesanan Kustom',
                     'items_count' => (int) $items->sum('quantity'),
@@ -130,10 +177,10 @@ class RefundController extends Controller
             ->values();
 
         $customerRefundParts = OrderBusiness::query()
-            ->whereHas('order', fn ($q) => $q
-                ->where('user_id', $user->id)
-                ->where('is_sandbox', false)
-                ->where('payment_method', '!=', 'sandbox'))
+            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
+            // FR-39: statistik uang nyata per bagian — bagian lunas nyata pada
+            // pesanan lama campuran tetap terhitung, bagian simulasi tidak.
+            ->where('paid_via_simulation', false)
             ->where(fn ($q) => $q->where('refund_due', '>', 0)->orWhere('refunded_amount', '>', 0))
             ->get(['refund_due', 'refund_status', 'refunded_amount']);
 
@@ -142,12 +189,18 @@ class RefundController extends Controller
             'pending_payout_rp' => (float) $customerRefundParts->where('refund_status', Order::REFUND_PENDING)->sum('refund_due'),
             'open_cases_count' => $allDisputes->filter(fn (OrderDispute $d) => $d->isOpen())->count(),
             'eligible_count' => $eligibleParts->count(),
-            'all_count' => $allDisputes->count() + $cancellationRefundOrders->count(),
+            // FR-39: refund simulasi yang sudah selesai (sengketa disetujui
+            // atas pesanan simulasi + pembatalan bagian simulasi lunas).
+            'simulation_refunded_count' => $allDisputes
+                ->filter(fn (OrderDispute $d): bool => $d->status === OrderDispute::STATUS_RESOLVED_REFUND && (bool) $d->orderBusiness?->isSimulationPaid())
+                ->count() + $simulationRefundOrdersAll->count(),
+            'all_count' => $allDisputes->count() + $cancellationRefundOrders->count() + $simulationRefundOrdersAll->count(),
         ];
 
         return view('refunds.index', [
             'disputes' => $filteredDisputes,
             'cancellationRefundOrders' => $cancellationRefundOrders,
+            'simulationRefundOrders' => $simulationRefundOrders,
             'eligibleParts' => $eligibleParts,
             'stats' => $stats,
             'statusFilter' => $statusFilter,
@@ -162,10 +215,12 @@ class RefundController extends Controller
             'order_business_id' => ['required', 'integer', 'exists:order_businesses,id'],
             'reason' => ['required', Rule::in(array_keys(OrderDispute::reasonLabels()))],
             'description' => ['required', 'string', 'min:10', 'max:1500'],
-            'refund_method' => ['required', Rule::in([OrderDispute::REFUND_METHOD_BANK, OrderDispute::REFUND_METHOD_EWALLET])],
-            'refund_provider' => ['required', 'string', 'max:80'],
-            'refund_account_number' => ['required', 'string', 'max:60'],
-            'refund_account_holder' => ['required', 'string', 'max:120'],
+            // Tujuan pengembalian dana hanya wajib untuk pesanan non-simulasi
+            // (dana nyata); divalidasi ulang setelah pesanan diketahui.
+            'refund_method' => ['nullable', Rule::in([OrderDispute::REFUND_METHOD_BANK, OrderDispute::REFUND_METHOD_EWALLET])],
+            'refund_provider' => ['nullable', 'string', 'max:80'],
+            'refund_account_number' => ['nullable', 'string', 'max:60'],
+            'refund_account_holder' => ['nullable', 'string', 'max:120'],
             'evidence' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], [
             'description.min' => 'Jelaskan alasan refund minimal 10 karakter agar dapat ditinjau cepat.',
@@ -186,7 +241,29 @@ class RefundController extends Controller
 
         $order = $part->order;
         abort_unless($order && $order->user_id === $request->user()->id, 403);
-        abort_if($order->isSandbox(), 422, 'Pesanan mode demo/sandbox tidak melahirkan pengembalian dana nyata.');
+
+        // FR-39: bagian yang dibayar via simulasi gateway diselesaikan
+        // sebagai refund simulasi — tidak ada dana yang ditransfer, jadi
+        // rekening/e-wallet tujuan tidak diminta dan tidak disimpan.
+        // Ditentukan per bagian: bagian lunas nyata pada pesanan lama
+        // campuran tetap refund uang nyata.
+        $isSimulation = $part->isSimulationPaid();
+
+        if (! $isSimulation) {
+            $destination = $request->validate([
+                'refund_method' => ['required', Rule::in([OrderDispute::REFUND_METHOD_BANK, OrderDispute::REFUND_METHOD_EWALLET])],
+                'refund_provider' => ['required', 'string', 'max:80'],
+                'refund_account_number' => ['required', 'string', 'max:60'],
+                'refund_account_holder' => ['required', 'string', 'max:120'],
+            ], [], [
+                'refund_method' => 'metode pengembalian dana',
+                'refund_provider' => 'bank / e-wallet tujuan',
+                'refund_account_number' => 'nomor rekening / HP e-wallet',
+                'refund_account_holder' => 'nama pemilik rekening',
+            ]);
+            $validated = array_merge($validated, $destination);
+        }
+
         abort_unless($part->payment_status === OrderBusiness::PAYMENT_PAID, 422, 'Pengajuan refund hanya tersedia untuk bagian pesanan yang sudah dibayar.');
         abort_unless(
             in_array($part->status, [Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_COMPLETED], true),
@@ -201,7 +278,7 @@ class RefundController extends Controller
         $refundAmount = $order->payableSubtotalForPart($part);
 
         try {
-            $dispute = DB::transaction(function () use ($order, $part, $request, $validated, $evidencePath, $refundAmount): OrderDispute {
+            $dispute = DB::transaction(function () use ($order, $part, $request, $validated, $evidencePath, $refundAmount, $isSimulation): OrderDispute {
                 $lockedPart = OrderBusiness::query()->lockForUpdate()->findOrFail($part->id);
 
                 $alreadyActive = OrderDispute::query()
@@ -226,11 +303,13 @@ class RefundController extends Controller
                     'description' => $validated['description'],
                     'evidence_path' => $evidencePath,
                     'resolution_type' => 'refund',
+                    // Untuk pesanan simulasi, refund_amount adalah nilai
+                    // simulasi (tampilan saja) — tidak melahirkan refund_due.
                     'refund_amount' => $refundAmount,
-                    'refund_method' => $validated['refund_method'],
-                    'refund_provider' => trim($validated['refund_provider']),
-                    'refund_account_number' => trim($validated['refund_account_number']),
-                    'refund_account_holder' => trim($validated['refund_account_holder']),
+                    'refund_method' => $isSimulation ? null : $validated['refund_method'],
+                    'refund_provider' => $isSimulation ? null : trim($validated['refund_provider']),
+                    'refund_account_number' => $isSimulation ? null : trim($validated['refund_account_number']),
+                    'refund_account_holder' => $isSimulation ? null : trim($validated['refund_account_holder']),
                     'status' => OrderDispute::STATUS_OPEN,
                     'open_lock_key' => (string) $lockedPart->id,
                 ]);
@@ -244,16 +323,20 @@ class RefundController extends Controller
         }
 
         $part->business?->user?->notify(new SystemNotification(
-            'Pengajuan refund pesanan '.$order->code,
-            $request->user()->name.' mengajukan pengembalian dana '.rupiah($refundAmount).' ('.$dispute->reasonLabel().').',
+            $isSimulation ? 'Pengajuan refund simulasi pesanan '.$order->code : 'Pengajuan refund pesanan '.$order->code,
+            $isSimulation
+                ? $request->user()->name.' mengajukan refund simulasi gateway senilai '.rupiah($refundAmount).' ('.$dispute->reasonLabel().'). Bila disetujui, penyelesaian berupa refund simulasi — tidak ada dana yang ditransfer.'
+                : $request->user()->name.' mengajukan pengembalian dana '.rupiah($refundAmount).' ('.$dispute->reasonLabel().').',
             route('umkm.orders.show', $order),
             'rotate-ccw',
         ));
 
-        User::query()->where('role', User::ROLE_ADMIN)->each(function (User $admin) use ($order, $dispute, $refundAmount): void {
+        User::query()->where('role', User::ROLE_ADMIN)->each(function (User $admin) use ($order, $dispute, $refundAmount, $isSimulation): void {
             $admin->notify(new SystemNotification(
-                'Pengajuan refund baru '.$order->code,
-                'Nominal '.rupiah($refundAmount).' · '.$dispute->reasonLabel().' ('.$dispute->refund_provider.' '.$dispute->refund_account_number.').',
+                $isSimulation ? 'Pengajuan refund simulasi baru '.$order->code : 'Pengajuan refund baru '.$order->code,
+                $isSimulation
+                    ? 'Refund simulasi gateway senilai '.rupiah($refundAmount).' · '.$dispute->reasonLabel().'. Bila disetujui, tidak ada dana asli yang ditransfer.'
+                    : 'Nominal '.rupiah($refundAmount).' · '.$dispute->reasonLabel().' ('.$dispute->refund_provider.' '.$dispute->refund_account_number.').',
                 route('admin.disputes.index'),
                 'shield-alert',
             ));
@@ -261,6 +344,8 @@ class RefundController extends Controller
 
         return redirect()
             ->route('refunds.index')
-            ->with('success', 'Pengajuan refund untuk '.$order->code.' ('.rupiah($refundAmount).') berhasil dikirim dan sedang ditinjau.');
+            ->with('success', $isSimulation
+                ? 'Pengajuan refund simulasi untuk '.$order->code.' berhasil dikirim. Bila disetujui, refund simulasi selesai tanpa transfer dana.'
+                : 'Pengajuan refund untuk '.$order->code.' ('.rupiah($refundAmount).') berhasil dikirim dan sedang ditinjau.');
     }
 }

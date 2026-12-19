@@ -27,8 +27,10 @@
                 <p class="mt-2 text-sm text-muted">Dibuat {{ $order->created_at->translatedFormat('d M Y, H:i') }} · {{ $order->items->sum('quantity') }} item</p>
             </div>
             <div class="text-right">
-                <p class="text-xs text-muted">Total</p>
-                <p class="font-serif text-2xl text-forest">{{ rupiah($order->total) }}</p>
+                {{-- FR-41b: pesanan batal total tersimpannya 0; header menampilkan
+                     total sebenarnya sebelum batal, sama seperti daftar. --}}
+                <p class="text-xs text-muted">{{ $order->status === 'cancelled' ? 'Total sebelum dibatalkan' : 'Total' }}</p>
+                <p class="font-serif text-2xl text-forest">{{ rupiah($order->displayTotal()) }}</p>
                 @if ($order->isFullyPaid())
                     <a href="{{ route('orders.receipt', $order) }}" class="btn-outline mt-3 px-3 py-2 text-xs"><x-icon name="download" class="h-3.5 w-3.5" /> Unduh nota PDF</a>
                 @else
@@ -53,35 +55,36 @@
             $activeSubtotal = (float) $order->items->whereNotIn('business_id', $cancelledBusinessIds)->sum('subtotal');
             $cancelledSubtotal = (float) $order->items->whereIn('business_id', $cancelledBusinessIds)->sum('subtotal');
             $sandboxEnabled = (bool) config('payment.sandbox_enabled', false);
-            $needsSandboxPay = $sandboxEnabled && $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
-            $needsTransferProof = $order->payment_method === 'transfer' && $order->orderBusinesses->contains(fn ($p) => $p->status !== 'cancelled' && in_array($p->payment_status, ['unpaid', 'rejected'], true)) && $order->status !== 'cancelled';
+            // FR-39: pembayaran prabayar hanya via simulasi gateway. Pesanan
+            // transfer lama yang belum lunas (termasuk bagian waiting/rejected)
+            // diarahkan ke halaman simulasi yang sama.
+            $isPrepaid = in_array($order->payment_method, ['sandbox', 'transfer'], true);
+            $needsSimPay = $sandboxEnabled && $isPrepaid && ! $order->isPaid() && $order->status !== 'cancelled' && ! $order->isPaymentDeadlinePassed();
+            $paymentMethodLabel = $order->payment_method === 'transfer' && ! $order->isPaid() ? 'Simulasi Gateway' : $order->paymentLabel();
+            $orderPaymentBadge = $order->payment_status === 'waiting_verification' ? 'Belum dibayar — bayar via simulasi gateway' : $order->paymentStatusLabel();
             $hasShippedPart = $order->orderBusinesses->contains(fn ($p) => $p->status === 'shipped');
             $needsReviewCount = $order->orderBusinesses->filter(fn ($p) => $p->status === 'completed' && ! $order->reviews->firstWhere('business_id', $p->business_id))->count();
         @endphp
 
         @if ($order->status !== 'cancelled')
-            @if ($needsSandboxPay)
+            @if ($needsSimPay)
                 <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber/10 px-5 py-4">
                     <div>
-                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Selesaikan pembayaran RANAYA Pay (Sandbox)</p>
+                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Selesaikan pembayaran via Simulasi Gateway</p>
                         <p class="mt-0.5 text-xs text-muted">
-                            Pilih QRIS, Virtual Account, atau E-Wallet untuk memulai proses pesanan oleh UMKM.
+                            @if ($order->payment_method === 'transfer')
+                                Transfer manual tidak lagi tersedia. Pesanan lama ini dapat dibayar melalui simulasi gateway agar segera diproses UMKM.
+                            @else
+                                Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulasi untuk memulai proses pesanan oleh UMKM.
+                            @endif
                             @if ($order->payment_deadline_at && $order->payment_deadline_at->isFuture())
                                 Sisa waktu: <span data-countdown="{{ $order->payment_deadline_at->toIso8601String() }}" class="font-semibold text-charcoal tabular-nums">{{ $order->payment_deadline_at->diffForHumans(null, true) }}</span>.
                             @endif
                         </p>
                     </div>
-                    <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary px-4 py-2 text-xs">
-                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang
+                    <a href="{{ route('orders.gateway-simulation', $order) }}" class="btn-primary px-4 py-2 text-xs">
+                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar via Simulasi Gateway
                     </a>
-                </div>
-            @elseif ($needsTransferProof)
-                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber/10 px-5 py-4">
-                    <div>
-                        <p class="text-sm font-semibold text-forest">Langkah berikutnya: Unggah bukti transfer per UMKM</p>
-                        <p class="mt-0.5 text-xs text-muted">Transfer sesuai nominal tiap bagian UMKM di bagian Pembayaran di bawah sebelum batas waktu berakhir.</p>
-                    </div>
-                    <a href="#pembayaran" class="btn-amber px-4 py-2 text-xs">Lihat instruksi transfer</a>
                 </div>
             @elseif ($hasShippedPart)
                 <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest/25 bg-sage/50 px-5 py-4">
@@ -385,7 +388,7 @@
                                         :action="route('orders.confirm-receipt', [$order, $part])"
                                         method="POST"
                                         title="Konfirmasi pesanan diterima?"
-                                        description="Dengan mengonfirmasi, bagian dari {{ $part->business->name }} akan ditandai selesai. Jika barang bermasalah, Anda masih dapat mengajukan refund di Pusat Refund."
+                                        :description="'Dengan mengonfirmasi, bagian dari '.$part->business->name.' akan ditandai selesai. Jika barang bermasalah, Anda masih dapat mengajukan refund di Pusat Refund.'"
                                         confirm-label="Ya, pesanan diterima"
                                         cancel-label="Belum"
                                         tone="primary"
@@ -436,6 +439,9 @@
                                                 <label class="label">Foto bukti <span class="font-normal text-muted">(opsional)</span></label>
                                                 <input type="file" name="evidence" accept="image/jpeg,image/png,image/webp" class="input text-xs">
                                             </div>
+                                            @if ($part->isSimulationPaid())
+                                                <p class="rounded-lg bg-sage/40 px-3 py-2 text-[11px] leading-relaxed text-forest">Bagian ini dibayar via simulasi gateway — bila refund disetujui, penyelesaiannya berupa refund simulasi (tidak ada dana yang ditransfer).</p>
+                                            @endif
                                             <button type="submit" class="btn-amber px-3.5 py-2 text-xs">Kirim komplain</button>
                                         </form>
                                     </div>
@@ -458,7 +464,13 @@
                                 </div>
                             @endforeach
 
-                            @if ($part->status !== 'cancelled')
+                            {{-- FR-38 0b: bagian yang layak sengketa memakai alur komplain/refund di atas,
+                                 bukan form laporan umum (yang masuk menu Laporan tanpa aksi refund). --}}
+                            @php
+                                $disputeEligible = in_array($part->status, ['shipped', 'completed'], true)
+                                    || ($part->status === 'processing' && $part->payment_status === 'paid');
+                            @endphp
+                            @if ($part->status !== 'cancelled' && ! $disputeEligible && ! $hasOpenDispute)
                                 <x-report-form :business="$part->business" :order="$order" :compact="true" />
                             @endif
 
@@ -527,9 +539,9 @@
                 <section id="pembayaran" class="card reveal p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-serif text-xl text-forest">Pembayaran</h2>
-                        <x-badge :tone="$order->paymentStatusColor()">{{ $order->paymentStatusLabel() }}</x-badge>
+                        <x-badge :tone="$order->paymentStatusColor()">{{ $orderPaymentBadge }}</x-badge>
                     </div>
-                    <p class="mt-2 text-xs text-muted">Metode: {{ $order->paymentLabel() }}</p>
+                    <p class="mt-2 text-xs text-muted">Metode: {{ $paymentMethodLabel }}</p>
 
                     @if ($order->payment_method === 'sandbox')
                         @if ($order->isPaid())
@@ -555,33 +567,54 @@
 
                             @if ($sandboxEnabled && ! $order->isPaymentDeadlinePassed())
                                 <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
-                                    <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui RANAYA Pay (Sandbox)</p>
-                                    <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulator.</p>
-                                    <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
-                                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar sekarang (Sandbox)
+                                    <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui Simulasi Gateway</p>
+                                    <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulasi.</p>
+                                    <a href="{{ route('orders.gateway-simulation', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
+                                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar via Simulasi Gateway
                                     </a>
                                 </div>
                             @elseif (! $sandboxEnabled && ! $order->isPaid())
-                                <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran RANAYA Pay (Sandbox) tidak tersedia di lingkungan ini. Silakan buat pesanan baru dengan metode transfer manual atau COD.</p>
+                                <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran simulasi gateway tidak tersedia di lingkungan ini.</p>
                             @endif
                         @endif
                     @elseif ($order->payment_method === 'transfer')
-                        <p class="mt-2 text-xs leading-relaxed text-muted">Pesanan ini dibayar per UMKM. Transfer sesuai nominal bagian masing-masing, lalu unggah bukti untuk bagian tersebut.</p>
-
-                        @if ($order->payment_deadline_at && ! in_array($order->status, ['cancelled', 'completed'], true))
-                            <div class="mt-3 flex items-start gap-2.5 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2.5 text-xs text-amber-600">
-                                <x-icon name="clock" class="mt-0.5 h-4 w-4 shrink-0" />
-                                <div class="leading-relaxed">
-                                    @if ($order->payment_deadline_at->isFuture())
-                                        <p class="font-semibold text-charcoal">Batas waktu pembayaran transfer</p>
-                                        <p class="mt-0.5">Bayar sebelum {{ $order->payment_deadline_at->translatedFormat('d M Y, H:i') }} WIB · sisa <span data-countdown="{{ $order->payment_deadline_at->toIso8601String() }}" class="font-semibold tabular-nums">{{ $order->payment_deadline_at->diffForHumans(null, true) }}</span></p>
-                                        <p class="mt-0.5">Pesanan otomatis dibatalkan jika belum dibayar sampai batas waktu.</p>
-                                    @else
-                                        <p class="font-semibold text-red-600">Batas waktu pembayaran sudah lewat.</p>
-                                        <p class="mt-0.5">Pesanan tidak dapat dibayar lagi dan akan otomatis dibatalkan.</p>
-                                    @endif
-                                </div>
+                        {{-- FR-39: pesanan transfer lama. Transfer manual + unggah bukti
+                             dihapus; pesanan yang belum lunas dibayar via simulasi gateway. --}}
+                        @if ($order->isPaid())
+                            <div class="mt-3 rounded-xl border border-forest/20 bg-sage/50 p-4 text-xs text-forest">
+                                <p class="font-semibold">Pembayaran pesanan ini sudah tercatat lunas</p>
+                                <p class="mt-1 text-muted">Seluruh bagian UMKM pada pesanan ini telah dibayar.</p>
                             </div>
+                        @elseif ($order->status !== 'cancelled')
+                            <p class="mt-2 text-xs leading-relaxed text-muted">Transfer manual tidak lagi tersedia. Selesaikan pembayaran pesanan lama ini melalui simulasi gateway — pembayaran tercatat lunas untuk seluruh bagian UMKM sekaligus.</p>
+
+                            @if ($order->payment_deadline_at && ! in_array($order->status, ['cancelled', 'completed'], true))
+                                <div class="mt-3 flex items-start gap-2.5 rounded-xl border border-amber/30 bg-amber/10 px-3.5 py-2.5 text-xs text-amber-600">
+                                    <x-icon name="clock" class="mt-0.5 h-4 w-4 shrink-0" />
+                                    <div class="leading-relaxed">
+                                        @if ($order->payment_deadline_at->isFuture())
+                                            <p class="font-semibold text-charcoal">Batas waktu pembayaran</p>
+                                            <p class="mt-0.5">Bayar sebelum {{ $order->payment_deadline_at->translatedFormat('d M Y, H:i') }} WIB · sisa <span data-countdown="{{ $order->payment_deadline_at->toIso8601String() }}" class="font-semibold tabular-nums">{{ $order->payment_deadline_at->diffForHumans(null, true) }}</span></p>
+                                            <p class="mt-0.5">Pesanan otomatis dibatalkan jika belum dibayar sampai batas waktu.</p>
+                                        @else
+                                            <p class="font-semibold text-red-600">Batas waktu pembayaran sudah lewat.</p>
+                                            <p class="mt-0.5">Pesanan tidak dapat dibayar lagi dan akan otomatis dibatalkan.</p>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if ($sandboxEnabled && ! $order->isPaymentDeadlinePassed())
+                                <div class="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-4">
+                                    <p class="text-sm font-semibold text-forest">Selesaikan pembayaran melalui Simulasi Gateway</p>
+                                    <p class="mt-1 text-xs text-muted">Pilih QRIS, Virtual Account, atau E-Wallet di halaman simulasi.</p>
+                                    <a href="{{ route('orders.gateway-simulation', $order) }}" class="btn-primary mt-3 inline-flex px-4 py-2 text-xs">
+                                        <x-icon name="credit-card" class="h-4 w-4" /> Bayar via Simulasi Gateway
+                                    </a>
+                                </div>
+                            @elseif (! $sandboxEnabled)
+                                <p class="mt-3 text-xs leading-relaxed text-muted">Pembayaran simulasi gateway tidak tersedia di lingkungan ini.</p>
+                            @endif
                         @endif
 
                         @foreach ($order->orderBusinesses as $part)
@@ -592,76 +625,15 @@
                                     <p class="text-sm font-semibold text-forest">{{ $part->business->name }}</p>
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="text-sm font-semibold text-charcoal">{{ rupiah($order->payableSubtotalForPart($part)) }}</span>
-                                        <x-badge :tone="$part->paymentStatusColor()">{{ $part->paymentStatusLabel() }}</x-badge>
+                                        {{-- FR-39: status lama waiting/rejected ditampilkan sebagai belum dibayar. --}}
+                                        <x-badge :tone="$part->payment_status === 'paid' ? 'forest' : 'amber'">{{ $part->payment_status === 'paid' ? 'Sudah dibayar' : 'Belum dibayar — bayar via simulasi gateway' }}</x-badge>
                                     </div>
                                 </div>
 
-                                @php
-                                    $snapProvider = $part->payment_provider ?? $part->business->payment_provider;
-                                    $snapNumber = $part->payment_account_number ?? $part->business->payment_account_number;
-                                    $snapHolder = $part->payment_account_holder ?? $part->business->payment_account_holder;
-                                    $snapQris = $part->payment_qris_image ?? $part->business->payment_qris_image;
-                                    $hasSnapDetails = filled($snapProvider) || filled($snapNumber) || filled($snapQris);
-                                @endphp
-                                @if ($hasSnapDetails)
-                                    <dl class="mt-3 grid gap-1.5 rounded-lg bg-ivory px-3 py-2.5 text-xs">
-                                        @if ($snapProvider)
-                                            <div class="flex justify-between gap-3">
-                                                <dt class="text-muted">Bank / e-wallet</dt>
-                                                <dd class="font-medium text-charcoal">{{ $snapProvider }}</dd>
-                                            </div>
-                                        @endif
-                                        @if ($snapNumber)
-                                            <div class="flex justify-between gap-3">
-                                                <dt class="text-muted">Nomor rekening</dt>
-                                                <dd class="font-semibold text-charcoal">{{ $snapNumber }}</dd>
-                                            </div>
-                                        @endif
-                                        @if ($snapHolder)
-                                            <div class="flex justify-between gap-3">
-                                                <dt class="text-muted">Nama pemilik</dt>
-                                                <dd class="font-medium text-charcoal">{{ $snapHolder }}</dd>
-                                            </div>
-                                        @endif
-                                    </dl>
-
-                                    @if ($snapQris)
-                                        <div class="mt-3">
-                                            <p class="text-xs text-muted">QRIS {{ $part->business->name }}</p>
-                                            <img src="{{ Storage::disk('public')->url($snapQris) }}" alt="QRIS {{ $part->business->name }}" class="mt-1.5 h-40 w-40 rounded-lg border border-line object-contain">
-                                        </div>
-                                    @else
-                                        <p class="mt-3 rounded-lg bg-ivory px-3 py-2 text-xs leading-relaxed text-muted">UMKM ini belum mengunggah QRIS — silakan transfer ke rekening di atas.</p>
-                                    @endif
-                                @else
-                                    <p class="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-xs leading-relaxed text-amber-600">UMKM belum mengisi tujuan pembayaran. Hubungi UMKM melalui kontak di halaman tokonya.</p>
-                                @endif
-
-                                @if ($part->payment_status === 'rejected')
-                                    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-600">Bukti transfer sebelumnya ditolak UMKM. Silakan unggah ulang bukti yang benar.</p>
-                                @endif
-
-                                @if ($part->payment_proof)
-                                    <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline mt-3 inline-flex">
-                                        <x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer
-                                    </a>
-                                @endif
-
-                                @if (in_array($part->payment_status, ['unpaid', 'rejected'], true) && $order->payment_deadline_at && $order->payment_deadline_at->isPast())
-                                    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-600">Batas waktu pembayaran sudah lewat. Bukti transfer tidak dapat diunggah lagi.</p>
-                                @elseif (in_array($part->payment_status, ['unpaid', 'rejected'], true))
-                                    <form method="POST" action="{{ route('orders.proof', [$order, $part]) }}" enctype="multipart/form-data" class="mt-3 rounded-lg border border-line bg-ivory p-3.5">
-                                        @csrf
-                                        <label for="payment_proof-{{ $part->id }}" class="label">Unggah bukti transfer {{ $part->business->name }}</label>
-                                        <input id="payment_proof-{{ $part->id }}" name="payment_proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-forest file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ivory">
-                                        <p class="hint">JPG, PNG, WebP, atau PDF. Maksimal 4 MB.</p>
-                                        @error('payment_proof')<p class="error-text">{{ $message }}</p>@enderror
-                                        <button type="submit" class="btn-primary mt-3"><x-icon name="upload" class="h-4 w-4" /> Kirim bukti</button>
-                                    </form>
-                                @elseif ($part->payment_status === 'waiting_verification')
-                                    <p class="mt-3 text-xs leading-relaxed text-amber-600">Bukti transfer sudah dikirim. Menunggu verifikasi {{ $part->business->name }}.</p>
-                                @elseif ($part->payment_status === 'paid')
-                                    <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-forest"><x-icon name="check-circle-2" class="h-3.5 w-3.5" /> Pembayaran bagian ini sudah dikonfirmasi UMKM.</p>
+                                @if ($part->payment_status === 'paid')
+                                    <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-forest"><x-icon name="check-circle-2" class="h-3.5 w-3.5" /> Pembayaran bagian ini sudah tercatat lunas.</p>
+                                @elseif ($order->isPaymentDeadlinePassed())
+                                    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-600">Batas waktu pembayaran sudah lewat. Bagian pesanan ini tidak dapat dibayar lagi.</p>
                                 @endif
                             </div>
                         @endforeach
@@ -674,18 +646,28 @@
             <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
                 <div class="card reveal p-5">
                     <h2 class="font-serif text-lg text-forest">Ringkasan</h2>
+                    @php
+                        // FR-41b: pesanan batal penuh diringkas dari nilai asli
+                        // sebelum batal agar baris-barisnya menjumlah ke total
+                        // yang ditampilkan (displayTotal), bukan Rp 0.
+                        $orderCancelled = $order->status === 'cancelled';
+                        $summarySubtotal = $orderCancelled ? $activeSubtotal + $cancelledSubtotal : $activeSubtotal;
+                        $summaryShipping = $orderCancelled
+                            ? (float) $order->orderBusinesses->sum('shipping_fee')
+                            : $order->shippingTotal();
+                    @endphp
                     <dl class="mt-3 space-y-2 text-sm">
                         <div class="flex justify-between gap-3">
-                            <dt class="text-muted">Subtotal produk aktif</dt>
-                            <dd class="font-medium text-charcoal">{{ rupiah($activeSubtotal) }}</dd>
+                            <dt class="text-muted">{{ $orderCancelled ? 'Subtotal produk' : 'Subtotal produk aktif' }}</dt>
+                            <dd class="font-medium text-charcoal">{{ rupiah($summarySubtotal) }}</dd>
                         </div>
-                        @if ($cancelledSubtotal > 0)
+                        @if (! $orderCancelled && $cancelledSubtotal > 0)
                             <div class="flex justify-between gap-3 text-xs text-red-600">
                                 <dt>Bagian dibatalkan</dt>
                                 <dd class="line-through">{{ rupiah($cancelledSubtotal) }}</dd>
                             </div>
                         @endif
-                        @if ((float) $order->discount_amount > 0 && $order->status !== 'cancelled')
+                        @if ((float) $order->discount_amount > 0)
                             <div class="flex justify-between gap-3 text-forest">
                                 <dt>Diskon ({{ $order->voucher_code }})</dt>
                                 <dd class="font-medium">−{{ rupiah($order->discount_amount) }}</dd>
@@ -693,13 +675,16 @@
                         @endif
                         <div class="flex justify-between gap-3">
                             <dt class="text-muted">Ongkos kirim</dt>
-                            <dd class="font-medium text-charcoal">{{ $order->shippingTotal() > 0 ? rupiah($order->shippingTotal()) : 'Gratis' }}</dd>
+                            <dd class="font-medium text-charcoal">{{ $summaryShipping > 0 ? rupiah($summaryShipping) : 'Gratis' }}</dd>
                         </div>
                         <div class="flex justify-between gap-3 border-t border-line pt-2">
-                            <dt class="font-semibold text-charcoal">Total</dt>
-                            <dd class="font-semibold text-forest">{{ rupiah($order->total) }}</dd>
+                            <dt class="font-semibold text-charcoal">{{ $orderCancelled ? 'Total sebelum dibatalkan' : 'Total' }}</dt>
+                            <dd class="font-semibold text-forest">{{ rupiah($order->displayTotal()) }}</dd>
                         </div>
                     </dl>
+                    @if ($orderCancelled)
+                        <p class="mt-2 text-[11px] leading-relaxed text-muted">Pesanan dibatalkan — total di atas adalah nilai pesanan sebelum dibatalkan dan tidak ditagihkan.</p>
+                    @endif
                 </div>
 
                 @if ($order->canBeCancelledByBuyer())

@@ -166,7 +166,7 @@ class Order extends Model
     {
         return match ($this->payment_method) {
             'cod' => 'COD',
-            'sandbox' => 'RANAYA Pay (Demo / Sandbox)',
+            'sandbox' => 'RANAYA Pay (Simulasi Gateway — Demo)',
             default => 'Transfer manual',
         };
     }
@@ -298,7 +298,40 @@ class Order extends Model
             return 0.0;
         }
 
-        return round($totalDiscount * ($baseFor($part) / $eligibleGrossTotal), 2);
+        // Sisa pembulatan dibebankan ke bagian eligible terakhir (urutan id
+        // bagian) agar jumlah diskon per bagian persis sama dengan total
+        // diskon pesanan — alokasi yang sama dengan OrderService.
+        $eligibleOrdered = $eligibleParts->sortBy('id')->values();
+        $allocated = 0.0;
+        $allocations = [];
+
+        foreach ($eligibleOrdered as $index => $eligiblePart) {
+            if ($index === $eligibleOrdered->count() - 1) {
+                $allocations[$eligiblePart->id] = round($totalDiscount - $allocated, 0);
+            } else {
+                $allocations[$eligiblePart->id] = round($totalDiscount * ($baseFor($eligiblePart) / $eligibleGrossTotal), 0);
+                $allocated += $allocations[$eligiblePart->id];
+            }
+        }
+
+        $lastPart = $eligibleOrdered->last();
+        if ($lastPart !== null && $allocations[$lastPart->id] < 0) {
+            $excess = round(-$allocations[$lastPart->id], 0);
+            $allocations[$lastPart->id] = 0.0;
+
+            $largestId = null;
+            foreach ($allocations as $partId => $amount) {
+                if ($partId !== $lastPart->id && ($largestId === null || $amount > $allocations[$largestId])) {
+                    $largestId = $partId;
+                }
+            }
+
+            if ($largestId !== null) {
+                $allocations[$largestId] = round(max(0.0, $allocations[$largestId] - $excess), 0);
+            }
+        }
+
+        return (float) ($allocations[$part->id] ?? 0.0);
     }
 
     public function payableSubtotalForPart(OrderBusiness $part): float
@@ -311,7 +344,56 @@ class Order extends Model
         $partItems = (float) $items->where('business_id', $part->business_id)->sum('subtotal');
         $partGross = $partItems + (float) $part->shipping_fee;
 
-        return max(0.0, round($partGross - $this->discountForPart($part), 2));
+        return max(0.0, round($partGross - $this->discountForPart($part), 0));
+    }
+
+    /**
+     * FR-41/FR-41b: total yang ditampilkan di daftar & detail pesanan.
+     * Pesanan batal total tersimpannya direkalkulasi menjadi 0 oleh
+     * OrderService::recalculateOrderTotal (tidak ada bagian aktif),
+     * padahal tampilan harus menunjukkan total pesanan sebenarnya
+     * sebelum batal — sama seperti baris bagian dibatalkan di detail
+     * dan subtotal bagian di daftar UMKM. Status "Dibatalkan" tetap
+     * tampil sebagai label terpisah. Pesanan aktif/sebagian batal
+     * memakai total tersimpan (sudah hanya menghitung bagian aktif).
+     */
+    public function displayTotal(): float
+    {
+        if ($this->status !== self::STATUS_CANCELLED) {
+            return (float) $this->total;
+        }
+
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $parts = $this->relationLoaded('orderBusinesses') ? $this->orderBusinesses : $this->orderBusinesses()->get();
+
+        $gross = (float) $items->sum('subtotal') + (float) $parts->sum('shipping_fee');
+
+        return max(0.0, round($gross - (float) $this->discount_amount, 0));
+    }
+
+    /**
+     * FR-41: item pesanan untuk sebuah produk (harga snapshot saat
+     * checkout, termasuk harga varian yang dipilih). Dipakai kartu
+     * produk di chat agar harga yang tampil adalah harga yang benar-
+     * benar dipesan, bukan harga dasar katalog produk.
+     */
+    public function orderedItemForProduct(int $productId): ?OrderItem
+    {
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+
+        return $items->firstWhere('product_id', $productId);
+    }
+
+    /**
+     * FR-40: label nominal chip konteks pesanan di chat. Pesanan batal
+     * totalnya direkalkulasi menjadi 0 — tampilkan "Dibatalkan", bukan
+     * "Rp 0" yang menyesatkan.
+     */
+    public function chatChipAmountLabel(): string
+    {
+        return $this->status === self::STATUS_CANCELLED
+            ? 'Dibatalkan'
+            : rupiah($this->total);
     }
 
     public function paymentStatusLabel(): string

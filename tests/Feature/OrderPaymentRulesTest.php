@@ -306,21 +306,31 @@ class OrderPaymentRulesTest extends TestCase
         $this->assertSame(Order::PAYMENT_UNPAID, $order->fresh()->payment_status);
     }
 
-    public function test_umkm_cannot_process_transfer_part_before_payment_confirmed(): void
+    public function test_umkm_cannot_process_prepaid_part_before_gateway_simulation_payment(): void
     {
         $business = BusinessProfile::factory()->create();
-        [, $order, [$part]] = $this->makeOrder([$business]);
+        [$customer, $order, [$part]] = $this->makeOrder([$business]);
 
+        // FR-39: pagar proses UMKM tetap berlaku — pesan pagar kini
+        // mengarahkan pembeli ke simulasi gateway, bukan konfirmasi bukti.
         $this->actingAs($business->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING])
             ->assertSessionHasErrors([
-                'status' => 'Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.',
+                'status' => 'Pembayaran bagian ini belum lunas. Pembeli harus menyelesaikan pembayaran via simulasi gateway dulu sebelum pesanan diproses.',
             ]);
 
         $this->assertSame(Order::STATUS_PENDING, $part->fresh()->status);
 
-        $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        app(OrderService::class)->syncPaymentStatus($order->fresh('orderBusinesses'));
+        // Pembeli melunasi via simulasi gateway, lalu UMKM bisa memproses.
+        $this->actingAs($customer)
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
+            ])
+            ->assertRedirect(route('orders.show', $order));
+
+        $this->assertSame(OrderBusiness::PAYMENT_PAID, $part->fresh()->payment_status);
+        $this->assertTrue((bool) $part->fresh()->paid_via_simulation);
 
         $this->actingAs($business->user)
             ->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING])
@@ -343,7 +353,7 @@ class OrderPaymentRulesTest extends TestCase
         $this->assertSame(OrderBusiness::PAYMENT_UNPAID, $part->fresh()->payment_status);
     }
 
-    public function test_umkm_reject_deletes_proof_and_customer_can_reupload_then_confirm(): void
+    public function test_legacy_waiting_and_rejected_parts_are_paid_via_gateway_simulation(): void
     {
         Storage::fake('local');
         Storage::disk('local')->put('payment-proofs/bukti.jpg', 'bukti');
@@ -351,40 +361,44 @@ class OrderPaymentRulesTest extends TestCase
         $businessA = BusinessProfile::factory()->create();
         $businessB = BusinessProfile::factory()->create();
         [$customer, $order, [$partA, $partB]] = $this->makeOrder([$businessA, $businessB]);
+
+        // Keadaan warisan pra-FR-39: bagian A menunggu verifikasi bukti,
+        // bagian B buktinya pernah ditolak. Alur tolak/unggah-ulang/konfirmasi
+        // sudah dihapus — keduanya kini dilunasi via simulasi gateway.
         $partA->update([
             'payment_status' => OrderBusiness::PAYMENT_WAITING,
             'payment_proof' => 'payment-proofs/bukti.jpg',
         ]);
+        $partB->update(['payment_status' => OrderBusiness::PAYMENT_REJECTED]);
         app(OrderService::class)->syncPaymentStatus($order->fresh('orderBusinesses'));
-
-        $this->actingAs($businessA->user)
-            ->patch(route('umkm.orders.payment.reject', $order))
-            ->assertRedirect();
-
-        $partA->refresh();
-        $this->assertSame(OrderBusiness::PAYMENT_REJECTED, $partA->payment_status);
-        $this->assertNull($partA->payment_proof);
-        Storage::disk('local')->assertMissing('payment-proofs/bukti.jpg');
         $this->assertSame(Order::PAYMENT_UNPAID, $order->fresh()->payment_status);
 
         $this->actingAs($customer)
-            ->post(route('orders.proof', [$order, $partA]), [
-                'payment_proof' => UploadedFile::fake()->image('bukti-baru.jpg'),
+            ->get(route('orders.gateway-simulation', $order))
+            ->assertOk()
+            ->assertSee('Pesanan lama ini dibuat dengan transfer manual');
+
+        $this->actingAs($customer)
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
             ])
-            ->assertRedirect();
+            ->assertRedirect(route('orders.show', $order));
 
-        $this->assertSame(OrderBusiness::PAYMENT_WAITING, $partA->fresh()->payment_status);
-
-        $this->actingAs($businessA->user)
-            ->patch(route('umkm.orders.payment.confirm', $order))
-            ->assertRedirect();
-
-        $this->assertSame(Order::PAYMENT_PARTIAL, $order->fresh()->payment_status);
-
-        $partB->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        app(OrderService::class)->syncPaymentStatus($order->fresh('orderBusinesses'));
-
+        $partA->refresh();
+        $partB->refresh();
+        $this->assertSame(OrderBusiness::PAYMENT_PAID, $partA->payment_status);
+        $this->assertSame(OrderBusiness::PAYMENT_PAID, $partB->payment_status);
+        $this->assertTrue((bool) $partA->paid_via_simulation);
+        $this->assertTrue((bool) $partB->paid_via_simulation);
         $this->assertSame(Order::PAYMENT_PAID, $order->fresh()->payment_status);
+
+        // Bukti lama tidak dihapus; tetap dapat dilihat read-only.
+        $this->assertSame('payment-proofs/bukti.jpg', $partA->payment_proof);
+        Storage::disk('local')->assertExists('payment-proofs/bukti.jpg');
+        $this->actingAs($customer)
+            ->get(route('orders.proof.show', [$order, $partA]))
+            ->assertOk();
     }
 
     public function test_umkm_cancel_restocks_products_and_records_inventory_movement(): void
@@ -476,19 +490,33 @@ class OrderPaymentRulesTest extends TestCase
         $this->assertSame(Order::STATUS_PENDING, $codOrder->fresh()->status);
     }
 
-    public function test_proof_upload_is_rejected_after_payment_deadline(): void
+    public function test_payment_after_deadline_is_rejected_for_simulation_and_legacy_proof_upload(): void
     {
         Storage::fake('local');
         $business = BusinessProfile::factory()->create();
         [$customer, $order, [$part]] = $this->makeOrder([$business], ['payment_deadline_at' => now()->subMinute()]);
 
+        // Endpoint unggah bukti lama sudah tidak ada (405), termasuk
+        // setelah batas waktu pembayaran lewat.
         $this->actingAs($customer)
-            ->post(route('orders.proof', [$order, $part]), [
+            ->post("/pesanan/{$order->id}/bagian/{$part->id}/bukti-transfer", [
                 'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
             ])
-            ->assertStatus(422);
+            ->assertStatus(405);
+
+        // Pembayaran simulasi setelah deadline ditolak dan pesanan
+        // kedaluwarsa dibatalkan.
+        $this->actingAs($customer)
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
+            ])
+            ->assertRedirect(route('orders.show', $order))
+            ->assertSessionHas('error');
 
         $this->assertSame(Order::STATUS_CANCELLED, $order->fresh()->status);
+        $this->assertSame(Order::STATUS_CANCELLED, $part->fresh()->status);
+        $this->assertNotSame(OrderBusiness::PAYMENT_PAID, $part->fresh()->payment_status);
         $this->assertNull($part->fresh()->payment_proof);
     }
 
@@ -557,7 +585,7 @@ class OrderPaymentRulesTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_order_payment_page_shows_qris_empty_hint_and_in_page_cancel_modal(): void
+    public function test_order_payment_page_offers_gateway_simulation_and_in_page_cancel_modal(): void
     {
         $business = BusinessProfile::factory()->create([
             'payment_provider' => 'BCA',
@@ -567,10 +595,16 @@ class OrderPaymentRulesTest extends TestCase
         ]);
         [$customer, $order] = $this->makeOrder([$business]);
 
+        // FR-39: tidak ada lagi petunjuk QRIS/rekening transfer manual;
+        // halaman pesanan mengarahkan ke simulasi gateway.
         $this->actingAs($customer)
             ->get(route('orders.show', $order))
             ->assertOk()
-            ->assertSee('UMKM ini belum mengunggah QRIS — silakan transfer ke rekening di atas.')
+            ->assertSee('Selesaikan pembayaran melalui Simulasi Gateway')
+            ->assertSee('Bayar via Simulasi Gateway')
+            ->assertSee('Transfer manual tidak lagi tersedia')
+            ->assertDontSee('UMKM ini belum mengunggah QRIS')
+            ->assertDontSee('1234567890')
             ->assertSee('role="dialog"', false)
             ->assertSee('Batalkan pesanan')
             ->assertDontSee('onsubmit="return confirm', false);
@@ -600,7 +634,7 @@ class OrderPaymentRulesTest extends TestCase
         $this->actingAs($businessB->user)
             ->get(route('umkm.orders.show', $unpaidOrder))
             ->assertOk()
-            ->assertSee('Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.')
+            ->assertSee('Pembayaran bagian ini belum lunas. Menunggu customer menyelesaikan pembayaran via simulasi gateway sebelum pesanan dapat diproses.')
             ->assertSee('aria-disabled="true"', false)
             ->assertSee('role="dialog"', false);
     }
@@ -631,7 +665,8 @@ class OrderPaymentRulesTest extends TestCase
         $this->actingAs($customer)
             ->get(route('cart.index'))
             ->assertOk()
-            ->assertSee('Satu pesanan bisa berisi beberapa UMKM. Pembayaran dilakukan per UMKM: transfer dan unggah bukti untuk tiap bagian.');
+            ->assertSee('Satu pesanan bisa berisi beberapa UMKM. Pembayaran prabayar dilakukan sekali via simulasi gateway untuk seluruh bagian UMKM sekaligus (atau bayar tunai per bagian dengan COD).')
+            ->assertDontSee('transfer dan unggah bukti');
 
         $this->actingAs($customer)
             ->get(route('checkout.index'))

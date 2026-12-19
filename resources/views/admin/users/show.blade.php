@@ -67,7 +67,7 @@
                                     <p class="text-xs text-muted">{{ $order->created_at->translatedFormat('d M Y, H:i') }} · {{ $order->items_count }} item</p>
                                 </div>
                                 <div class="text-right">
-                                    <p class="font-semibold text-charcoal">{{ rupiah($order->total) }}</p>
+                                    <p class="font-semibold text-charcoal">{{ rupiah($order->displayTotal()) }}</p>
                                     <x-badge :tone="$order->statusColor()">{{ $order->statusLabel() }}</x-badge>
                                 </div>
                             </li>

@@ -40,7 +40,10 @@ class TransactionHistoryTest extends TestCase
             ->assertOk()
             ->assertSee($completed->code)
             ->assertSee($pending->code)
-            ->assertSee('Bukti terunggah')
+            // FR-39: label 'Bukti terunggah' sudah tidak ditampilkan;
+            // pesanan lama yang lunas tampil sebagai Lunas + Transfer manual.
+            ->assertDontSee('Bukti terunggah')
+            ->assertSee('Transfer manual')
             ->assertSee('Lunas');
 
         $this->actingAs($customer)

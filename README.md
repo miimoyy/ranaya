@@ -57,9 +57,9 @@ Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampai
 
 ## Sorotan teknis
 
-- **Pembayaran per-UMKM**: setiap bagian pesanan punya tujuan transfer/QRIS, status, dan bukti sendiri; status pesanan diturunkan dari bagian-bagiannya (`unpaid` → `waiting_verification` → `partial` → `paid`).
+- **Pembayaran per-UMKM**: setiap bagian pesanan punya status sendiri; status pesanan diturunkan dari bagian-bagiannya (`unpaid` → `partial` → `paid`). Pembayaran prabayar memakai RANAYA Pay, simulasi gateway berlabel demo (dana tidak benar-benar bergerak; gateway nyata menunggu settlement multi-UMKM), dan COD tetap tersedia.
 - **Keamanan**: bukti transfer disimpan privat dan hanya bisa dilihat pihak berwenang; security headers; throttle pada unggahan; guard pengguna aktif.
-- **Pengujian**: 146 feature test (666 assertion) menutup alur pembayaran, pembatalan, ongkir, kedaluwarsa, kunci nota, dan aturan proses.
+- **Pengujian**: 309 feature test (2.200 assertion) menutup alur pembayaran, pembatalan, ongkir, kedaluwarsa, kunci nota, refund per-UMKM, bundel kolaborasi, sengketa, dan aturan proses.
 - **Animasi hemat**: seluruh animasi antarmuka memakai `transform`/`opacity` saja (<15 KB CSS), menghormati `prefers-reduced-motion`, dan konten tetap terbaca tanpa JavaScript.
 
 ## Menjalankan secara lokal
@@ -96,9 +96,9 @@ app/
   Http/Controllers/   # Customer, UMKM, Admin
   Models/             # Order, OrderBusiness, DemandRequest, DemandOffer, ...
   Services/           # OrderService, CartService, InsightService, QrCodeService
-database/migrations/  # 26 migrasi
+database/migrations/  # 43 migrasi
 resources/views/      # Blade: home, katalog, peta, pesanan, umkm, admin
-tests/Feature/        # 146 feature test
+tests/Feature/        # 309 feature test
 ```
 
 ## Tim

@@ -114,7 +114,7 @@
                         @else
                             <div class="mt-4 space-y-3">
                                 @foreach ($addresses as $address)
-                                    <div class="rounded-xl border {{ $address->is_default ? 'border-forest bg-sage/30' : 'border-line' }} p-4">
+                                    <div class="rounded-xl border {{ $address->is_default ? 'border-forest bg-sage/30' : 'border-line' }} p-4" x-data="{ editing: {{ old('editing_address') == $address->id ? 'true' : 'false' }} }">
                                         <div class="flex flex-wrap items-start justify-between gap-2">
                                             <div>
                                                 <div class="flex items-center gap-2">
@@ -131,6 +131,7 @@
                                             </div>
 
                                             <div class="flex items-center gap-2">
+                                                <button type="button" @click="editing = !editing" class="btn-ghost px-2.5 py-1.5 text-xs" x-text="editing ? 'Batal edit' : 'Edit'">Edit</button>
                                                 @if (! $address->is_default)
                                                     <form method="POST" action="{{ route('addresses.default', $address) }}">
                                                         @csrf
@@ -141,7 +142,7 @@
                                                 <x-confirm-action
                                                     :action="route('addresses.destroy', $address)"
                                                     method="DELETE"
-                                                    title="Hapus alamat {{ $address->label }}?"
+                                                    :title="'Hapus alamat '.$address->label.'?'"
                                                     description="Alamat ini akan dihapus dari buku alamat Anda."
                                                     confirm-label="Ya, hapus"
                                                     cancel-label="Batal"
@@ -152,6 +153,46 @@
                                                 </x-confirm-action>
                                             </div>
                                         </div>
+
+                                        <form x-show="editing" x-cloak method="POST" action="{{ route('addresses.update', $address) }}" class="mt-4 space-y-3 border-t border-line pt-4">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="editing_address" value="{{ $address->id }}">
+                                            <div class="grid gap-3 sm:grid-cols-2">
+                                                <div>
+                                                    <label for="edit_label_{{ $address->id }}" class="label text-xs">Label alamat</label>
+                                                    <input id="edit_label_{{ $address->id }}" name="label" type="text" value="{{ old('editing_address') == $address->id ? old('label') : $address->label }}" class="input py-2 text-xs" required>
+                                                </div>
+                                                <div>
+                                                    <label for="edit_city_{{ $address->id }}" class="label text-xs">Kota</label>
+                                                    <input id="edit_city_{{ $address->id }}" name="city" type="text" value="{{ old('editing_address') == $address->id ? old('city') : $address->city }}" class="input py-2 text-xs" required>
+                                                </div>
+                                                <div>
+                                                    <label for="edit_recipient_{{ $address->id }}" class="label text-xs">Nama penerima</label>
+                                                    <input id="edit_recipient_{{ $address->id }}" name="recipient_name" type="text" value="{{ old('editing_address') == $address->id ? old('recipient_name') : $address->recipient_name }}" class="input py-2 text-xs" required>
+                                                </div>
+                                                <div>
+                                                    <label for="edit_phone_{{ $address->id }}" class="label text-xs">HP penerima</label>
+                                                    <input id="edit_phone_{{ $address->id }}" name="phone" type="tel" value="{{ old('editing_address') == $address->id ? old('phone') : $address->phone }}" class="input py-2 text-xs" required>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label for="edit_address_{{ $address->id }}" class="label text-xs">Alamat lengkap</label>
+                                                <textarea id="edit_address_{{ $address->id }}" name="address" rows="2" class="input py-2 text-xs" required>{{ old('editing_address') == $address->id ? old('address') : $address->address }}</textarea>
+                                            </div>
+                                            <div class="grid gap-3 sm:grid-cols-2">
+                                                <input name="latitude" type="number" step="0.0000001" value="{{ $address->latitude }}" class="input py-2 text-xs" placeholder="Latitude (opsional)" aria-label="Latitude">
+                                                <input name="longitude" type="number" step="0.0000001" value="{{ $address->longitude }}" class="input py-2 text-xs" placeholder="Longitude (opsional)" aria-label="Longitude">
+                                            </div>
+                                            <label class="flex items-center gap-2 text-xs text-charcoal">
+                                                <input type="checkbox" name="is_default" value="1" class="h-4 w-4 rounded border-line text-forest focus:ring-forest/30" @checked($address->is_default)>
+                                                Jadikan alamat utama
+                                            </label>
+                                            <div class="flex flex-wrap gap-2">
+                                                <button type="submit" class="btn-primary px-4 py-2 text-xs">Simpan perubahan</button>
+                                                <button type="button" @click="editing = false" class="btn-outline px-4 py-2 text-xs">Batal</button>
+                                            </div>
+                                        </form>
                                     </div>
                                 @endforeach
                             </div>

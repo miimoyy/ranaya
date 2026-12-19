@@ -62,14 +62,39 @@ class VoucherController extends Controller
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after:today'],
         ], [
+            'code.required' => 'Kode voucher wajib diisi.',
+            'code.max' => 'Kode voucher maksimal 40 karakter.',
             'code.unique' => 'Kode voucher sudah digunakan.',
             'code.alpha_dash' => 'Kode voucher hanya boleh huruf, angka, strip, dan garis bawah.',
+            'name.required' => 'Nama promo wajib diisi.',
+            'name.max' => 'Nama promo maksimal 120 karakter.',
+            'type.required' => 'Pilih jenis diskon voucher.',
+            'type.in' => 'Jenis diskon voucher tidak valid.',
+            'value.required' => 'Nilai diskon wajib diisi untuk jenis diskon ini.',
+            'value.numeric' => 'Nilai diskon harus berupa angka.',
+            'value.min' => 'Nilai diskon tidak boleh negatif.',
+            'min_order.numeric' => 'Minimal belanja harus berupa angka.',
+            'min_order.min' => 'Minimal belanja tidak boleh negatif.',
+            'max_discount.numeric' => 'Batas maksimal diskon harus berupa angka.',
+            'max_discount.min' => 'Batas maksimal diskon tidak boleh negatif.',
+            'usage_limit.integer' => 'Batas penggunaan harus bilangan bulat.',
+            'usage_limit.min' => 'Batas penggunaan minimal 1.',
+            'per_user_limit.integer' => 'Batas per pengguna harus bilangan bulat.',
+            'per_user_limit.min' => 'Batas per pengguna minimal 1.',
+            'starts_at.date' => 'Tanggal mulai tidak valid.',
+            'ends_at.date' => 'Tanggal berakhir tidak valid.',
+            'ends_at.after' => 'Tanggal berakhir harus setelah hari ini.',
         ], [
             'code' => 'kode voucher',
             'name' => 'nama promo',
             'type' => 'jenis diskon',
             'value' => 'nilai diskon',
             'min_order' => 'minimal belanja',
+            'max_discount' => 'batas maksimal diskon',
+            'usage_limit' => 'batas penggunaan',
+            'per_user_limit' => 'batas per pengguna',
+            'starts_at' => 'tanggal mulai',
+            'ends_at' => 'tanggal berakhir',
         ]);
 
         if ($validated['type'] !== Voucher::TYPE_FREE_SHIPPING && (float) ($validated['value'] ?? 0) < 1) {
@@ -110,7 +135,29 @@ class VoucherController extends Controller
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'per_user_limit' => ['nullable', 'integer', 'min:1'],
             'ends_at' => ['nullable', 'date'],
-        ], [], ['name' => 'nama promo', 'value' => 'nilai diskon', 'min_order' => 'minimal belanja']);
+        ], [
+            'name.required' => 'Nama promo wajib diisi.',
+            'name.max' => 'Nama promo maksimal 120 karakter.',
+            'value.numeric' => 'Nilai diskon harus berupa angka.',
+            'value.min' => 'Nilai diskon tidak boleh negatif.',
+            'min_order.numeric' => 'Minimal belanja harus berupa angka.',
+            'min_order.min' => 'Minimal belanja tidak boleh negatif.',
+            'max_discount.numeric' => 'Batas maksimal diskon harus berupa angka.',
+            'max_discount.min' => 'Batas maksimal diskon tidak boleh negatif.',
+            'usage_limit.integer' => 'Batas penggunaan harus bilangan bulat.',
+            'usage_limit.min' => 'Batas penggunaan minimal 1.',
+            'per_user_limit.integer' => 'Batas per pengguna harus bilangan bulat.',
+            'per_user_limit.min' => 'Batas per pengguna minimal 1.',
+            'ends_at.date' => 'Tanggal berakhir tidak valid.',
+        ], [
+            'name' => 'nama promo',
+            'value' => 'nilai diskon',
+            'min_order' => 'minimal belanja',
+            'max_discount' => 'batas maksimal diskon',
+            'usage_limit' => 'batas penggunaan',
+            'per_user_limit' => 'batas per pengguna',
+            'ends_at' => 'tanggal berakhir',
+        ]);
 
         if ($voucher->type === Voucher::TYPE_PERCENT && (float) ($validated['value'] ?? $voucher->value) > 100) {
             return back()->withInput()->withErrors(['value' => 'Persentase diskon maksimal 100%.']);

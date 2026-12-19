@@ -50,6 +50,12 @@
     </div>
 
     @foreach ($order->orderBusinesses as $part)
+        @php
+            $partItems = $order->items->where('business_id', $part->business_id);
+            $partCancelled = $part->status === \App\Models\Order::STATUS_CANCELLED;
+            $partDiscount = $order->discountForPart($part);
+            $partPayable = $order->payableSubtotalForPart($part);
+        @endphp
         <div class="section avoid">
             <h2>{{ $part->business->name }}</h2>
             <p class="small muted">{{ $part->business->city }}@if ($part->business->phone) · {{ $part->business->phone }}@endif · Status bagian: {{ $part->statusLabel() }}</p>
@@ -64,7 +70,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach ($order->items->where('business_id', $part->business_id) as $item)
+                    @foreach ($partItems as $item)
                         <tr>
                             <td>{{ $item->name }}</td>
                             <td class="right">{{ rupiah($item->price) }}</td>
@@ -78,42 +84,63 @@
             <table class="totals">
                 <tr>
                     <td class="muted">Subtotal produk</td>
-                    <td class="right">{{ rupiah($order->items->where('business_id', $part->business_id)->sum('subtotal')) }}</td>
+                    <td class="right">@if ($partCancelled)<s>{{ rupiah($partItems->sum('subtotal')) }}</s>@else{{ rupiah($partItems->sum('subtotal')) }}@endif</td>
                 </tr>
                 <tr>
                     <td class="muted">Ongkos kirim</td>
-                    <td class="right">{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</td>
+                    <td class="right">@if ($partCancelled)<s>{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}</s>@else{{ $part->shipping_fee > 0 ? rupiah($part->shipping_fee) : 'Gratis' }}@endif</td>
                 </tr>
+                @if (! $partCancelled && $partDiscount > 0)
+                    <tr>
+                        <td class="muted">Diskon voucher</td>
+                        <td class="right">−{{ rupiah($partDiscount) }}</td>
+                    </tr>
+                @endif
+                @if ($partCancelled)
+                    <tr>
+                        <td class="muted" colspan="2">Bagian dibatalkan — tidak dihitung dalam total pesanan.</td>
+                    </tr>
+                @endif
                 <tr>
                     <td class="muted" style="font-weight: bold;">Total UMKM</td>
-                    <td class="right" style="font-weight: bold;">{{ rupiah($part->subtotal()) }}</td>
+                    <td class="right" style="font-weight: bold;">@if ($partCancelled)<s>{{ rupiah($part->subtotal()) }}</s> {{ rupiah(0) }}@else{{ rupiah($partPayable) }}@endif</td>
                 </tr>
             </table>
         </div>
     @endforeach
 
+    @php
+        $activeParts = $order->orderBusinesses->reject(fn ($part) => $part->status === \App\Models\Order::STATUS_CANCELLED);
+        $activeItems = $order->orderBusinesses->isEmpty()
+            ? $order->items
+            : $order->items->whereIn('business_id', $activeParts->pluck('business_id'));
+        $activeDiscount = (float) $activeParts->sum(fn ($part) => $order->discountForPart($part));
+        $activeTotal = $order->orderBusinesses->isEmpty()
+            ? max(0.0, (float) $activeItems->sum('subtotal') + $order->shippingTotal() - (float) $order->discount_amount)
+            : (float) $activeParts->sum(fn ($part) => $order->payableSubtotalForPart($part));
+    @endphp
     <table class="totals avoid">
         <tr>
             <td class="muted">Total item</td>
-            <td class="right">{{ $order->items->sum('quantity') }} item</td>
+            <td class="right">{{ $activeItems->sum('quantity') }} item</td>
         </tr>
         <tr>
             <td class="muted">Subtotal produk</td>
-            <td class="right">{{ rupiah($order->items->sum('subtotal')) }}</td>
+            <td class="right">{{ rupiah($activeItems->sum('subtotal')) }}</td>
         </tr>
         <tr>
             <td class="muted">Ongkos kirim</td>
             <td class="right">{{ $order->shippingTotal() > 0 ? rupiah($order->shippingTotal()) : 'Gratis' }}</td>
         </tr>
-        @if ((float) $order->discount_amount > 0)
+        @if ($activeDiscount > 0)
             <tr>
                 <td class="muted">Diskon voucher{{ $order->voucher_code ? ' ('.$order->voucher_code.')' : '' }}</td>
-                <td class="right">−{{ rupiah($order->discount_amount) }}</td>
+                <td class="right">−{{ rupiah($activeDiscount) }}</td>
             </tr>
         @endif
         <tr class="grand">
             <td>Total pesanan</td>
-            <td class="right">{{ rupiah($order->total) }}</td>
+            <td class="right">{{ rupiah($activeTotal) }}</td>
         </tr>
     </table>
 

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\CmsService;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -19,6 +20,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // FR-40: seluruh paginasi memakai tampilan Bahasa Indonesia
+        // (sebelumnya hanya katalog; daftar pesanan dkk. masih bawaan
+        // Inggris "Showing11to14of14results").
+        Paginator::defaultView('pagination.indonesia');
+
         if ($this->app->environment('production') && str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
         }

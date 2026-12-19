@@ -3,8 +3,11 @@
 @php
     $effectiveStock = $product->totalStock();
     $discountPercent = $product->discountPercent();
-    $ratingAvg = (float) ($product->business?->rating_avg ?: ($product->business?->averageRating() ?? 0));
-    $reviewsCount = (int) ($product->business?->reviews_count ?: ($product->business?->reviewsCount() ?? 0));
+    // Rating kartu = rating produk ini sendiri, bukan rating toko,
+    // dihitung langsung dari ulasan produk (sumber sama dengan halaman
+    // produk) agar tidak menampilkan cache rating_avg yang basi.
+    $reviewsCount = $product->productReviewsCount();
+    $ratingAvg = $reviewsCount > 0 ? (float) ($product->averageRating() ?? 0) : 0.0;
     $isHoliday = (bool) $product->business?->is_on_holiday;
 
     $activeVariants = $product->relationLoaded('variants')
@@ -79,7 +82,9 @@
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
             <span class="inline-flex items-center gap-1"><x-icon name="map-pin" class="h-3 w-3" /> {{ $product->business->city }}</span>
             @if ($reviewsCount > 0 && $ratingAvg > 0)
-                <span class="inline-flex items-center gap-1 font-medium text-charcoal"><x-icon name="star" class="h-3 w-3 text-amber" /> {{ number_format($ratingAvg, 1, ',', '.') }}</span>
+                <span class="inline-flex items-center gap-1 font-medium text-charcoal"><x-icon name="star" class="h-3 w-3 text-amber" /> {{ number_format($ratingAvg, 1, ',', '.') }} ({{ $reviewsCount }})</span>
+            @else
+                <span class="inline-flex items-center gap-1">Belum ada ulasan</span>
             @endif
             @if ($product->sold_count > 0)
                 <span>· {{ $product->sold_count }} terjual</span>

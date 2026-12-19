@@ -12,8 +12,6 @@ use App\Models\Product;
 use App\Models\User;
 use App\Notifications\SystemNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class NotificationTest extends TestCase
@@ -140,21 +138,23 @@ class NotificationTest extends TestCase
         $this->assertNotNull($admin->notifications()->first());
     }
 
-    public function test_payment_proof_notifies_umkm(): void
+    public function test_gateway_simulation_payment_notifies_umkm(): void
     {
-        Storage::fake('local');
         [$customer, $business, $order] = $this->makeOrder(Order::STATUS_PENDING, ['payment_status' => 'unpaid']);
 
         $this->actingAs($customer)
-            ->post(route('orders.proof', [$order, $order->orderBusinesses()->firstOrFail()]), [
-                'payment_proof' => UploadedFile::fake()->image('bukti.png'),
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
             ])
-            ->assertRedirect();
+            ->assertRedirect(route('orders.show', $order));
 
         $notification = $business->user->notifications()->first();
 
         $this->assertNotNull($notification);
-        $this->assertStringContainsString('Bukti transfer', $notification->data['title']);
+        $this->assertStringContainsString('simulasi gateway', $notification->data['title']);
+        $this->assertStringContainsString('bukan dana asli', $notification->data['message']);
+        $this->assertStringContainsString('Silakan proses pesanan', $notification->data['message']);
     }
 
     public function test_new_umkm_registration_notifies_admin(): void

@@ -18,7 +18,7 @@
         <ol class="mt-6 grid grid-cols-3 gap-3 rounded-2xl border border-line bg-white p-4 text-xs">
             <li class="flex items-center gap-2 font-semibold text-forest"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-forest text-[11px] text-ivory">1</span> Produk &amp; Pengiriman</li>
             <li class="flex items-center gap-2 font-semibold text-forest"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[11px] text-forest">2</span> Metode Pembayaran</li>
-            <li class="flex items-center gap-2 text-muted"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-ivory text-[11px] text-muted">3</span> Bayar Langsung ke UMKM &amp; Pantau</li>
+            <li class="flex items-center gap-2 text-muted"><span class="flex h-6 w-6 items-center justify-center rounded-full bg-ivory text-[11px] text-muted">3</span> Bayar via Simulasi Gateway &amp; Pantau</li>
         </ol>
 
         @if ($savedOtherCount > 0)
@@ -28,13 +28,13 @@
         @endif
 
         @php
-            $cartQty = (int) ($focusedItem['cart_quantity'] ?? $focusedItem['quantity']);
-            $maxCheckoutQty = max(1, min($cartQty, (int) $focusedItem['available_stock']));
+            $cartQty = (int) ($cartQty ?? ($focusedItem['cart_quantity'] ?? $focusedItem['quantity']));
+            $maxCheckoutQty = (int) ($maxCheckoutQty ?? max(1, min($cartQty, (int) $focusedItem['available_stock'])));
         @endphp
 
         <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem]">
             <form id="checkout-main-form" method="POST" action="{{ route('checkout.store') }}" x-data="{
-                payment: @js(old('payment_method', 'transfer')),
+                payment: @js(in_array(old('payment_method'), ['sandbox', 'cod'], true) ? old('payment_method') : ''),
                 delivery: @js(old('delivery_method', 'pickup')),
                 selectedAddressId: @js((string) old('address_id', $defaultAddress?->id ?? '')),
                 addressShippingMap: @js($addressShippingMap),
@@ -51,17 +51,44 @@
                     'min_order' => (float) $voucher->min_order,
                     'max_discount' => $voucher->max_discount !== null ? (float) $voucher->max_discount : null,
                 ] : null),
+                eligibleSubtotalByQty: @js($voucherBasis['eligible_subtotal_by_qty'] ?? []),
+                eligibleSubtotalPerUnit: {{ (float) ($voucherBasis['eligible_subtotal_per_unit'] ?? 0) }},
+                eligibleShippingFallback: @js($eligibleShippingFallback ?? ['transfer' => 0, 'sandbox' => 0, 'cod' => 0]),
+                storageKey: @js('ranaya:checkout:'.$focusedItem['key']),
                 money(value) {
                     return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(value));
                 },
+                round2(value) {
+                    // FR-40: uang rupiah bulat, sama dengan pembulatan server.
+                    return Math.round(Number(value) || 0);
+                },
+                clampedQty() {
+                    return Math.max(1, Math.min(this.maxQty, Number(this.qty || 1)));
+                },
                 subtotal() {
-                    return this.unitPrice * Math.max(1, Math.min(this.maxQty, Number(this.qty || 1)));
+                    return this.unitPrice * this.clampedQty();
+                },
+                eligibleSubtotal() {
+                    const q = this.clampedQty();
+                    if (this.eligibleSubtotalByQty && this.eligibleSubtotalByQty[q] !== undefined) {
+                        return Number(this.eligibleSubtotalByQty[q]);
+                    }
+                    return this.round2(this.eligibleSubtotalPerUnit * q);
+                },
+                eligibleShipping() {
+                    if (this.delivery !== 'delivery') {
+                        return 0;
+                    }
+                    if (this.selectedAddressId && this.addressShippingMap[this.selectedAddressId]?.eligible) {
+                        return Number(this.addressShippingMap[this.selectedAddressId].eligible[this.payment] ?? 0);
+                    }
+                    return Number(this.eligibleShippingFallback[this.payment] ?? 0);
                 },
                 shippingPerBusiness() {
                     if (this.delivery !== 'delivery') {
                         return 0;
                     }
-                    return Number(this.payment === 'cod' ? this.fees.cod : (this.fees.transfer ?? 15000));
+                    return Number(this.payment === 'cod' ? this.fees.cod : (this.fees.sandbox ?? this.fees.transfer ?? 15000));
                 },
                 shippingTotal() {
                     if (this.delivery !== 'delivery') {
@@ -76,24 +103,26 @@
                     if (!this.voucher) {
                         return 0;
                     }
-                    const sub = this.subtotal();
-                    if (sub < this.voucher.min_order) {
+                    // Basis eligible dari server (sama dengan perhitungan final
+                    // OrderService) — bukan subtotal/ongkir penuh.
+                    const eligible = this.eligibleSubtotal();
+                    if (eligible + 1e-9 < this.voucher.min_order) {
                         return 0;
                     }
                     if (this.voucher.type === 'free_shipping') {
-                        const ship = this.shippingTotal();
+                        const ship = this.eligibleShipping();
                         if (ship <= 0) return 0;
                         const cap = this.voucher.value > 0 ? this.voucher.value : ship;
-                        return Math.min(cap, ship);
+                        return this.round2(Math.min(cap, ship));
                     }
                     if (this.voucher.type === 'percent') {
-                        let d = sub * (this.voucher.value / 100);
+                        let d = eligible * (this.voucher.value / 100);
                         if (this.voucher.max_discount !== null) {
                             d = Math.min(d, this.voucher.max_discount);
                         }
-                        return Math.min(d, sub);
+                        return this.round2(Math.min(d, eligible));
                     }
-                    return Math.min(this.voucher.value, sub);
+                    return this.round2(Math.min(this.voucher.value, eligible));
                 },
                 selectedDistanceKm() {
                     if (this.delivery !== 'delivery' || !this.selectedAddressId || !this.addressShippingMap[this.selectedAddressId]) {
@@ -104,7 +133,56 @@
                 grandTotal() {
                     return Math.max(0, (this.subtotal() + this.shippingTotal()) - this.discountAmount());
                 },
+                persistSelections() {
+                    try {
+                        sessionStorage.setItem(this.storageKey, JSON.stringify({
+                            delivery: this.delivery,
+                            payment: this.payment,
+                            qty: this.clampedQty(),
+                            addressId: this.selectedAddressId,
+                            shippingAddress: document.getElementById('shipping_address')?.value ?? '',
+                            notes: document.getElementById('notes')?.value ?? '',
+                        }));
+                    } catch (e) {}
+                },
+                restoreSelections() {
+                    let saved = null;
+                    try {
+                        saved = JSON.parse(sessionStorage.getItem(this.storageKey) || 'null');
+                    } catch (e) {}
+                    if (!saved) {
+                        return;
+                    }
+                    if (['pickup', 'delivery'].includes(saved.delivery)) {
+                        this.delivery = saved.delivery;
+                    }
+                    // FR-42: metode pembayaran tidak dipulihkan dari
+                    // sesi — pembeli selalu memilih sendiri secara
+                    // eksplisit (simulasi tidak tercentang bawaan).
+                    if (saved.qty) {
+                        this.qty = Math.max(1, Math.min(this.maxQty, Number(saved.qty) || 1));
+                    }
+                    if (saved.addressId !== undefined && saved.addressId !== null) {
+                        this.selectedAddressId = String(saved.addressId);
+                    }
+                    this.$nextTick(() => {
+                        const addressField = document.getElementById('shipping_address');
+                        if (addressField && saved.shippingAddress) {
+                            addressField.value = saved.shippingAddress;
+                        }
+                        const notesField = document.getElementById('notes');
+                        if (notesField && saved.notes) {
+                            notesField.value = saved.notes;
+                        }
+                    });
+                },
+                clearSelections() {
+                    try {
+                        sessionStorage.removeItem(this.storageKey);
+                    } catch (e) {}
+                },
                 syncTotals() {
+                    this.persistSelections();
                     window.dispatchEvent(new CustomEvent('checkout:totals', {
                         detail: {
                             qty: this.qty,
@@ -117,7 +195,7 @@
                         }
                     }));
                 }
-            }" x-init="$nextTick(() => syncTotals())" @change="syncTotals()" class="space-y-5">
+            }" x-init="restoreSelections(); $nextTick(() => syncTotals())" @change="syncTotals()" @submit="clearSelections()" class="space-y-5">
                 @csrf
                 <section class="card reveal p-5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -225,31 +303,25 @@
                     </div>
 
                     <p class="mt-4 rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                        Ambil sendiri gratis. Ongkos kirim flat per UMKM: Rp {{ number_format($shippingFees['transfer'] ?? 15000, 0, ',', '.') }} (transfer/sandbox) dan Rp {{ number_format($shippingFees['cod'] ?? 10000, 0, ',', '.') }} (COD), atau otomatis berbasis jarak (dasar Rp {{ number_format($shippingBaseFee ?? 8000, 0, ',', '.') }} + Rp {{ number_format($shippingPerKmFee ?? 2000, 0, ',', '.') }}/km, maks. Rp 50.000/UMKM) bila alamat memakai pin peta.
+                        Ambil sendiri gratis. Ongkos kirim flat per UMKM: Rp {{ number_format($shippingFees['sandbox'] ?? $shippingFees['transfer'] ?? 15000, 0, ',', '.') }} (simulasi gateway) dan Rp {{ number_format($shippingFees['cod'] ?? 10000, 0, ',', '.') }} (COD), atau otomatis berbasis jarak (dasar Rp {{ number_format($shippingBaseFee ?? 8000, 0, ',', '.') }} + Rp {{ number_format($shippingPerKmFee ?? 2000, 0, ',', '.') }}/km, maks. Rp 50.000/UMKM) bila alamat memakai pin peta.
                     </p>
                 </section>
 
                 <section class="card reveal p-5">
                     <h2 class="font-serif text-xl text-forest">Metode pembayaran</h2>
-                    <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         @if ($sandboxEnabled)
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
                             <input type="radio" name="payment_method" value="sandbox" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method') === 'sandbox')>
                             <span>
-                                <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="credit-card" class="h-4 w-4 text-forest" /> RANAYA Pay (Sandbox)</span>
-                                <span class="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Mode demo — tanpa pembayaran asli</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-muted">Simulasi pengujian tanpa transaksi uang nyata.</span>
+                                <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="credit-card" class="h-4 w-4 text-forest" /> RANAYA Pay (Simulasi Gateway — Demo)</span>
+                                <span class="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Simulasi gateway — bukan dana asli</span>
+                                <span class="mt-1 block text-xs leading-relaxed text-muted">Bayar langsung lewat simulasi gateway setelah pesanan dibuat: semua bagian UMKM langsung lunas dan nota terbuka. Batas bayar 24 jam.</span>
                             </span>
                         </label>
+                        @else
+                        <p class="rounded-xl bg-ivory px-3.5 py-3 text-xs leading-relaxed text-muted">Pembayaran prabayar simulasi gateway sedang tidak tersedia di lingkungan ini. Silakan gunakan COD.</p>
                         @endif
-
-                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
-                            <input type="radio" name="payment_method" value="transfer" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method', 'transfer') === 'transfer')>
-                            <span>
-                                <span class="flex items-center gap-1.5 text-sm font-semibold text-charcoal"><x-icon name="banknote" class="h-4 w-4 text-forest" /> Transfer manual</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-muted">Transfer langsung ke rekening/QRIS UMKM dalam 24 jam &amp; unggah bukti.</span>
-                            </span>
-                        </label>
 
                         <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors has-[:checked]:border-forest has-[:checked]:bg-sage/50">
                             <input type="radio" name="payment_method" value="cod" x-model="payment" class="mt-0.5 h-4 w-4 text-forest focus:ring-forest/30" @checked(old('payment_method') === 'cod')>
@@ -295,7 +367,7 @@
                         @if ($eligibleVouchers->isNotEmpty())
                             <div class="mt-3 space-y-2">
                                 @foreach ($eligibleVouchers as $avail)
-                                    @php $meetsMin = (float) $total >= (float) $avail->min_order; @endphp
+                                    @php $meetsMin = (float) ($eligibleSubtotalByVoucher[$avail->id] ?? 0) >= (float) $avail->min_order; @endphp
                                     <form method="POST" action="{{ route('cart.voucher.apply') }}" class="rounded-xl border {{ $meetsMin ? 'border-forest/25 bg-ivory/60' : 'border-line bg-white opacity-75' }} p-3">
                                         @csrf
                                         <input type="hidden" name="voucher_code" value="{{ $avail->code }}">
@@ -384,7 +456,7 @@
 
                     <p class="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                         <x-icon name="shield-check" class="mt-0.5 h-4 w-4 shrink-0 text-forest" />
-                        Transaksi langsung ke UMKM diawasi sistem komplain &amp; refund RANAYA.
+                        Pembayaran prabayar memakai simulasi gateway (bukan dana asli) dan tercatat per bagian UMKM; transaksi diawasi sistem komplain &amp; refund RANAYA.
                     </p>
                 </div>
             </aside>

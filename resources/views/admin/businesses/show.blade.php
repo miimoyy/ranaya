@@ -9,7 +9,7 @@
 @endsection
 
 @section('content')
-    <div x-data="{ suspend: false, reject: false }" class="grid gap-6 xl:grid-cols-[1fr_21rem]">
+    <div x-data="{ suspend: false, reject: false, rejectChanges: false }" class="grid gap-6 xl:grid-cols-[1fr_21rem]">
         <div class="space-y-6">
             <section class="dash-panel p-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
@@ -23,6 +23,9 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <h2 class="font-serif text-2xl text-forest">{{ $business->name }}</h2>
                                 <x-badge :tone="match ($business->status) { 'approved' => 'forest', 'rejected', 'suspended' => 'red', default => 'amber' }">{{ $business->statusLabel() }}</x-badge>
+                                @if (! empty($business->pending_profile_changes))
+                                    <x-badge tone="amber">Perubahan menunggu persetujuan</x-badge>
+                                @endif
                             </div>
                             <p class="mt-1 text-sm text-muted">{{ $business->category?->name }} · {{ $business->city }} · {{ $business->products_count }} produk</p>
                             <p class="mt-1 text-xs text-muted">{{ $business->user->name }} · {{ $business->user->email }} · {{ $business->phone ?: 'Tanpa HP' }}</p>
@@ -91,6 +94,114 @@
                 </div>
             </section>
 
+            @if (! empty($business->pending_profile_changes))
+                @php
+                    $pendingChanges = $business->pending_profile_changes;
+                    $changeRows = [];
+
+                    $textFields = [
+                        'name' => 'Nama usaha',
+                        'payment_provider' => 'Bank / e-wallet',
+                        'payment_account_number' => 'Nomor rekening',
+                        'payment_account_holder' => 'Nama pemilik rekening',
+                    ];
+
+                    foreach ($textFields as $field => $label) {
+                        if (array_key_exists($field, $pendingChanges) && (string) ($pendingChanges[$field] ?? '') !== (string) ($business->{$field} ?? '')) {
+                            $changeRows[] = [
+                                'label' => $label,
+                                'old' => filled($business->{$field}) ? $business->{$field} : '—',
+                                'new' => filled($pendingChanges[$field]) ? $pendingChanges[$field] : '—',
+                            ];
+                        }
+                    }
+
+                    if (array_key_exists('category_id', $pendingChanges) && (int) $pendingChanges['category_id'] !== (int) $business->category_id) {
+                        $changeRows[] = [
+                            'label' => 'Kategori',
+                            'old' => $business->category?->name ?? '—',
+                            'new' => $pendingCategory?->name ?? '—',
+                        ];
+                    }
+
+                    $pendingQris = $pendingChanges['payment_qris_image'] ?? null;
+                @endphp
+                <section class="card overflow-hidden border-amber/40">
+                    <div class="border-b border-line px-5 py-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="font-serif text-xl text-forest">Perubahan menunggu persetujuan</h2>
+                            <x-badge tone="amber">Perlu ditinjau</x-badge>
+                        </div>
+                        <p class="mt-0.5 text-xs text-muted">UMKM mengajukan perubahan identitas/rekening/QRIS. Data aktif di bawah belum berubah sampai Anda menyetujui. Menyetujui atau menolak perubahan ini tidak mengubah status verifikasi usaha.</p>
+                    </div>
+
+                    <div class="space-y-4 px-5 py-4">
+                        @if ($changeRows === [] && ! $pendingQris)
+                            <p class="text-sm text-muted">Perubahan yang diajukan sama dengan data aktif saat ini.</p>
+                        @else
+                            @if ($changeRows !== [])
+                                <dl class="divide-y divide-line/70">
+                                    @foreach ($changeRows as $row)
+                                        <div class="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-3">
+                                            <dt class="text-xs font-semibold uppercase tracking-[0.08em] text-muted">{{ $row['label'] }}</dt>
+                                            <dd class="flex flex-wrap items-center gap-2 text-sm">
+                                                <span class="text-muted line-through decoration-red-300">{{ $row['old'] }}</span>
+                                                <x-icon name="arrow-right" class="h-3.5 w-3.5 shrink-0 text-muted" />
+                                                <span class="font-semibold text-charcoal">{{ $row['new'] }}</span>
+                                            </dd>
+                                        </div>
+                                    @endforeach
+                                </dl>
+                            @endif
+
+                            @if ($pendingQris)
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.08em] text-muted">QRIS</p>
+                                    <div class="mt-2 flex flex-wrap items-start gap-4">
+                                        @if ($business->payment_qris_image)
+                                            <figure>
+                                                <img src="{{ Storage::disk('public')->url($business->payment_qris_image) }}" alt="QRIS aktif {{ $business->name }}" class="h-36 w-36 rounded-xl border border-line object-contain">
+                                                <figcaption class="mt-1 text-center text-[11px] text-muted">QRIS aktif</figcaption>
+                                            </figure>
+                                            <x-icon name="arrow-right" class="mt-16 h-4 w-4 shrink-0 text-muted" />
+                                        @endif
+                                        <figure>
+                                            <img src="{{ Storage::disk('public')->url($pendingQris) }}" alt="QRIS baru {{ $business->name }}" class="h-36 w-36 rounded-xl border border-amber/50 object-contain">
+                                            <figcaption class="mt-1 text-center text-[11px] font-semibold text-charcoal">QRIS baru</figcaption>
+                                        </figure>
+                                    </div>
+                                </div>
+                            @endif
+                        @endif
+
+                        <div class="flex flex-wrap gap-2 border-t border-line/70 pt-4">
+                            <form method="POST" action="{{ route('admin.businesses.approve-changes', $business) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-primary px-3.5 py-2 text-xs"><x-icon name="check" class="h-3.5 w-3.5" /> Setujui perubahan</button>
+                            </form>
+                            <button type="button" @click="rejectChanges = !rejectChanges" class="btn-danger px-3.5 py-2 text-xs"><x-icon name="x" class="h-3.5 w-3.5" /> Tolak perubahan</button>
+                        </div>
+
+                        <div x-cloak x-show="rejectChanges" x-transition class="rounded-xl border border-red-200 bg-red-50 p-4">
+                            <form method="POST" action="{{ route('admin.businesses.reject-changes', $business) }}" class="space-y-3">
+                                @csrf
+                                @method('PATCH')
+                                <div>
+                                    <label for="changes_rejection_reason" class="label text-red-700">Alasan penolakan (opsional)</label>
+                                    <textarea id="changes_rejection_reason" name="rejection_reason" rows="2" class="input" placeholder="Jelaskan data yang perlu diperbaiki UMKM. Data aktif tidak akan berubah."></textarea>
+                                    @error('rejection_reason')<p class="error-text">{{ $message }}</p>@enderror
+                                </div>
+                                <div class="flex gap-2">
+                                    <button type="submit" class="btn-danger px-3.5 py-2 text-xs">Tolak perubahan</button>
+                                    <button type="button" @click="rejectChanges = false" class="btn-ghost px-3 py-2 text-xs">Batal</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+            @endif
+
             <section class="card overflow-hidden">
                 <div class="border-b border-line px-5 py-4">
                     <h2 class="font-serif text-xl text-forest">Riwayat sanksi</h2>
@@ -158,7 +269,7 @@
                 <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-muted">Hak bersih diterima</dt><dd class="font-semibold text-forest">{{ rupiah($umkmNetTotal) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-muted">Komisi platform tercatat</dt><dd class="font-semibold text-amber-700">{{ rupiah($umkmFeeTotal) }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-muted">Rating toko</dt><dd class="text-charcoal">{{ number_format((float) $business->rating_avg, 1, ',', '.') }} ({{ $business->reviews_count }})</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Rating toko</dt><dd class="text-charcoal">{{ number_format((float) ($business->averageRating() ?? 0), 1, ',', '.') }} ({{ $business->reviewsCount() }})</dd></div>
                 </dl>
             </div>
 

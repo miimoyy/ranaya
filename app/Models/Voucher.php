@@ -142,7 +142,7 @@ class Voucher extends Model
 
             $cap = (float) $this->value > 0 ? (float) $this->value : $shippingTotal;
 
-            return round(min($cap, $shippingTotal), 2);
+            return round(min($cap, $shippingTotal), 0);
         }
 
         if ($this->type === self::TYPE_PERCENT) {
@@ -152,10 +152,10 @@ class Voucher extends Model
                 $discount = min($discount, (float) $this->max_discount);
             }
 
-            return round(min($discount, $subtotal), 2);
+            return round(min($discount, $subtotal), 0);
         }
 
-        return round(min((float) $this->value, $subtotal), 2);
+        return round(min((float) $this->value, $subtotal), 0);
     }
 
     public function typeLabel(): string

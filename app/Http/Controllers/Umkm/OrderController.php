@@ -200,23 +200,6 @@ class OrderController extends Controller
         return back()->with('success', 'Tracking pengantaran berhasil diperbarui ('.$part->tracking_location.').');
     }
 
-    public function confirmPayment(Request $request, Order $order, OrderService $orders): RedirectResponse
-    {
-        Gate::authorize('update', $order);
-
-        $business = $request->user()->businessProfile;
-        $orders->confirmPartPayment($order, $business);
-
-        $order->customer->notify(new SystemNotification(
-            'Pembayaran '.$order->code.' dikonfirmasi',
-            $business->name.' mengonfirmasi pembayaran bagian pesanan Anda.',
-            route('orders.show', $order),
-            'check-circle-2',
-        ));
-
-        return back()->with('success', 'Pembayaran bagian Anda dikonfirmasi.');
-    }
-
     public function confirmCodPayment(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
         Gate::authorize('update', $order);
@@ -232,23 +215,6 @@ class OrderController extends Controller
         ));
 
         return back()->with('success', 'Pembayaran COD ditandai lunas (uang tunai diterima).');
-    }
-
-    public function rejectPayment(Request $request, Order $order, OrderService $orders): RedirectResponse
-    {
-        Gate::authorize('update', $order);
-
-        $business = $request->user()->businessProfile;
-        $orders->rejectPartPayment($order, $business);
-
-        $order->customer->notify(new SystemNotification(
-            'Bukti transfer '.$order->code.' ditolak',
-            $business->name.' menolak bukti transfer bagian pesanan Anda. Silakan unggah ulang bukti yang benar.',
-            route('orders.show', $order),
-            'x-circle',
-        ));
-
-        return back()->with('success', 'Bukti transfer ditolak. Customer dapat mengunggah ulang.');
     }
 
     public function respondDispute(Request $request, Order $order, OrderDispute $dispute): RedirectResponse

@@ -14,7 +14,7 @@ class SettingController extends Controller
     {
         return view('admin.settings.edit', [
             'settings' => [
-                'platform_fee_percent' => PlatformSetting::getValue('platform_fee_percent', 5),
+                'platform_fee_percent' => PlatformSetting::platformFeePercent(),
                 'shipping_base_fee' => PlatformSetting::getValue('shipping_base_fee', 8000),
                 'shipping_per_km_fee' => PlatformSetting::getValue('shipping_per_km_fee', 2000),
                 'platform_bank_name' => PlatformSetting::getValue('platform_bank_name', 'BCA'),

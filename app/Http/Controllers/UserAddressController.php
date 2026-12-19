@@ -65,6 +65,54 @@ class UserAddressController extends Controller
         )->with('success', 'Alamat baru berhasil disimpan.');
     }
 
+    public function update(Request $request, UserAddress $address): RedirectResponse
+    {
+        abort_unless($address->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'max:40'],
+            'recipient_name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'max:30'],
+            'address' => ['required', 'string', 'max:500'],
+            'city' => ['required', 'string', 'max:60'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'is_default' => ['nullable', 'boolean'],
+        ], [], [
+            'label' => 'label alamat',
+            'recipient_name' => 'nama penerima',
+            'phone' => 'nomor HP',
+            'address' => 'alamat lengkap',
+            'city' => 'kota',
+        ]);
+
+        $user = $request->user();
+        $isDefault = $request->boolean('is_default') || $address->is_default;
+
+        DB::transaction(function () use ($user, $address, $validated, $isDefault): void {
+            if ($isDefault) {
+                $user->addresses()->update(['is_default' => false]);
+            }
+
+            $address->update([
+                'label' => $validated['label'],
+                'recipient_name' => $validated['recipient_name'],
+                'phone' => $validated['phone'],
+                'address' => $validated['address'],
+                'city' => normalize_city($validated['city']),
+                'latitude' => $validated['latitude'] ?? null,
+                'longitude' => $validated['longitude'] ?? null,
+                'is_default' => $isDefault,
+            ]);
+
+            if ($isDefault) {
+                $user->update(['default_address' => $address->fresh()->formattedFullAddress()]);
+            }
+        });
+
+        return back()->with('success', 'Alamat berhasil diperbarui.');
+    }
+
     public function setDefault(Request $request, UserAddress $address): RedirectResponse
     {
         abort_unless($address->user_id === $request->user()->id, 403);

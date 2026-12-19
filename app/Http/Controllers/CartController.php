@@ -149,7 +149,11 @@ class CartController extends Controller
     {
         $validated = $request->validate([
             'voucher_code' => ['required', 'string', 'max:40'],
-        ], [], ['voucher_code' => 'kode voucher']);
+        ], [
+            'voucher_code.required' => 'Isi kode voucher terlebih dahulu.',
+            'voucher_code.string' => 'Kode voucher harus berupa teks.',
+            'voucher_code.max' => 'Kode voucher maksimal 40 karakter.',
+        ], ['voucher_code' => 'kode voucher']);
 
         $code = strtoupper(trim($validated['voucher_code']));
         $voucher = Voucher::query()->where('code', $code)->first();

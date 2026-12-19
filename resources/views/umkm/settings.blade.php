@@ -107,7 +107,7 @@
 
             <div class="rounded-xl border border-line bg-ivory p-4">
                 <p class="text-sm font-semibold text-charcoal">Tujuan pembayaran</p>
-                <p class="mt-1 text-xs leading-relaxed text-muted">Ditampilkan ke customer saat memilih transfer manual. Kosongkan jika usaha Anda hanya menerima COD.</p>
+                <p class="mt-1 text-xs leading-relaxed text-muted">Data tujuan pembayaran lama. Pembayaran prabayar kini hanya via simulasi gateway, jadi data ini tidak lagi ditampilkan ke customer untuk pesanan baru.</p>
 
                 <div class="mt-3 grid gap-3 sm:grid-cols-3">
                     <div>

@@ -21,7 +21,8 @@ class OrderController extends Controller
         }
 
         $orders = Order::query()
-            ->with(['customer', 'orderBusinesses.business'])
+            // FR-41: items dimuat agar displayTotal() pesanan batal tidak N+1.
+            ->with(['customer', 'orderBusinesses.business', 'items'])
             ->withCount('items')
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
             ->when($request->filled('metode'), fn ($query) => $query->where('payment_method', $request->string('metode')))

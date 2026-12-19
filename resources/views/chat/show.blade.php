@@ -54,19 +54,24 @@
                                 @if ($msg->product || $msg->order)
                                     <div class="mb-2 space-y-1.5">
                                         @if ($msg->product)
+                                            @php
+                                                // FR-41: bila pesan terkait pesanan, tampilkan harga item
+                                                // pesanan (harga varian yang dipesan), bukan harga dasar.
+                                                $orderedItem = $msg->order?->orderedItemForProduct($msg->product->id);
+                                            @endphp
                                             <a href="{{ route('products.show', $msg->product) }}" class="flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs transition {{ $mine ? 'border-ivory/25 bg-white/10 text-ivory hover:bg-white/20' : 'border-line bg-ivory text-charcoal hover:border-forest/30' }}">
                                                 <x-product-image :product="$msg->product" class="h-10 w-10 shrink-0 rounded-lg object-cover" />
                                                 <div class="min-w-0 flex-1">
                                                     <p class="text-[10px] font-semibold uppercase tracking-wider {{ $mine ? 'text-amber-300' : 'text-forest' }}">Produk ditanyakan</p>
-                                                    <p class="truncate font-semibold">{{ $msg->product->name }}</p>
-                                                    <p class="font-bold">{{ rupiah($msg->product->price) }}</p>
+                                                    <p class="truncate font-semibold">{{ $msg->product->name }}@if ($orderedItem?->variant_name) <span class="font-normal opacity-80">· {{ $orderedItem->variant_name }}</span>@endif</p>
+                                                    <p class="font-bold">{{ rupiah($orderedItem?->price ?? $msg->product->price) }}</p>
                                                 </div>
                                             </a>
                                         @endif
                                         @if ($msg->order)
                                             <a href="{{ auth()->user()->isUmkm() ? route('umkm.orders.show', $msg->order) : route('orders.show', $msg->order) }}" class="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs {{ $mine ? 'border-ivory/25 bg-white/10 text-ivory' : 'border-line bg-ivory text-charcoal' }}">
                                                 <span>Pesanan <strong>{{ $msg->order->code }}</strong></span>
-                                                <span class="font-semibold">{{ rupiah($msg->order->total) }}</span>
+                                                <span class="font-semibold">{{ $msg->order->chatChipAmountLabel() }}</span>
                                             </a>
                                         @endif
                                     </div>
@@ -83,14 +88,18 @@
                 <form method="POST" action="{{ route('chat.store', $conversation) }}" class="border-t border-line bg-white p-4" x-data="{ attachProduct: {{ $contextProduct ? 'true' : 'false' }}, attachOrder: {{ $contextOrder ? 'true' : 'false' }}, message: @js($contextProduct ? 'Halo, saya ingin menanyakan produk '.$contextProduct->name.'. Apakah masih tersedia?' : ($contextOrder ? 'Halo, saya ingin menanyakan pesanan '.$contextOrder->code.'.' : '')) }">
                     @csrf
                     @if ($contextProduct)
+                        @php
+                            // FR-41: konteks pesanan → harga varian yang dipesan.
+                            $contextOrderedItem = $contextOrder?->orderedItemForProduct($contextProduct->id);
+                        @endphp
                         <div x-show="attachProduct" class="mb-3 flex items-center justify-between gap-3 rounded-xl border border-forest/25 bg-sage/30 p-3">
                             <input type="hidden" name="product_id" :value="attachProduct ? {{ $contextProduct->id }} : ''" :disabled="! attachProduct">
                             <div class="flex min-w-0 items-center gap-3">
                                 <x-product-image :product="$contextProduct" class="h-12 w-12 shrink-0 rounded-lg object-cover" />
                                 <div class="min-w-0">
                                     <p class="text-[10px] font-bold uppercase tracking-wider text-forest">Membalas / Menanyakan Produk</p>
-                                    <p class="truncate text-sm font-semibold text-charcoal">{{ $contextProduct->name }}</p>
-                                    <p class="text-xs font-bold text-forest">{{ rupiah($contextProduct->price) }}</p>
+                                    <p class="truncate text-sm font-semibold text-charcoal">{{ $contextProduct->name }}@if ($contextOrderedItem?->variant_name) <span class="font-normal text-muted">· {{ $contextOrderedItem->variant_name }}</span>@endif</p>
+                                    <p class="text-xs font-bold text-forest">{{ rupiah($contextOrderedItem?->price ?? $contextProduct->price) }}</p>
                                 </div>
                             </div>
                             <button type="button" @click="attachProduct = false" class="rounded-lg p-1.5 text-muted hover:bg-white hover:text-charcoal" aria-label="Lepas tautan produk">
@@ -101,7 +110,7 @@
                     @if ($contextOrder)
                         <div x-show="attachOrder" class="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs">
                             <input type="hidden" name="order_id" :value="attachOrder ? {{ $contextOrder->id }} : ''" :disabled="! attachOrder">
-                            <span class="font-medium text-charcoal">Menyertakan referensi pesanan <strong class="text-forest">{{ $contextOrder->code }}</strong> ({{ rupiah($contextOrder->total) }})</span>
+                            <span class="font-medium text-charcoal">Menyertakan referensi pesanan <strong class="text-forest">{{ $contextOrder->code }}</strong> ({{ $contextOrder->chatChipAmountLabel() }})</span>
                             <button type="button" @click="attachOrder = false" class="rounded p-1 text-muted hover:bg-white" aria-label="Lepas referensi pesanan"><x-icon name="x" class="h-3.5 w-3.5" /></button>
                         </div>
                     @endif

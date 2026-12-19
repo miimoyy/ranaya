@@ -67,19 +67,34 @@ class CheckoutController extends Controller
             return [$item['product']->business];
         })->filter()->unique('id')->values();
 
+        $activeVoucher = $this->cart->currentVoucher(true, $request->user()->id);
+        $businessIds = $businesses->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $eligibleBusinessIds = $activeVoucher !== null
+            ? $this->cart->eligibleBusinessIds($activeVoucher, $businessIds)
+            : [];
+
         $addressShippingMap = [];
 
         foreach ($addresses as $address) {
-            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0, 'distance_km' => null, 'distances' => []];
+            // Kunci 'transfer' dipertahankan di peta ongkir untuk kompatibilitas
+            // konsumen lama; UI checkout hanya menawarkan sandbox + COD.
+            $perMethod = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0, 'distance_km' => null, 'distances' => [], 'eligible' => ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0]];
 
             foreach (['transfer', 'sandbox', 'cod'] as $method) {
                 $sum = 0.0;
+                $eligibleSum = 0.0;
 
                 foreach ($businesses as $business) {
-                    $sum += $this->orders->shippingFeeFor($method, 'delivery', $business, $address);
+                    $fee = $this->orders->shippingFeeFor($method, 'delivery', $business, $address);
+                    $sum += $fee;
+
+                    if (in_array((int) $business->id, $eligibleBusinessIds, true)) {
+                        $eligibleSum += $fee;
+                    }
                 }
 
                 $perMethod[$method] = $sum;
+                $perMethod['eligible'][$method] = $eligibleSum;
             }
 
             if ($address->latitude !== null && $address->longitude !== null) {
@@ -101,7 +116,6 @@ class CheckoutController extends Controller
             $addressShippingMap[$address->id] = $perMethod;
         }
 
-        $businessIds = $businesses->pluck('id')->all();
         $businessId = $focusedItem['product']->business_id;
 
         $eligibleVouchers = Voucher::query()
@@ -118,12 +132,47 @@ class CheckoutController extends Controller
             ->take(8)
             ->values();
 
-        $defaultShippingByBusiness = [];
-        foreach ($businesses as $business) {
-            $defaultShippingByBusiness[$business->id] = $this->orders->shippingFeeFor('transfer', 'delivery', $business, $defaultAddress);
+        // Subtotal eligible per voucher tersedia: syarat minimal belanja
+        // dinilai dari subtotal eligible, bukan subtotal penuh.
+        $eligibleSubtotalByVoucher = [];
+        foreach ($eligibleVouchers as $availVoucher) {
+            $eligibleSubtotalByVoucher[$availVoucher->id] = $this->cart->voucherEligibleSubtotal($availVoucher, true);
         }
 
-        $activeVoucher = $this->cart->currentVoucher(true, $request->user()->id);
+        $cartQty = (int) ($focusedItem['cart_quantity'] ?? $focusedItem['quantity']);
+        $maxCheckoutQty = max(1, min($cartQty, (int) $focusedItem['available_stock']));
+
+        // Basis eligible untuk pratinjau JS: subtotal eligible per qty dan
+        // ongkir eligible per metode (alamat manual tanpa pin memakai tarif
+        // flat per bisnis eligible, sama seperti perhitungan final).
+        $voucherBasis = $activeVoucher !== null
+            ? $this->cart->checkoutVoucherBasis($activeVoucher, $focusedItem, $maxCheckoutQty)
+            : null;
+
+        $eligibleShippingFallback = ['transfer' => 0.0, 'sandbox' => 0.0, 'cod' => 0.0];
+        foreach (['transfer', 'sandbox', 'cod'] as $method) {
+            foreach ($businesses as $business) {
+                if (in_array((int) $business->id, $eligibleBusinessIds, true)) {
+                    $eligibleShippingFallback[$method] += $this->orders->shippingFeeFor($method, 'delivery', $business, null);
+                }
+            }
+        }
+
+        // Diskon awal server mengikuti pilihan pengiriman/pembayaran/alamat
+        // yang sedang tampil (old input bila ada) agar angka pertama yang
+        // dirender sama dengan pratinjau JS. FR-39: metode awal adalah
+        // simulasi gateway; old input 'transfer' dinormalisasi ke sana.
+        $initialPayment = $this->normalizeCheckoutPaymentMethod((string) old('payment_method', ''));
+        $initialDelivery = (string) old('delivery_method', 'pickup');
+        $initialAddressId = (string) old('address_id', $defaultAddress?->id ?? '');
+        $initialAddress = $initialAddressId !== ''
+            ? $addresses->firstWhere('id', (int) $initialAddressId)
+            : null;
+
+        $initialShippingByBusiness = [];
+        foreach ($businesses as $business) {
+            $initialShippingByBusiness[$business->id] = $this->orders->shippingFeeFor($initialPayment, $initialDelivery, $business, $initialAddress);
+        }
 
         return view('checkout.index', [
             'focusedItem' => $focusedItem,
@@ -131,8 +180,13 @@ class CheckoutController extends Controller
             'grouped' => $grouped,
             'total' => $this->cart->total(true),
             'voucher' => $activeVoucher,
-            'discount' => $this->cart->voucherDiscount(true, $defaultShippingByBusiness, $request->user()->id),
+            'discount' => $this->cart->voucherDiscount(true, $initialShippingByBusiness, $request->user()->id),
             'eligibleVouchers' => $eligibleVouchers,
+            'eligibleSubtotalByVoucher' => $eligibleSubtotalByVoucher,
+            'voucherBasis' => $voucherBasis,
+            'eligibleShippingFallback' => $eligibleShippingFallback,
+            'maxCheckoutQty' => $maxCheckoutQty,
+            'cartQty' => $cartQty,
             'shippingFees' => config('payment.shipping_fee'),
             'shippingBaseFee' => PlatformSetting::shippingBaseFee(),
             'shippingPerKmFee' => PlatformSetting::shippingPerKmFee(),
@@ -147,6 +201,13 @@ class CheckoutController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // FR-39: transfer manual tidak lagi diterima checkout. Kiriman lama
+        // bernilai 'transfer' dinormalisasi menjadi simulasi gateway;
+        // nilai lain di luar daftar ditolak validasi di bawah.
+        if ($request->input('payment_method') === 'transfer' && $this->sandboxEnabled()) {
+            $request->merge(['payment_method' => 'sandbox']);
+        }
+
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in($this->allowedPaymentMethods())],
             'delivery_method' => ['required', 'in:pickup,delivery'],
@@ -155,7 +216,8 @@ class CheckoutController extends Controller
             'shipping_address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [
-            'payment_method.required' => 'Pilih metode pembayaran.',
+            'payment_method.required' => 'Pilih metode pembayaran terlebih dahulu.',
+            'payment_method.in' => 'Metode pembayaran tidak tersedia. Gunakan RANAYA Pay (Simulasi Gateway — Demo) atau COD.',
             'delivery_method.required' => 'Pilih metode pengiriman.',
         ], [
             'payment_method' => 'metode pembayaran',
@@ -192,15 +254,23 @@ class CheckoutController extends Controller
 
         $order = $this->orders->createFromCart($request->user(), $validated);
 
-        $order->load('orderBusinesses.business.user');
+        $order->load(['orderBusinesses.business.user', 'items', 'voucher']);
 
         foreach ($order->orderBusinesses as $part) {
             $part->business?->user?->notify(new SystemNotification(
                 'Pesanan baru '.$order->code,
-                'Pesanan baru dari '.$request->user()->name.' untuk bagian usaha Anda senilai '.rupiah($part->subtotal()).'. Segera periksa detail dan proses pesanan.',
+                $order->payment_method === 'sandbox'
+                    ? 'Pesanan baru dari '.$request->user()->name.' untuk bagian usaha Anda senilai '.rupiah($order->payableSubtotalForPart($part)).'. Pesanan menunggu pembayaran simulasi gateway dari pembeli sebelum dapat diproses.'
+                    : 'Pesanan baru dari '.$request->user()->name.' untuk bagian usaha Anda senilai '.rupiah($order->payableSubtotalForPart($part)).'. Segera periksa detail dan proses pesanan.',
                 route('umkm.orders.show', $order),
                 'receipt',
             ));
+        }
+
+        if ($order->payment_method === 'sandbox') {
+            return redirect()
+                ->route('orders.gateway-simulation', $order)
+                ->with('success', "Pesanan {$order->code} berhasil dibuat. Selesaikan pembayaran simulasi gateway sebelum batas waktu.");
         }
 
         return redirect()
@@ -214,12 +284,24 @@ class CheckoutController extends Controller
     }
 
     /**
+     * FR-39: prabayar hanya simulasi gateway ('sandbox'); COD tetap ada.
+     * Bila simulasi dimatikan lewat konfigurasi, hanya COD yang tersisa.
+     *
      * @return array<int, string>
      */
     private function allowedPaymentMethods(): array
     {
         return $this->sandboxEnabled()
-            ? ['transfer', 'cod', 'sandbox']
-            : ['transfer', 'cod'];
+            ? ['sandbox', 'cod']
+            : ['cod'];
+    }
+
+    private function normalizeCheckoutPaymentMethod(string $paymentMethod): string
+    {
+        if (in_array($paymentMethod, $this->allowedPaymentMethods(), true)) {
+            return $paymentMethod;
+        }
+
+        return $this->sandboxEnabled() ? 'sandbox' : 'cod';
     }
 }

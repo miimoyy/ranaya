@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\BusinessProfile;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductBundle;
+use App\Models\Review;
 use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,11 +32,16 @@ class CatalogController extends Controller
 
         $products = Product::query()
             ->with(['business', 'primaryImage', 'category', 'variants'])
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
             ->where('status', Product::STATUS_ACTIVE)
             ->whereHas('business', function ($query) use ($city, $minRating): void {
                 $query->where('status', BusinessProfile::STATUS_APPROVED)
-                    ->when($city !== '', fn ($q) => $q->whereRaw('LOWER(city) LIKE ?', ['%'.mb_strtolower($city).'%']))
-                    ->when($minRating !== null, fn ($q) => $q->where('rating_avg', '>=', $minRating));
+                    ->when($city !== '', fn ($q) => $q->whereRaw('INSTR(LOWER(city), ?) > 0', [mb_strtolower($city)]))
+                    // Filter rating toko memakai definisi ulasan toko yang
+                    // sama dengan tampilan (bukan cache rating_avg). CAST
+                    // menjaga perbandingan tetap numerik di semua driver.
+                    ->when($minRating !== null, fn ($q) => $q->whereRaw(BusinessProfile::storeRatingAvgSubquery().' >= CAST(? AS DECIMAL(10, 2))', [$minRating]));
             })
             ->when($request->filled('q'), function ($query) use ($request): void {
                 $term = '%'.$request->string('q')->trim()->toString().'%';
@@ -52,10 +59,42 @@ class CatalogController extends Controller
             ->when($sort === 'harga-rendah', fn ($query) => $query->orderBy('price'))
             ->when($sort === 'harga-tinggi', fn ($query) => $query->orderByDesc('price'))
             ->when($sort === 'terlaris', fn ($query) => $query->orderByDesc('sold_count')->latest())
-            ->when($sort === 'rating', fn ($query) => $query->orderByDesc('rating_avg')->latest())
+            ->when($sort === 'rating', fn ($query) => $query->orderByDesc(
+                Review::query()->selectRaw('COALESCE(AVG(rating), 0)')->whereColumn('product_id', 'products.id')
+            )->latest())
             ->when(! in_array($sort, ['harga-rendah', 'harga-tinggi', 'terlaris', 'rating'], true), fn ($query) => $query->latest())
             ->paginate(12)
             ->withQueryString();
+
+        // Pencarian katalog juga menyertakan paket bundling yang cocok
+        // (nama paket, deskripsi, nama produk isi paket, atau nama toko).
+        $searchTerm = trim($request->string('q')->toString());
+        $bundles = collect();
+
+        if ($searchTerm !== '') {
+            $term = '%'.$searchTerm.'%';
+
+            $bundles = ProductBundle::query()
+                ->with(['business', 'partnerBusiness', 'items.product'])
+                ->where('is_active', true)
+                ->whereHas('business', function ($query) use ($city): void {
+                    $query->where('status', BusinessProfile::STATUS_APPROVED)
+                        ->when($city !== '', fn ($q) => $q->whereRaw('INSTR(LOWER(city), ?) > 0', [mb_strtolower($city)]));
+                })
+                ->where(fn ($query) => $query
+                    ->where('name', 'like', $term)
+                    ->orWhere('description', 'like', $term)
+                    ->orWhereHas('business', fn ($b) => $b->where('name', 'like', $term))
+                    ->orWhereHas('items.product', fn ($p) => $p->where('name', 'like', $term)))
+                ->when($selectedCategory, fn ($query) => $query->whereHas('items.product', fn ($p) => $p->where('category_id', $selectedCategory->id)))
+                ->when($minPrice !== null, fn ($query) => $query->where('bundle_price', '>=', $minPrice))
+                ->when($maxPrice !== null, fn ($query) => $query->where('bundle_price', '<=', $maxPrice))
+                ->latest()
+                ->take(12)
+                ->get()
+                ->filter(fn (ProductBundle $bundle): bool => $bundle->hasAllItemsApproved())
+                ->values();
+        }
 
         $cities = BusinessProfile::query()
             ->where('status', BusinessProfile::STATUS_APPROVED)
@@ -77,6 +116,7 @@ class CatalogController extends Controller
             'categories' => Category::query()->orderBy('name')->get(),
             'cities' => $cities,
             'products' => $products,
+            'bundles' => $bundles,
             'activeEvents' => $activeEvents,
             'selectedCategory' => $selectedCategory,
             'search' => $request->string('q')->toString(),

@@ -21,6 +21,8 @@ class HomeController extends Controller
 
         $products = Product::query()
             ->with(['business', 'primaryImage', 'category', 'variants'])
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
             ->where('status', Product::STATUS_ACTIVE)
             ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
             ->latest()

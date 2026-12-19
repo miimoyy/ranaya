@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\BusinessProfileFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -135,22 +136,66 @@ class BusinessProfile extends Model
         return $this->hasMany(ProductBundle::class, 'business_id')->latest();
     }
 
+    /**
+     * SATU-SATUNYA sumber ulasan toko untuk semua permukaan (halaman produk,
+     * profil publik, /peta, kartu homepage, filter katalog, halaman ulasan
+     * UMKM): ulasan yang memang milik toko ini.
+     *
+     * Ulasan produk mengikuti pemilik produk SAAT INI, bukan
+     * reviews.business_id. Alasannya: migrasi 2026_12_19_000002 memindah
+     * produk aktif dari toko legacy (mis. "Kopi Cipaku") ke toko demo aktif
+     * ("Kopi & Kue Cipaku") tanpa memindah reviews.business_id, sehingga
+     * ulasan 5★ atas produk itu terhitung di halaman produk tetapi hilang
+     * dari profil/peta/homepage. Ulasan tanpa produk (ulasan toko murni)
+     * mengikuti business_id-nya. Dengan definisi ini setiap ulasan terhitung
+     * tepat untuk satu toko.
+     */
+    public function storeReviewsQuery(): Builder
+    {
+        return Review::query()
+            ->where(function ($query): void {
+                $query->where(function ($productReviews): void {
+                    $productReviews
+                        ->whereNotNull('product_id')
+                        ->whereIn('product_id', Product::withTrashed()
+                            ->where('business_id', $this->id)
+                            ->select('id'));
+                })->orWhere(function ($storeReviews): void {
+                    $storeReviews
+                        ->whereNull('product_id')
+                        ->where('business_id', $this->id);
+                });
+            });
+    }
+
+    /**
+     * Subquery SQL rata-rata rating toko dengan definisi yang sama seperti
+     * storeReviewsQuery(), berkorelasi ke business_profiles.id, untuk
+     * filter katalog yang bekerja per baris toko.
+     */
+    public static function storeRatingAvgSubquery(): string
+    {
+        return '(SELECT AVG(r.rating) FROM reviews r WHERE '
+            .'(r.product_id IS NOT NULL AND r.product_id IN (SELECT p.id FROM products p WHERE p.business_id = business_profiles.id)) '
+            .'OR (r.product_id IS NULL AND r.business_id = business_profiles.id))';
+    }
+
     public function averageRating(): ?float
     {
-        $average = $this->reviews()->avg('rating');
+        $average = $this->storeReviewsQuery()->avg('rating');
 
         return $average === null ? null : round((float) $average, 1);
     }
 
     public function reviewsCount(): int
     {
-        return $this->reviews()->count();
+        return $this->storeReviewsQuery()->count();
     }
 
     public function syncCachedMetrics(): void
     {
-        $avg = $this->reviews()->avg('rating');
-        $count = $this->reviews()->count();
+        $avg = $this->storeReviewsQuery()->avg('rating');
+        $count = $this->storeReviewsQuery()->count();
         $completed = $this->orderParts()->where('status', Order::STATUS_COMPLETED)->count();
 
         $this->update([

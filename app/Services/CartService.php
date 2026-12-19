@@ -47,6 +47,12 @@ class CartService
             return 0;
         }
 
+        // Komposisi rusak (produk terhapus permanen via FK cascade) tidak
+        // boleh menyisakan stok semu untuk sisa item bundel.
+        if (! $bundle->compositionIntact()) {
+            return 0;
+        }
+
         $min = null;
 
         foreach ($bundle->items as $bundleItem) {
@@ -148,6 +154,13 @@ class CartService
                     || ! $bundle->business?->isApproved() || $bundle->business->is_on_holiday
                     || ($bundle->partnerBusiness !== null
                         && (! $bundle->partnerBusiness->isApproved() || $bundle->partnerBusiness->is_on_holiday))) {
+                    return null;
+                }
+
+                // Bundel aktif yang komposisinya rusak (produk di-force-delete
+                // di luar jalur UI sehingga item cascade hilang) tidak boleh
+                // lolos lewat keranjang lama pada harga lama.
+                if (! $bundle->compositionIntact()) {
                     return null;
                 }
 
@@ -459,84 +472,180 @@ class CartService
     }
 
     /**
+     * Subtotal per bisnis untuk satu item keranjang pada qty tertentu.
+     *
+     * Untuk bundel, harga bundel dialokasikan per baris item secara
+     * proporsional terhadap harga normalnya; sisa pembulatan rupiah
+     * bulat dibebankan ke baris terakhir agar jumlah alokasi persis
+     * sama dengan total harga bundel. Alokasi ini identik dengan yang
+     * dipakai OrderService saat membuat pesanan, sehingga basis pratinjau
+     * checkout selalu sama dengan basis perhitungan final.
+     *
+     * @param  array{product: Product, bundle: ?ProductBundle, unit_price: float}  $item
+     * @return array<int, float>
+     */
+    public function businessSubtotalsForItemQuantity(array $item, int $quantity): array
+    {
+        $quantity = max(1, $quantity);
+
+        if (! empty($item['bundle'])) {
+            /** @var ProductBundle $bundle */
+            $bundle = $item['bundle'];
+            $lines = [];
+            $normalTotal = 0.0;
+
+            foreach ($bundle->items as $bundleItem) {
+                $constituent = $bundleItem->product;
+                if (! $constituent) {
+                    continue;
+                }
+                $lineNormal = (float) ($bundleItem->allocated_price ?? $constituent->price) * max(1, (int) $bundleItem->quantity);
+                $normalTotal += $lineNormal;
+                $lines[] = [
+                    'business_id' => (int) $constituent->business_id,
+                    'line_normal' => $lineNormal,
+                ];
+            }
+
+            if ($lines === [] || $normalTotal <= 0) {
+                return [];
+            }
+
+            $bundleTotal = round((float) $bundle->bundle_price * $quantity, 0);
+            $allocated = 0.0;
+            $lastIndex = count($lines) - 1;
+            $subtotals = [];
+
+            foreach ($lines as $index => $line) {
+                $lineSubtotal = $index === $lastIndex
+                    ? round($bundleTotal - $allocated, 0)
+                    : round($bundleTotal * ($line['line_normal'] / $normalTotal), 0);
+                $allocated += $lineSubtotal;
+                $bId = $line['business_id'];
+                $subtotals[$bId] = round(($subtotals[$bId] ?? 0.0) + $lineSubtotal, 0);
+            }
+
+            return $subtotals;
+        }
+
+        return [(int) $item['product']->business_id => round((float) $item['unit_price'] * $quantity, 0)];
+    }
+
+    /**
      * @return array<int, float>
      */
     public function businessSubtotals(bool $onlySelected = true): array
     {
-        $items = $this->items($onlySelected);
         $subtotals = [];
 
-        foreach ($items as $item) {
-            if (! empty($item['bundle'])) {
-                /** @var ProductBundle $bundle */
-                $bundle = $item['bundle'];
-                $qtyBundles = max(1, (int) $item['quantity']);
-                $lines = [];
-                $normalTotal = 0.0;
-
-                foreach ($bundle->items as $bundleItem) {
-                    $constituent = $bundleItem->product;
-                    if (! $constituent) {
-                        continue;
-                    }
-                    $lineNormal = (float) ($bundleItem->allocated_price ?? $constituent->price) * max(1, (int) $bundleItem->quantity);
-                    $normalTotal += $lineNormal;
-                    $lines[] = [
-                        'business_id' => (int) $constituent->business_id,
-                        'line_normal' => $lineNormal,
-                    ];
-                }
-
-                if ($lines === [] || $normalTotal <= 0) {
-                    continue;
-                }
-
-                $bundleTotal = (float) $bundle->bundle_price * $qtyBundles;
-                $allocated = 0.0;
-                $lastIndex = count($lines) - 1;
-
-                foreach ($lines as $index => $line) {
-                    $lineSubtotal = $index === $lastIndex
-                        ? round($bundleTotal - $allocated, 2)
-                        : round($bundleTotal * ($line['line_normal'] / $normalTotal), 2);
-                    $allocated += $lineSubtotal;
-                    $bId = $line['business_id'];
-                    $subtotals[$bId] = ($subtotals[$bId] ?? 0.0) + $lineSubtotal;
-                }
-
-                continue;
+        foreach ($this->items($onlySelected) as $item) {
+            foreach ($this->businessSubtotalsForItemQuantity($item, max(1, (int) $item['quantity'])) as $bId => $lineSubtotal) {
+                $subtotals[$bId] = round(($subtotals[$bId] ?? 0.0) + $lineSubtotal, 0);
             }
-
-            $bId = (int) $item['product']->business_id;
-            $subtotals[$bId] = ($subtotals[$bId] ?? 0.0) + (float) $item['subtotal'];
         }
 
         return $subtotals;
     }
 
     /**
-     * @param  array<int, float>  $shippingByBusiness
+     * Satu-satunya penentu bisnis mana yang eligible untuk sebuah voucher:
+     * voucher toko hanya bisnisnya sendiri, voucher event hanya peserta
+     * event, voucher platform semua bisnis. Dipakai bersama oleh pratinjau
+     * checkout dan perhitungan final OrderService agar tidak ada duplikasi
+     * logika eligibility.
+     *
+     * @param  iterable<int, int>  $businessIds
+     * @return array<int, int>
      */
-    public function voucherEligibleSubtotal(Voucher $voucher, bool $onlySelected = true): float
+    public function eligibleBusinessIds(Voucher $voucher, iterable $businessIds): array
     {
-        $businessSubtotals = $this->businessSubtotals($onlySelected);
+        $ids = [];
+        foreach ($businessIds as $businessId) {
+            $id = (int) $businessId;
+            if (! in_array($id, $ids, true)) {
+                $ids[] = $id;
+            }
+        }
 
         if ($voucher->business_id !== null) {
-            return (float) ($businessSubtotals[$voucher->business_id] ?? 0.0);
+            return in_array((int) $voucher->business_id, $ids, true) ? [(int) $voucher->business_id] : [];
         }
 
-        if ($voucher->is_event) {
-            $sum = 0.0;
-            foreach ($businessSubtotals as $bId => $sub) {
-                if ($voucher->isEligibleForBusiness((int) $bId)) {
-                    $sum += (float) $sub;
-                }
+        if (! $voucher->is_event) {
+            return $ids;
+        }
+
+        $participantIds = $voucher->relationLoaded('participatingBusinesses')
+            ? $voucher->participatingBusinesses->pluck('id')->map(fn ($id): int => (int) $id)->all()
+            : $voucher->participatingBusinesses()->pluck('business_profiles.id')->map(fn ($id): int => (int) $id)->all();
+
+        return array_values(array_filter($ids, fn (int $id): bool => in_array($id, $participantIds, true)));
+    }
+
+    /**
+     * Basis eligible voucher dari subtotal & ongkir per bisnis: subtotal
+     * eligible, ongkir eligible, dan daftar bisnis eligible.
+     *
+     * @param  array<int, float>  $businessSubtotals
+     * @param  array<int, float>  $shippingByBusiness
+     * @return array{eligible_subtotal: float, eligible_shipping: float, eligible_business_ids: array<int, int>}
+     */
+    public function eligibleSums(Voucher $voucher, array $businessSubtotals, array $shippingByBusiness = []): array
+    {
+        $allIds = array_values(array_unique(array_merge(array_keys($businessSubtotals), array_keys($shippingByBusiness))));
+        $eligibleIds = $this->eligibleBusinessIds($voucher, $allIds);
+
+        $eligibleSubtotal = 0.0;
+        $eligibleShipping = 0.0;
+
+        foreach ($eligibleIds as $bId) {
+            $eligibleSubtotal += (float) ($businessSubtotals[$bId] ?? 0.0);
+            $eligibleShipping += (float) ($shippingByBusiness[$bId] ?? 0.0);
+        }
+
+        return [
+            'eligible_subtotal' => round($eligibleSubtotal, 0),
+            'eligible_shipping' => round($eligibleShipping, 0),
+            'eligible_business_ids' => $eligibleIds,
+        ];
+    }
+
+    /**
+     * Basis eligible untuk pratinjau checkout item fokus: subtotal eligible
+     * untuk setiap qty 1..$maxQty, dihitung dengan alokasi yang sama
+     * persis seperti perhitungan final. JS checkout tinggal membaca basis
+     * ini (tanpa menghitung ulang eligibility dari subtotal penuh).
+     *
+     * @param  array{product: Product, bundle: ?ProductBundle, unit_price: float}  $focusedItem
+     * @return array{eligible_business_ids: array<int, int>, eligible_business_count: int, eligible_subtotal_by_qty: array<int, float>, eligible_subtotal_per_unit: float}
+     */
+    public function checkoutVoucherBasis(Voucher $voucher, array $focusedItem, int $maxQty): array
+    {
+        $maxQty = max(1, $maxQty);
+        $itemBusinessIds = array_keys($this->businessSubtotalsForItemQuantity($focusedItem, 1));
+        $eligibleIds = $this->eligibleBusinessIds($voucher, $itemBusinessIds);
+
+        $byQty = [];
+        for ($qty = 1; $qty <= $maxQty; $qty++) {
+            $subtotals = $this->businessSubtotalsForItemQuantity($focusedItem, $qty);
+            $eligible = 0.0;
+            foreach ($eligibleIds as $bId) {
+                $eligible += (float) ($subtotals[$bId] ?? 0.0);
             }
-
-            return $sum;
+            $byQty[$qty] = round($eligible, 0);
         }
 
-        return (float) array_sum($businessSubtotals);
+        return [
+            'eligible_business_ids' => $eligibleIds,
+            'eligible_business_count' => count($eligibleIds),
+            'eligible_subtotal_by_qty' => $byQty,
+            'eligible_subtotal_per_unit' => $byQty[1] ?? 0.0,
+        ];
+    }
+
+    public function voucherEligibleSubtotal(Voucher $voucher, bool $onlySelected = true): float
+    {
+        return $this->eligibleSums($voucher, $this->businessSubtotals($onlySelected))['eligible_subtotal'];
     }
 
     /**
@@ -544,22 +653,7 @@ class CartService
      */
     public function voucherEligibleShipping(Voucher $voucher, array $shippingByBusiness): float
     {
-        if ($voucher->business_id !== null) {
-            return (float) ($shippingByBusiness[$voucher->business_id] ?? 0.0);
-        }
-
-        if ($voucher->is_event) {
-            $sum = 0.0;
-            foreach ($shippingByBusiness as $bId => $fee) {
-                if ($voucher->isEligibleForBusiness((int) $bId)) {
-                    $sum += (float) $fee;
-                }
-            }
-
-            return $sum;
-        }
-
-        return (float) array_sum($shippingByBusiness);
+        return $this->eligibleSums($voucher, [], $shippingByBusiness)['eligible_shipping'];
     }
 
     /**

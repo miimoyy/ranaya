@@ -63,7 +63,7 @@
                     @if (config('payment.sandbox_enabled'))
                         <option value="sandbox" @selected($paymentMethod === 'sandbox')>RANAYA Pay (Sandbox)</option>
                     @endif
-                    <option value="transfer" @selected($paymentMethod === 'transfer')>Transfer manual</option>
+                    <option value="transfer" @selected($paymentMethod === 'transfer')>Transfer manual (pesanan lama)</option>
                     <option value="cod" @selected($paymentMethod === 'cod')>COD</option>
                 </select>
             </div>
@@ -93,7 +93,10 @@
                             $livePart = $order->orderBusinesses
                                 ->where('status', '!=', 'cancelled')
                                 ->first(fn ($p) => filled($p->tracking_location) || $p->status === 'shipped');
-                            $needsPay = config('payment.sandbox_enabled') && $order->payment_method === 'sandbox' && ! $order->isPaid() && $order->status !== 'cancelled';
+                            // FR-39: pesanan prabayar (termasuk transfer lama) dibayar via simulasi gateway.
+                            $needsPay = config('payment.sandbox_enabled') && in_array($order->payment_method, ['sandbox', 'transfer'], true) && ! $order->isPaid() && $order->status !== 'cancelled' && ! $order->isPaymentDeadlinePassed();
+                            $paymentBadge = $order->payment_status === 'waiting_verification' ? 'Belum dibayar — bayar via simulasi gateway' : $order->paymentStatusLabel();
+                            $methodLabel = $order->payment_method === 'transfer' && ! $order->isPaid() ? 'Simulasi Gateway' : $order->paymentLabel();
                         @endphp
                         <article class="card reveal group overflow-hidden border border-line bg-white transition duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-elevated">
                             {{-- Top Bar --}}
@@ -110,7 +113,7 @@
                                 <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
                                     <span>{{ $order->created_at->translatedFormat('d M Y, H:i') }}</span>
                                     <span aria-hidden="true">·</span>
-                                    <x-badge :tone="$order->paymentStatusColor()">{{ $order->paymentStatusLabel() }}</x-badge>
+                                    <x-badge :tone="$order->paymentStatusColor()">{{ $paymentBadge }}</x-badge>
                                 </div>
                             </div>
 
@@ -140,7 +143,7 @@
                                                 @endif
                                             </a>
                                             <p class="mt-1 text-xs text-muted">
-                                                {{ $order->items->sum('quantity') }} pcs · {{ $order->paymentLabel() }} · {{ $order->deliveryLabel() }}
+                                                {{ $order->items->sum('quantity') }} pcs · {{ $methodLabel }} · {{ $order->deliveryLabel() }}
                                             </p>
                                         </div>
                                     </div>
@@ -148,13 +151,9 @@
                                     <div class="flex flex-row items-center justify-between border-t border-line pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
                                         <div class="text-left sm:text-right">
                                             <p class="text-[11px] text-muted">Total Pembayaran</p>
-                                            <p class="font-serif text-2xl text-forest">{{ rupiah($order->total) }}</p>
+                                            {{-- FR-41: pesanan batal tampilkan total sebenarnya, bukan Rp0 hasil rekalkulasi. --}}
+                                            <p class="font-serif text-2xl text-forest">{{ rupiah($order->displayTotal()) }}</p>
                                         </div>
-                                        @if ($order->payment_proof || $order->orderBusinesses->contains(fn ($part) => filled($part->payment_proof)))
-                                            <span class="mt-1 inline-flex items-center gap-1 rounded-full bg-sage/60 px-2.5 py-0.5 text-[11px] font-medium text-forest">
-                                                <x-icon name="paperclip" class="h-3 w-3" /> Bukti terunggah
-                                            </span>
-                                        @endif
                                     </div>
                                 </div>
 
@@ -201,8 +200,8 @@
                                 </div>
                                 <div class="flex items-center gap-2">
                                     @if ($needsPay)
-                                        <a href="{{ route('orders.sandbox', $order) }}" class="btn-primary px-3.5 py-1.5 text-xs">
-                                            <x-icon name="credit-card" class="h-3.5 w-3.5" /> Bayar Sekarang
+                                        <a href="{{ route('orders.gateway-simulation', $order) }}" class="btn-primary px-3.5 py-1.5 text-xs">
+                                            <x-icon name="credit-card" class="h-3.5 w-3.5" /> Bayar via Simulasi Gateway
                                         </a>
                                     @endif
                                     <a href="{{ route('orders.show', $order) }}" class="btn-outline px-3.5 py-1.5 text-xs">

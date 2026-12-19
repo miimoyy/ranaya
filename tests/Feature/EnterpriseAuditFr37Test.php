@@ -33,20 +33,55 @@ class EnterpriseAuditFr37Test extends TestCase
         $productA = Product::factory()->create(['business_id' => $businessA->id, 'price' => 50000, 'stock' => 5]);
         $productB = Product::factory()->create(['business_id' => $businessB->id, 'price' => 30000, 'stock' => 5]);
 
-        $this->actingAs($customer)->post(route('cart.store', $productA), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('checkout.store'), [
+        // FR-39: jalur refund uang nyata hanya tersisa pada pesanan transfer
+        // lama. Fixture dibangun langsung di DB sebagai pesanan lama yang
+        // kedua bagiannya sudah lunas nyata (bukti terisi, bukan simulasi) —
+        // checkout baru selalu ternormalisasi menjadi simulasi gateway.
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'code' => 'RNY-K1K2-LEGACY',
+            'source' => Order::SOURCE_CATALOG,
+            'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'paid_at' => now()->subHour(),
             'delivery_method' => 'pickup',
-        ])->assertRedirect();
+            'total' => 80000,
+        ]);
 
-        $order = Order::query()->firstOrFail();
-        $partA = $order->orderBusinesses()->where('business_id', $businessA->id)->firstOrFail();
-        $partB = $order->orderBusinesses()->where('business_id', $businessB->id)->firstOrFail();
+        foreach ([[$businessA, $productA, 50000], [$businessB, $productB, 30000]] as [$business, $product, $amount]) {
+            OrderItem::create([
+                'order_id' => $order->id,
+                'business_id' => $business->id,
+                'product_id' => $product->id,
+                'name' => $product->name,
+                'quantity' => 1,
+                'price' => $amount,
+                'subtotal' => $amount,
+            ]);
+            $product->decrement('stock');
+        }
 
-        $partA->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        $partB->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        $order->update(['payment_status' => Order::PAYMENT_PAID]);
+        $partA = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $businessA->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti-a.jpg',
+            'paid_via_simulation' => false,
+        ]);
+        $partB = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $businessB->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti-b.jpg',
+            'paid_via_simulation' => false,
+        ]);
+
+        $this->assertFalse($partA->isSimulationPaid());
+        $this->assertFalse($partB->isSimulationPaid());
 
         // Cycle 1: Business A cancels its paid part -> only Business A has refund obligation (50,000)
         $this->actingAs($businessA->user)->patch(route('umkm.orders.status', $order), [
@@ -388,10 +423,21 @@ class EnterpriseAuditFr37Test extends TestCase
             'payment_proof' => 'payment-proofs/late.jpg',
         ]);
 
-        // Post-deadline confirmation must be rejected
-        $this->actingAs($businessB->user)
-            ->patch(route('umkm.orders.payment.confirm', $order))
-            ->assertSessionHasErrors('payment');
+        // FR-39: konfirmasi pembayaran oleh UMKM sudah dihapus. Upaya
+        // membayar bagian yang sudah lewat deadline via simulasi gateway
+        // tidak boleh menghidupkan bagian itu — bagian kedaluwarsa
+        // dibatalkan dan pesanan lunas sebagian tetap berjalan.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('umkm.orders.payment.confirm'));
+
+        $this->actingAs($customer)
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
+            ])
+            ->assertRedirect(route('orders.show', $order));
+
+        $this->assertNotSame(OrderBusiness::PAYMENT_PAID, $partB->fresh()->payment_status);
+        $this->assertFalse((bool) $partB->fresh()->paid_via_simulation);
 
         $this->artisan('orders:expire-unpaid')->assertSuccessful();
 
@@ -633,17 +679,27 @@ class EnterpriseAuditFr37Test extends TestCase
         $this->actingAs($business->user)->get(route('chat.index'))->assertOk();
         $this->actingAs($business->user)->get(route('chat.show', $conversation))->assertOk();
 
-        // #24 Sandbox active by default, NOT checked default on checkout/demand, and NO real store QRIS rendered
+        // #24 FR-39: simulasi gateway adalah metode prabayar utama (terpilih
+        // secara default) dengan bahasa simulasi gateway, transfer manual
+        // tidak ditawarkan, dan QRIS toko asli tidak pernah dirender.
         $this->assertTrue((bool) config('payment.sandbox_enabled'));
         $this->actingAs($customer)->post(route('cart.store', $product), [
             'variant_id' => $variant->id,
             'quantity' => 1,
         ]);
-        $this->actingAs($customer)
+        $checkoutHtml = $this->actingAs($customer)
             ->get(route('checkout.index'))
             ->assertOk()
-            ->assertSee('Mode demo — tanpa pembayaran asli')
-            ->assertSee("payment: 'transfer'", false);
+            ->assertSee('RANAYA Pay (Simulasi Gateway — Demo)')
+            ->assertSee('Simulasi gateway — bukan dana asli')
+            ->assertDontSee('value="transfer"', false)
+            ->assertDontSee('Mode demo — tanpa pembayaran asli')
+            ->getContent();
+
+        // FR-42: tidak ada radio pembayaran terpilih secara default —
+        // simulasi berlabel demo tetapi pembeli memilih sendiri.
+        $this->assertDoesNotMatchRegularExpression('/name="payment_method" value="sandbox"[^>]*\bchecked\b/', $checkoutHtml);
+        $this->assertDoesNotMatchRegularExpression('/name="payment_method" value="cod"[^>]*\bchecked\b/', $checkoutHtml);
 
         $this->actingAs($customer)->post(route('checkout.store'), [
             'payment_method' => 'sandbox',

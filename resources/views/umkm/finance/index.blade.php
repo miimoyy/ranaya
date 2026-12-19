@@ -2,7 +2,7 @@
 
 @section('title', 'Keuangan')
 @section('heading', 'Keuangan')
-@section('subheading', 'Omzet dari pesanan selesai dan catatan pemasukan/pengeluaran.')
+@section('subheading', 'Omzet dari bagian pesanan lunas & tidak dibatalkan (pembayaran simulasi tidak masuk pendapatan nyata) dan catatan pemasukan/pengeluaran.')
 
 @section('content')
     @php
@@ -26,7 +26,7 @@
     @endphp
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat-card label="Omzet bulan ini" :value="rupiah($summary['revenue'])" icon="banknote" tone="forest" hint="Dari pesanan selesai" />
+        <x-stat-card label="Omzet bulan ini" :value="rupiah($summary['revenue'])" icon="banknote" tone="forest" hint="Dari bagian pesanan lunas & tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata" />
         <x-stat-card label="Pemasukan lain" :value="rupiah($summary['other_income'])" icon="plus" tone="sage" hint="Catatan manual" />
         <x-stat-card label="Pengeluaran" :value="rupiah($summary['expense'])" icon="trending-down" tone="amber" />
         <x-stat-card label="Laba" :value="rupiah($summary['profit'])" icon="trending-up" :tone="$summary['profit'] >= 0 ? 'forest' : 'amber'" hint="Omzet + pemasukan − pengeluaran" />
@@ -37,7 +37,7 @@
             <div class="dash-header-bar">
                 <div>
                     <h2 class="font-serif text-xl text-forest">6 bulan terakhir</h2>
-                    <p class="text-xs text-muted">Omzet dari pesanan selesai dibanding pengeluaran manual.</p>
+                    <p class="text-xs text-muted">Omzet dari bagian pesanan lunas &amp; tidak dibatalkan dibanding pengeluaran manual; pembayaran simulasi tidak masuk pendapatan nyata.</p>
                 </div>
                 <span class="badge-forest">Grafik Arus Kas</span>
             </div>
@@ -71,7 +71,7 @@
 
                 <div>
                     <label for="amount" class="label">Jumlah (Rp)</label>
-                    <input id="amount" name="amount" type="number" min="1" step="500" value="{{ old('amount') }}" class="input" placeholder="0" required>
+                    <input id="amount" name="amount" type="number" min="1" step="1" inputmode="numeric" value="{{ old('amount') }}" class="input" placeholder="0" required>
                     @error('amount')<p class="error-text">{{ $message }}</p>@enderror
                 </div>
 
@@ -88,7 +88,7 @@
                 </div>
 
                 <button type="submit" class="btn-primary w-full">Simpan transaksi</button>
-                <p class="text-xs leading-relaxed text-muted">Omzet penjualan RANAYA sudah dihitung otomatis dari pesanan selesai &amp; lunas. Catat di sini hanya pemasukan di luar RANAYA (penjualan offline/bazar) atau pengeluaran operasional.</p>
+                <p class="text-xs leading-relaxed text-muted">Omzet penjualan RANAYA sudah dihitung otomatis dari bagian pesanan lunas &amp; tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata. Catat di sini hanya pemasukan di luar RANAYA (penjualan offline/bazar) atau pengeluaran operasional.</p>
             </form>
         </section>
     </div>
@@ -111,7 +111,7 @@
 
         @if ($transactions->isEmpty())
             <div class="p-5">
-                <p class="text-sm text-muted">Belum ada transaksi manual. Omzet dari pesanan selesai tetap dihitung otomatis.</p>
+                <p class="text-sm text-muted">Belum ada transaksi manual. Omzet dari bagian pesanan lunas &amp; tidak dibatalkan tetap dihitung otomatis; pembayaran simulasi tidak masuk pendapatan nyata.</p>
             </div>
         @else
             <div class="overflow-x-auto">

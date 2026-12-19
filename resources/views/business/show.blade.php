@@ -41,6 +41,14 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    @if (! $frozen && ! auth()->check())
+                        <a href="{{ route('login') }}" class="btn-outline px-4 py-2 text-xs">
+                            <x-icon name="heart" class="h-3.5 w-3.5" /> Ikuti toko
+                        </a>
+                        <a href="{{ route('login') }}" class="btn-outline px-4 py-2 text-xs">
+                            <x-icon name="message-square" class="h-3.5 w-3.5" /> Chat toko
+                        </a>
+                    @endif
                     @if (! $frozen && auth()->check() && auth()->user()->isCustomer())
                         <form method="POST" action="{{ route('businesses.follow', $business) }}">
                             @csrf

@@ -22,6 +22,8 @@
                 budget: {{ (float) old('max_budget', 0) }},
                 categoryId: @js((string) old('category_id', '')),
                 categoryCounts: @js($categoryUmkmCounts),
+                cityCategoryCounts: @js($cityCategoryCounts ?? []),
+                city: @js(old('city', $defaultCity ?? 'Bogor')),
                 totalUmkm: {{ (int) $marketStats['active_umkm_count'] }},
                 items: @js(old('items', [['name' => '', 'quantity' => 50, 'unit' => 'pcs', 'notes' => '']])),
                 totalQty() {
@@ -29,6 +31,10 @@
                     return sum > 0 ? sum : (Number(this.qty) || 0);
                 },
                 matchingUmkmCount() {
+                    if (this.categoryId && this.city && this.city !== '__other') {
+                        const key = this.categoryId + '|' + this.city.trim().toLowerCase().replace(/^kota\s+/, '');
+                        return this.cityCategoryCounts[key] ?? 0;
+                    }
                     if (this.categoryId && this.categoryCounts[this.categoryId] !== undefined) {
                         return this.categoryCounts[this.categoryId];
                     }
@@ -65,20 +71,17 @@
                     </div>
                     <div>
                         <label for="city" class="label">Kota tujuan</label>
-                        <input id="city" name="city" type="text" list="bogor-cities" value="{{ old('city', 'Bogor') }}" class="input" required>
-                        <datalist id="bogor-cities">
-                            <option value="Bogor">
-                            <option value="Bogor Tengah">
-                            <option value="Bogor Barat">
-                            <option value="Bogor Timur">
-                            <option value="Bogor Utara">
-                            <option value="Bogor Selatan">
-                            <option value="Tanah Sareal">
-                            <option value="Cibinong">
-                            <option value="Sentul">
-                            <option value="Depok">
-                        </datalist>
-                        <p class="hint">Bogor &amp; kecamatan sekitar dicocokkan otomatis dengan UMKM terdekat.</p>
+                        <select id="city" name="city" x-model="city" class="input" required>
+                            @foreach ($cities as $cityOption)
+                                <option value="{{ $cityOption }}" @selected(old('city', $defaultCity) === $cityOption)>{{ $cityOption }}</option>
+                            @endforeach
+                            <option value="__other" @selected(old('city') === '__other')>Kota lain…</option>
+                        </select>
+                        <div x-show="city === '__other'" x-cloak class="mt-2">
+                            <input id="city_custom" name="city_custom" type="text" value="{{ old('city_custom') }}" class="input" placeholder="Nama kota tujuan Anda">
+                            @error('city_custom')<p class="error-text">{{ $message }}</p>@enderror
+                        </div>
+                        <p class="hint">Permintaan dicocokkan ke UMKM di kota pilihan ini. Kota awal mengikuti alamat utama Anda — ubah bila pengadaan ditujukan ke kota lain.</p>
                         @error('city')<p class="error-text">{{ $message }}</p>@enderror
                     </div>
                 </div>
@@ -163,7 +166,7 @@
 
                     <dl class="mt-3 space-y-2 rounded-xl border border-forest/20 bg-white px-3.5 py-3 text-xs">
                         <div class="flex justify-between gap-2">
-                            <dt class="text-muted">UMKM sesuai kategori:</dt>
+                            <dt class="text-muted">UMKM sesuai kategori &amp; kota:</dt>
                             <dd class="font-bold text-forest"><span x-text="matchingUmkmCount()">{{ $marketStats['active_umkm_count'] }}</span> UMKM</dd>
                         </div>
                         <div x-show="budget > 0 && totalQty() > 0" x-cloak class="flex justify-between gap-2 border-t border-line pt-2">

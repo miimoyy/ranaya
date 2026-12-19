@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderBusiness;
 use App\Models\OrderDispute;
 use App\Notifications\SystemNotification;
 use App\Services\OrderService;
@@ -61,9 +62,16 @@ class DisputeController extends Controller
             abort_unless($lockedDispute->isOpen(), 422, 'Sengketa sudah diselesaikan.');
 
             $createdRealRefund = false;
-            $isSandbox = (bool) $lockedDispute->order?->isSandbox();
+            // FR-39: simulasi ditentukan per bagian (pesanan lama bisa
+            // campuran bagian lunas nyata + bagian dibayar simulasi).
+            $isSandbox = (bool) $lockedDispute->orderBusiness?->isSimulationPaid();
+            $wasPaid = $lockedDispute->orderBusiness?->payment_status === OrderBusiness::PAYMENT_PAID;
 
             if ($lockedDispute->order && $lockedDispute->orderBusiness) {
+                // FR-39: untuk pesanan simulasi gateway, refundDisputedPart
+                // membatalkan bagian tanpa refund_due uang nyata (restock
+                // hanya bila UMKM menandai barang kembali). Bagian yang
+                // belum dibayar (termasuk COD) dibatalkan biasa.
                 $createdRealRefund = $orders->refundDisputedPart(
                     $lockedDispute->order,
                     $lockedDispute->orderBusiness,
@@ -72,7 +80,7 @@ class DisputeController extends Controller
             }
 
             $lockedDispute->update([
-                'status' => $createdRealRefund || $isSandbox
+                'status' => $createdRealRefund || ($isSandbox && $wasPaid)
                     ? OrderDispute::STATUS_RESOLVED_REFUND
                     : OrderDispute::STATUS_CLOSED,
                 'open_lock_key' => null,
@@ -81,11 +89,11 @@ class DisputeController extends Controller
                 'resolved_at' => now(),
             ]);
 
-            return [$lockedDispute, $createdRealRefund, $isSandbox];
+            return [$lockedDispute, $createdRealRefund, $isSandbox, $wasPaid];
         });
 
         /** @var OrderDispute $lockedDispute */
-        [$lockedDispute, $createdRealRefund, $isSandbox] = $result;
+        [$lockedDispute, $createdRealRefund, $isSandbox, $wasPaid] = $result;
 
         if ($createdRealRefund) {
             $lockedDispute->customer?->notify(new SystemNotification(
@@ -109,11 +117,29 @@ class DisputeController extends Controller
             return back()->with('success', 'Sengketa diselesaikan dengan pengembalian dana (refund).');
         }
 
-        $title = $isSandbox
-            ? 'Sengketa demo '.$lockedDispute->order?->code.' selesai'
-            : 'Pesanan '.$lockedDispute->order?->code.' dibatalkan';
+        if ($isSandbox && $wasPaid) {
+            // FR-39: penyelesaian refund pesanan simulasi gateway adalah
+            // refund simulasi — status selesai tanpa kewajiban transfer.
+            $lockedDispute->customer?->notify(new SystemNotification(
+                'Refund simulasi pesanan '.$lockedDispute->order?->code.' selesai',
+                'Refund simulasi — tidak ada dana yang ditransfer. Pembayaran simulasi gateway pada bagian pesanan ini dinyatakan kembali dan bagian pesanan dibatalkan. '.$validated['admin_note'],
+                route('refunds.index'),
+                'check-circle-2',
+            ));
+
+            $lockedDispute->business?->user?->notify(new SystemNotification(
+                'Keputusan sengketa '.$lockedDispute->order?->code,
+                'Admin menyetujui refund simulasi. Refund simulasi — tidak ada dana yang ditransfer; Anda tidak perlu mentransfer apa pun. Bila barang kembali ke toko, tandai penerimaan retur agar stok dikembalikan. '.$validated['admin_note'],
+                route('umkm.orders.show', $lockedDispute->order),
+                'shield-alert',
+            ));
+
+            return back()->with('success', 'Sengketa diselesaikan dengan refund simulasi — tidak ada dana yang ditransfer.');
+        }
+
+        $title = 'Pesanan '.$lockedDispute->order?->code.' dibatalkan';
         $message = $isSandbox
-            ? 'Pesanan mode demo/sandbox dibatalkan tanpa pengembalian dana asli. '.$validated['admin_note']
+            ? 'Bagian pesanan simulasi dibatalkan sebelum pembayaran simulasi diterima; tidak ada dana yang ditransfer. '.$validated['admin_note']
             : 'Bagian pesanan dibatalkan tanpa pengembalian dana karena pembayaran belum diterima. '.$validated['admin_note'];
 
         $lockedDispute->customer?->notify(new SystemNotification(
@@ -130,9 +156,7 @@ class DisputeController extends Controller
             'shield-alert',
         ));
 
-        return back()->with('success', $isSandbox
-            ? 'Sengketa pesanan demo/sandbox diselesaikan tanpa refund uang nyata.'
-            : 'Bagian pesanan yang belum dibayar dibatalkan tanpa pengembalian dana.');
+        return back()->with('success', 'Bagian pesanan yang belum dibayar dibatalkan tanpa pengembalian dana.');
     }
 
     public function reject(Request $request, OrderDispute $dispute): RedirectResponse

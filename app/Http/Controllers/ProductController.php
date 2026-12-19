@@ -18,29 +18,43 @@ class ProductController extends Controller
 
         $product->load(['images', 'business.category', 'category', 'activeVariants']);
 
-        $related = Product::query()
-            ->with(['business', 'primaryImage', 'variants'])
-            ->where('category_id', $product->category_id)
-            ->whereKeyNot($product->id)
-            ->where('status', Product::STATUS_ACTIVE)
-            ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
-            ->take(4)
-            ->get();
-
+        // "Produk lain" = produk lain dari toko yang sama.
         $otherProducts = Product::query()
-            ->with(['primaryImage', 'variants'])
+            ->with(['business', 'primaryImage', 'variants'])
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
             ->where('business_id', $product->business_id)
             ->whereKeyNot($product->id)
             ->where('status', Product::STATUS_ACTIVE)
+            ->latest()
+            ->take(4)
+            ->get();
+
+        // "Produk serupa" = kategori sama dari toko LAIN, agar tidak duplikat
+        // dengan rail "Produk lain" di atas.
+        $related = Product::query()
+            ->with(['business', 'primaryImage', 'variants'])
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
+            ->where('category_id', $product->category_id)
+            ->where('business_id', '!=', $product->business_id)
+            ->whereKeyNot($product->id)
+            ->whereNotIn('id', $otherProducts->pluck('id'))
+            ->where('status', Product::STATUS_ACTIVE)
+            ->whereHas('business', fn ($query) => $query->where('status', BusinessProfile::STATUS_APPROVED))
+            ->orderByDesc('sold_count')
+            ->orderByDesc(Review::query()->selectRaw('COALESCE(AVG(rating), 0)')->whereColumn('product_id', 'products.id'))
+            ->latest()
             ->take(4)
             ->get();
 
         $ratingFilter = $request->integer('ulasan_rating') ?: null;
         $withPhotoOnly = $request->boolean('ulasan_foto');
 
+        // Statistik & daftar ulasan produk hanya dari ulasan produk ini,
+        // bukan ulasan toko (product_id null / produk lain).
         $baseReviewsQuery = Review::query()
-            ->where('business_id', $product->business_id)
-            ->where(fn ($q) => $q->where('product_id', $product->id)->orWhereNull('product_id'));
+            ->where('product_id', $product->id);
 
         $allReviewsForStats = (clone $baseReviewsQuery)->get(['rating']);
         $starBreakdown = collect([5, 4, 3, 2, 1])->mapWithKeys(fn (int $star) => [
@@ -80,6 +94,9 @@ class ProductController extends Controller
             'related' => $related,
             'otherProducts' => $otherProducts,
             'reviews' => $reviews,
+            'productRatingAvg' => $allReviewsForStats->isNotEmpty()
+                ? round((float) $allReviewsForStats->avg('rating'), 2)
+                : 0.0,
             'reviewsTotal' => $allReviewsForStats->count(),
             'starBreakdown' => $starBreakdown,
             'ratingFilter' => $ratingFilter,

@@ -55,10 +55,38 @@ class OrderService
             return (float) min(50000, max($base, round(($base + ($distanceKm * $perKm)) / 500) * 500));
         }
 
+        // FR-39: tarif prabayar memakai kunci simulasi gateway ('sandbox');
+        // 'transfer' hanya untuk pemanggil/pesanan lama.
+        $feeKey = match ($paymentMethod) {
+            'cod' => 'cod',
+            'sandbox' => 'sandbox',
+            default => 'transfer',
+        };
+
         return (float) config(
-            'payment.shipping_fee.'.($paymentMethod === 'cod' ? 'cod' : 'transfer'),
+            'payment.shipping_fee.'.$feeKey,
             $paymentMethod === 'cod' ? 10000 : 15000,
         );
+    }
+
+    /**
+     * FR-39: pembayaran prabayar hanya via simulasi gateway. Metode lama
+     * 'transfer' dinormalisasi menjadi 'sandbox' (nilai internal simulasi
+     * gateway) agar pesanan baru tidak pernah lahir sebagai transfer manual.
+     */
+    public function normalizePaymentMethod(string $paymentMethod): string
+    {
+        return $paymentMethod === 'transfer' ? 'sandbox' : $paymentMethod;
+    }
+
+    private function prepaidPaymentDeadline(): \Illuminate\Support\Carbon
+    {
+        $hours = (int) config(
+            'payment.simulation_deadline_hours',
+            config('payment.transfer_deadline_hours', 24),
+        );
+
+        return now()->addHours(max(1, $hours));
     }
 
     /**
@@ -66,6 +94,8 @@ class OrderService
      */
     public function createFromCart(User $customer, array $data): Order
     {
+        $data['payment_method'] = $this->normalizePaymentMethod((string) $data['payment_method']);
+
         $items = $this->cart->items(true);
 
         if ($items->isEmpty()) {
@@ -107,8 +137,8 @@ class OrderService
                 ->get()
                 ->keyBy('id');
 
-            $paymentDeadlineAt = in_array($data['payment_method'], ['transfer', 'sandbox'], true)
-                ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
+            $paymentDeadlineAt = $data['payment_method'] === 'sandbox'
+                ? $this->prepaidPaymentDeadline()
                 : null;
 
             $order = Order::create([
@@ -140,6 +170,15 @@ class OrderService
                             && (! $bundle->partnerBusiness->isApproved() || $bundle->partnerBusiness->is_on_holiday))) {
                         throw ValidationException::withMessages([
                             'cart' => 'Paket bundling sudah tidak tersedia atau salah satu toko sedang libur.',
+                        ]);
+                    }
+
+                    // Pertahanan terakhir di pembuatan pesanan: bundel aktif
+                    // yang komposisinya berubah (produk terhapus permanen)
+                    // ditolak, bukan dijual sebagian pada harga lama.
+                    if (! $bundle->compositionIntact()) {
+                        throw ValidationException::withMessages([
+                            'cart' => "Paket {$bundle->name} sudah tidak tersedia karena isi paket berubah. Hapus paket dari keranjang lalu coba lagi.",
                         ]);
                     }
 
@@ -204,14 +243,18 @@ class OrderService
                         ]);
                     }
 
-                    $bundleTotal = (float) $bundle->bundle_price * $qtyBundles;
+                    // FR-40: alokasi harga bundel dalam rupiah bulat; baris
+                    // terakhir menyerap sisa pembulatan agar subtotal per
+                    // bagian, total bagian, dan total pesanan rekonsiliasi
+                    // persis seperti yang ditampilkan (tanpa sen pecahan).
+                    $bundleTotal = round((float) $bundle->bundle_price * $qtyBundles, 0);
                     $allocated = 0.0;
                     $lastIndex = count($lines) - 1;
 
                     foreach ($lines as $index => $line) {
                         $lineSubtotal = $index === $lastIndex
-                            ? round($bundleTotal - $allocated, 2)
-                            : round($bundleTotal * ($line['line_normal'] / $normalTotal), 2);
+                            ? round($bundleTotal - $allocated, 0)
+                            : round($bundleTotal * ($line['line_normal'] / $normalTotal), 0);
                         $allocated += $lineSubtotal;
 
                         /** @var Product $constituent */
@@ -282,7 +325,7 @@ class OrderService
                 }
 
                 $unitPrice = (float) ($variant ? $variant->price : $product->price);
-                $subtotal = $unitPrice * $item['quantity'];
+                $subtotal = round($unitPrice * $item['quantity'], 0);
                 $itemsSubtotal += $subtotal;
                 $businessSubtotals[$product->business_id] = ($businessSubtotals[$product->business_id] ?? 0) + $subtotal;
                 $businessesById[$product->business_id] = $product->business;
@@ -334,25 +377,12 @@ class OrderService
                 $eligibleSum = 0.0;
                 $eligibleShipping = 0.0;
 
-                if ($lockedVoucher?->business_id !== null) {
-                    $bId = (int) $lockedVoucher->business_id;
-                    $eligibleSum = (float) ($businessSubtotals[$bId] ?? 0);
-                    $eligibleShipping = (float) ($shippingByBusiness[$bId] ?? 0);
-                    if (array_key_exists($bId, $businessesById)) {
-                        $eligibleBusinessIds = [$bId];
-                    }
-                } elseif ($lockedVoucher?->is_event) {
-                    foreach ($businessSubtotals as $bId => $sub) {
-                        if ($lockedVoucher->isEligibleForBusiness((int) $bId)) {
-                            $eligibleSum += (float) $sub;
-                            $eligibleShipping += (float) ($shippingByBusiness[$bId] ?? 0);
-                            $eligibleBusinessIds[] = (int) $bId;
-                        }
-                    }
-                } elseif ($lockedVoucher !== null) {
-                    $eligibleSum = $itemsSubtotal;
-                    $eligibleShipping = $shippingTotal;
-                    $eligibleBusinessIds = array_map('intval', array_keys($businessesById));
+                if ($lockedVoucher !== null) {
+                    // Satu sumber kebenaran basis eligible (sama dengan pratinjau checkout).
+                    $eligible = $this->cart->eligibleSums($lockedVoucher, $businessSubtotals, $shippingByBusiness);
+                    $eligibleSum = $eligible['eligible_subtotal'];
+                    $eligibleShipping = $eligible['eligible_shipping'];
+                    $eligibleBusinessIds = $eligible['eligible_business_ids'];
                 }
 
                 if ($lockedVoucher
@@ -370,46 +400,39 @@ class OrderService
 
             $platformFeeTotal = 0.0;
             $isFreeShippingVoucher = $appliedVoucher?->type === Voucher::TYPE_FREE_SHIPPING;
-            $eligibleBaseSum = 0.0;
 
-            foreach ($eligibleBusinessIds as $eId) {
-                $eligibleBaseSum += $isFreeShippingVoucher
-                    ? (float) ($shippingByBusiness[$eId] ?? 0)
-                    : ((float) ($businessSubtotals[$eId] ?? 0) + (float) ($shippingByBusiness[$eId] ?? 0));
+            $partBases = [];
+            foreach ($businessesById as $businessId => $business) {
+                $partBases[(int) $businessId] = $isFreeShippingVoucher
+                    ? (float) ($shippingByBusiness[$businessId] ?? 0)
+                    : ((float) ($businessSubtotals[$businessId] ?? 0) + (float) ($shippingByBusiness[$businessId] ?? 0));
             }
 
-            $allocatedDiscount = 0.0;
-            $lastEligibleId = $eligibleBusinessIds !== [] ? end($eligibleBusinessIds) : null;
+            $partDiscounts = $this->allocatePartDiscounts($discountAmount, $eligibleBusinessIds, $partBases);
 
             foreach ($businessesById as $businessId => $business) {
                 $shippingFee = (float) ($shippingByBusiness[$businessId] ?? 0);
                 $partProductTotal = (float) ($businessSubtotals[$businessId] ?? 0);
                 $partGross = $partProductTotal + $shippingFee;
 
-                $partDiscount = 0.0;
-                if ($discountAmount > 0 && in_array((int) $businessId, $eligibleBusinessIds, true)) {
-                    if (count($eligibleBusinessIds) === 1 || (int) $businessId === $lastEligibleId) {
-                        $partDiscount = round(max(0.0, $discountAmount - $allocatedDiscount), 2);
-                    } elseif ($eligibleBaseSum > 0) {
-                        $partBase = $isFreeShippingVoucher ? $shippingFee : $partGross;
-                        $partDiscount = round($discountAmount * ($partBase / $eligibleBaseSum), 2);
-                    }
-                    $allocatedDiscount += $partDiscount;
-                }
+                $partDiscount = (float) ($partDiscounts[(int) $businessId] ?? 0.0);
 
                 $partProductDiscount = $isFreeShippingVoucher ? 0.0 : min($partProductTotal, $partDiscount);
                 $commissionBase = max(0.0, $partProductTotal - $partProductDiscount);
-                $platformFee = round($commissionBase * ($feePercent / 100), 2);
-                $sellerNet = max(0.0, ($partGross - $partDiscount) - $platformFee);
+                $platformFee = round($commissionBase * ($feePercent / 100), 0);
+                $sellerNet = round(max(0.0, ($partGross - $partDiscount) - $platformFee), 0);
 
                 OrderBusiness::create([
                     'order_id' => $order->id,
                     'business_id' => $businessId,
                     'status' => Order::STATUS_PENDING,
-                    'payment_provider' => $business->payment_provider,
-                    'payment_account_number' => $business->payment_account_number,
-                    'payment_account_holder' => $business->payment_account_holder,
-                    'payment_qris_image' => $business->payment_qris_image,
+                    // FR-39: instruksi bayar lama (rekening/QRIS tujuan) tidak
+                    // lagi dipakai alur checkout — snapshot hanya untuk metode
+                    // transfer lama, yang kini tidak pernah lahir dari sini.
+                    'payment_provider' => $data['payment_method'] === 'transfer' ? $business->payment_provider : null,
+                    'payment_account_number' => $data['payment_method'] === 'transfer' ? $business->payment_account_number : null,
+                    'payment_account_holder' => $data['payment_method'] === 'transfer' ? $business->payment_account_holder : null,
+                    'payment_qris_image' => $data['payment_method'] === 'transfer' ? $business->payment_qris_image : null,
                     'shipping_fee' => $shippingFee,
                     'platform_fee' => $platformFee,
                     'platform_fee_percent' => $feePercent,
@@ -420,7 +443,10 @@ class OrderService
                 $platformFeeTotal += $platformFee;
             }
 
-            $grandTotal = max(0, ($itemsSubtotal + $shippingTotal) - $discountAmount);
+            $itemsSubtotal = round($itemsSubtotal, 0);
+            $shippingTotal = round($shippingTotal, 0);
+            $discountAmount = round($discountAmount, 0);
+            $grandTotal = round(max(0, ($itemsSubtotal + $shippingTotal) - $discountAmount), 0);
 
             $order->update([
                 'voucher_id' => $appliedVoucher?->id,
@@ -441,6 +467,8 @@ class OrderService
      */
     public function createFromOffer(User $customer, DemandRequest $demandRequest, DemandOffer $offer, array $data, ?UserAddress $addressModel = null): Order
     {
+        $data['payment_method'] = $this->normalizePaymentMethod((string) $data['payment_method']);
+
         return DB::transaction(function () use ($customer, $demandRequest, $offer, $data, $addressModel): Order {
             $lockedRequest = DemandRequest::query()->lockForUpdate()->findOrFail($demandRequest->id);
 
@@ -481,7 +509,7 @@ class OrderService
             $shippingFee = $this->shippingFeeFor($data['payment_method'], $data['delivery_method'], $offerBusiness, $addressModel);
             $offerPrice = (float) $lockedOffer->price;
             $feePercent = PlatformSetting::platformFeePercent();
-            $platformFee = round($offerPrice * ($feePercent / 100), 2);
+            $platformFee = round($offerPrice * ($feePercent / 100), 0);
             $sellerNet = max(0, ($offerPrice + $shippingFee) - $platformFee);
 
             $order = Order::create([
@@ -494,8 +522,8 @@ class OrderService
                 'payment_method' => $data['payment_method'],
                 'is_sandbox' => $data['payment_method'] === 'sandbox',
                 'payment_status' => Order::PAYMENT_UNPAID,
-                'payment_deadline_at' => in_array($data['payment_method'], ['transfer', 'sandbox'], true)
-                    ? now()->addHours((int) config('payment.transfer_deadline_hours', 24))
+                'payment_deadline_at' => $data['payment_method'] === 'sandbox'
+                    ? $this->prepaidPaymentDeadline()
                     : null,
                 'delivery_method' => $data['delivery_method'],
                 'shipping_address' => $data['delivery_method'] === 'delivery' ? ($data['shipping_address'] ?? null) : null,
@@ -519,10 +547,11 @@ class OrderService
                 'order_id' => $order->id,
                 'business_id' => $lockedOffer->business_id,
                 'status' => Order::STATUS_PENDING,
-                'payment_provider' => $offerBusiness->payment_provider,
-                'payment_account_number' => $offerBusiness->payment_account_number,
-                'payment_account_holder' => $offerBusiness->payment_account_holder,
-                'payment_qris_image' => $offerBusiness->payment_qris_image,
+                // FR-39: lihat catatan snapshot di createFromCart.
+                'payment_provider' => $data['payment_method'] === 'transfer' ? $offerBusiness->payment_provider : null,
+                'payment_account_number' => $data['payment_method'] === 'transfer' ? $offerBusiness->payment_account_number : null,
+                'payment_account_holder' => $data['payment_method'] === 'transfer' ? $offerBusiness->payment_account_holder : null,
+                'payment_qris_image' => $data['payment_method'] === 'transfer' ? $offerBusiness->payment_qris_image : null,
                 'shipping_fee' => $shippingFee,
                 'platform_fee' => $platformFee,
                 'platform_fee_percent' => $feePercent,
@@ -542,14 +571,31 @@ class OrderService
         });
     }
 
-    public function processSandboxPayment(Order $order, string $channel): void
+    /**
+     * FR-39: selesaikan pembayaran prabayar lewat simulasi gateway.
+     *
+     * Berlaku untuk pesanan simulasi gateway ('sandbox') dan pesanan lama
+     * transfer manual yang belum lunas — termasuk bagian berstatus
+     * waiting_verification/rejected karena bukti lama. Semua bagian aktif
+     * yang belum lunas langsung menjadi paid per OrderBusiness; pesanan
+     * lama yang dibayar di sini metode pembayarannya diperbarui menjadi
+     * simulasi gateway ('sandbox', is_sandbox = true). Pesanan yang sudah
+     * lunas penuh tidak diubah sama sekali. Kolom bukti lama tidak dihapus.
+     *
+     * @return array{order: Order, newly_paid_part_ids: array<int, int>}
+     */
+    public function processGatewaySimulationPayment(Order $order, string $channel = 'qris'): array
     {
-        abort_unless((bool) config('payment.sandbox_enabled', false), 404, 'Pembayaran sandbox tidak tersedia.');
+        abort_unless((bool) config('payment.sandbox_enabled', false), 404, 'Simulasi gateway tidak tersedia.');
 
-        DB::transaction(function () use ($order, $channel): void {
+        return DB::transaction(function () use ($order, $channel): array {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
-            abort_unless($lockedOrder->payment_method === 'sandbox', 422, 'Metode pembayaran bukan RANAYA Pay (Sandbox).');
+            abort_unless(
+                in_array($lockedOrder->payment_method, ['sandbox', 'transfer'], true),
+                422,
+                'Metode pembayaran pesanan ini bukan prabayar simulasi gateway.',
+            );
             abort_if(in_array($lockedOrder->status, [Order::STATUS_CANCELLED, Order::STATUS_COMPLETED], true), 422, 'Pesanan sudah selesai atau dibatalkan.');
 
             if ($lockedOrder->payment_deadline_at !== null && $lockedOrder->payment_deadline_at->isPast()) {
@@ -562,6 +608,10 @@ class OrderService
                 ->lockForUpdate()
                 ->get();
 
+            abort_if($parts->isEmpty(), 422, 'Pesanan ini tidak memiliki bagian aktif yang dapat dibayar.');
+
+            $newlyPaidPartIds = [];
+
             foreach ($parts as $part) {
                 if ($part->payment_status === OrderBusiness::PAYMENT_PAID) {
                     continue;
@@ -569,17 +619,41 @@ class OrderService
 
                 $part->update([
                     'payment_status' => OrderBusiness::PAYMENT_PAID,
+                    'paid_via_simulation' => true,
                     'escrow_status' => OrderBusiness::ESCROW_NONE,
                 ]);
+                $newlyPaidPartIds[] = (int) $part->id;
+            }
+
+            if ($newlyPaidPartIds === []) {
+                // Sudah lunas penuh (mis. pesanan transfer lama yang sudah
+                // terkonfirmasi): jangan ubah metode/referensi apa pun.
+                return ['order' => $lockedOrder->fresh('orderBusinesses'), 'newly_paid_part_ids' => []];
             }
 
             $lockedOrder->update([
-                'payment_status' => Order::PAYMENT_PAID,
+                'payment_method' => 'sandbox',
+                'is_sandbox' => true,
                 'sandbox_channel' => $channel,
-                'sandbox_reference' => 'SBX-'.now()->format('ymdHis').'-'.Str::upper(Str::random(4)),
-                'paid_at' => now(),
+                'sandbox_reference' => 'SIM-'.now()->format('ymdHis').'-'.Str::upper(Str::random(4)),
+                'paid_at' => $lockedOrder->paid_at ?? now(),
             ]);
+
+            $this->syncPaymentStatus($lockedOrder->fresh('orderBusinesses'));
+
+            return [
+                'order' => $lockedOrder->fresh('orderBusinesses.business'),
+                'newly_paid_part_ids' => $newlyPaidPartIds,
+            ];
         });
+    }
+
+    /**
+     * Alias kompatibilitas untuk pemanggil lama.
+     */
+    public function processSandboxPayment(Order $order, string $channel): void
+    {
+        $this->processGatewaySimulationPayment($order, $channel);
     }
 
     /**
@@ -610,7 +684,7 @@ class OrderService
                 && in_array($lockedOrder->payment_method, ['transfer', 'sandbox'], true)
                 && $part->payment_status !== OrderBusiness::PAYMENT_PAID) {
                 throw ValidationException::withMessages([
-                    'status' => 'Pembayaran bagian ini belum terkonfirmasi. Konfirmasi pembayaran dulu sebelum memproses.',
+                    'status' => 'Pembayaran bagian ini belum lunas. Pembeli harus menyelesaikan pembayaran via simulasi gateway dulu sebelum pesanan diproses.',
                 ]);
             }
 
@@ -669,12 +743,12 @@ class OrderService
             if ($status === Order::STATUS_CANCELLED) {
                 $this->restockCancelledPart($lockedOrder, $part);
 
-                if ($wasPaid && $paidRefundAmount > 0 && ! $lockedOrder->isSandbox()) {
+                if ($wasPaid && $paidRefundAmount > 0 && ! $part->isSimulationPaid()) {
                     $part->update([
                         'refund_due' => (float) $part->refund_due + $paidRefundAmount,
                         'refund_status' => Order::REFUND_PENDING,
                     ]);
-                } elseif ($wasPaid && $lockedOrder->isSandbox()) {
+                } elseif ($wasPaid && $part->isSimulationPaid()) {
                     $part->update([
                         'escrow_status' => OrderBusiness::ESCROW_REFUNDED,
                     ]);
@@ -842,7 +916,9 @@ class OrderService
             $lockedPart = $lockedOrder->orderBusinesses()->whereKey($part->id)->lockForUpdate()->firstOrFail();
 
             $isPaid = $lockedPart->payment_status === OrderBusiness::PAYMENT_PAID;
-            $isSandbox = $lockedOrder->isSandbox();
+            // FR-39: keputusan refund uang nyata vs simulasi per bagian,
+            // bukan per pesanan (pesanan lama bisa campuran lunas nyata + simulasi).
+            $isSandbox = $lockedPart->isSimulationPaid();
             $createdRealRefund = false;
 
             if ($isPaid && ! $isSandbox) {
@@ -1002,62 +1078,6 @@ class OrderService
                 'note' => 'Pembatalan pesanan '.$order->code,
             ]);
         }
-    }
-
-    public function confirmPartPayment(Order $order, BusinessProfile $business): void
-    {
-        $this->updatePartPayment($order, $business, OrderBusiness::PAYMENT_PAID);
-    }
-
-    public function rejectPartPayment(Order $order, BusinessProfile $business): void
-    {
-        $this->updatePartPayment($order, $business, OrderBusiness::PAYMENT_REJECTED);
-    }
-
-    private function updatePartPayment(Order $order, BusinessProfile $business, string $status): void
-    {
-        DB::transaction(function () use ($order, $business, $status): void {
-            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
-            $part = $lockedOrder->orderBusinesses()
-                ->where('business_id', $business->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($part->status === Order::STATUS_CANCELLED) {
-                throw ValidationException::withMessages([
-                    'payment' => 'Bagian pesanan ini sudah dibatalkan.',
-                ]);
-            }
-
-            if ($status === OrderBusiness::PAYMENT_PAID
-                && $lockedOrder->payment_deadline_at !== null
-                && $lockedOrder->payment_deadline_at->isPast()) {
-                throw ValidationException::withMessages([
-                    'payment' => 'Batas waktu pembayaran sudah lewat. Pembayaran tidak dapat dikonfirmasi.',
-                ]);
-            }
-
-            if ($part->payment_status !== OrderBusiness::PAYMENT_WAITING) {
-                throw ValidationException::withMessages([
-                    'payment' => 'Status pembayaran bagian ini tidak bisa diubah.',
-                ]);
-            }
-
-            if ($status === OrderBusiness::PAYMENT_REJECTED && $part->payment_proof) {
-                Storage::disk('local')->delete($part->payment_proof);
-                Storage::disk('public')->delete($part->payment_proof);
-            }
-
-            $attributes = ['payment_status' => $status];
-
-            if ($status === OrderBusiness::PAYMENT_REJECTED) {
-                $attributes['payment_proof'] = null;
-            }
-
-            $part->update($attributes);
-
-            $this->syncPaymentStatus($lockedOrder->fresh('orderBusinesses'));
-        });
     }
 
     public function syncPaymentStatus(Order $order): void
@@ -1346,16 +1366,16 @@ class OrderService
                 $prevGross = $activeEligibleGross + ($cancelledEligible ? $cancelledGross : 0.0);
 
                 if ($prevGross > 0 && $cancelledEligible) {
-                    $discount = round($discount * ($activeEligibleGross / $prevGross), 2);
+                    $discount = round($discount * ($activeEligibleGross / $prevGross), 0);
                 }
             }
         }
 
-        $discount = min($discount, $itemsTotal + $shippingTotal);
+        $discount = round(min($discount, $itemsTotal + $shippingTotal), 0);
 
         $order->update([
             'discount_amount' => $discount,
-            'total' => max(0, ($itemsTotal + $shippingTotal) - $discount),
+            'total' => round(max(0, ($itemsTotal + $shippingTotal) - $discount), 0),
         ]);
 
         // S2: Sync per-part platform_fee, seller_net_amount, and order.platform_fee_total
@@ -1363,15 +1383,34 @@ class OrderService
         $isFreeShipping = $freshOrder->voucher?->type === Voucher::TYPE_FREE_SHIPPING;
         $platformFeeTotal = 0.0;
 
-        foreach ($freshOrder->orderBusinesses->where('status', '!=', Order::STATUS_CANCELLED) as $part) {
+        $activeParts = $freshOrder->orderBusinesses
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->sortBy('id')
+            ->values();
+
+        $partBases = [];
+        foreach ($activeParts as $part) {
+            $partProductTotal = (float) $freshOrder->items->where('business_id', $part->business_id)->sum('subtotal');
+            $partBases[(int) $part->business_id] = $isFreeShipping
+                ? (float) $part->shipping_fee
+                : ($partProductTotal + (float) $part->shipping_fee);
+        }
+
+        $eligibleIds = $freshOrder->voucher !== null
+            ? $this->cart->eligibleBusinessIds($freshOrder->voucher, $activeParts->pluck('business_id')->all())
+            : $activeParts->pluck('business_id')->map(fn ($id): int => (int) $id)->all();
+
+        $partDiscounts = $this->allocatePartDiscounts($discount, $eligibleIds, $partBases);
+
+        foreach ($activeParts as $part) {
             $partProductTotal = (float) $freshOrder->items->where('business_id', $part->business_id)->sum('subtotal');
             $partGross = $partProductTotal + (float) $part->shipping_fee;
-            $partDiscount = $freshOrder->discountForPart($part);
+            $partDiscount = (float) ($partDiscounts[(int) $part->business_id] ?? 0.0);
             $partProductDiscount = $isFreeShipping ? 0.0 : min($partProductTotal, $partDiscount);
             $commissionBase = max(0.0, $partProductTotal - $partProductDiscount);
             $feePercent = (float) $part->platform_fee_percent;
-            $platformFee = round($commissionBase * ($feePercent / 100), 2);
-            $sellerNet = max(0.0, ($partGross - $partDiscount) - $platformFee);
+            $platformFee = round($commissionBase * ($feePercent / 100), 0);
+            $sellerNet = round(max(0.0, ($partGross - $partDiscount) - $platformFee), 0);
 
             $part->update([
                 'platform_fee' => $platformFee,
@@ -1382,6 +1421,83 @@ class OrderService
         }
 
         $freshOrder->update(['platform_fee_total' => $platformFeeTotal]);
+    }
+
+    /**
+     * Alokasi diskon pesanan ke bagian-bagian eligible secara proporsional
+     * terhadap basis masing-masing bagian (ongkir saja untuk voucher
+     * gratis ongkir, subtotal produk + ongkir untuk voucher lain).
+     *
+     * Setiap bagian dibulatkan ke rupiah bulat; sisa pembulatan dibebankan
+     * ke bagian eligible terakhir sehingga jumlah diskon per bagian
+     * persis sama dengan total diskon pesanan (tidak ada selisih Rp1/sen
+     * antara jumlah total per bagian dan total pesanan). Urutan bagian
+     * mengikuti urutan $partBases (urutan pembuatan bagian / id bagian).
+     *
+     * @param  array<int, int>  $eligibleBusinessIds
+     * @param  array<int, float>  $partBases  business_id => basis alokasi
+     * @return array<int, float> business_id => diskon bagian
+     */
+    private function allocatePartDiscounts(float $discountAmount, array $eligibleBusinessIds, array $partBases): array
+    {
+        $allocations = [];
+        foreach ($partBases as $businessId => $base) {
+            $allocations[(int) $businessId] = 0.0;
+        }
+
+        $discountAmount = round($discountAmount, 0);
+
+        if ($discountAmount <= 0 || $partBases === []) {
+            return $allocations;
+        }
+
+        $eligibleOrdered = array_values(array_filter(
+            array_map('intval', array_keys($partBases)),
+            fn (int $id): bool => in_array($id, array_map('intval', $eligibleBusinessIds), true),
+        ));
+
+        if ($eligibleOrdered === []) {
+            return $allocations;
+        }
+
+        $eligibleBaseSum = 0.0;
+        foreach ($eligibleOrdered as $bId) {
+            $eligibleBaseSum += (float) $partBases[$bId];
+        }
+
+        if ($eligibleBaseSum <= 0) {
+            return $allocations;
+        }
+
+        $allocated = 0.0;
+        $lastEligibleId = end($eligibleOrdered);
+
+        foreach ($eligibleOrdered as $bId) {
+            if ($bId === $lastEligibleId) {
+                $allocations[$bId] = round($discountAmount - $allocated, 0);
+            } else {
+                $allocations[$bId] = round($discountAmount * ((float) $partBases[$bId] / $eligibleBaseSum), 0);
+                $allocated += $allocations[$bId];
+            }
+        }
+
+        if ($allocations[$lastEligibleId] < 0) {
+            $excess = round(-$allocations[$lastEligibleId], 0);
+            $allocations[$lastEligibleId] = 0.0;
+
+            $largestId = null;
+            foreach ($eligibleOrdered as $bId) {
+                if ($bId !== $lastEligibleId && ($largestId === null || $allocations[$bId] > $allocations[$largestId])) {
+                    $largestId = $bId;
+                }
+            }
+
+            if ($largestId !== null) {
+                $allocations[$largestId] = round(max(0.0, $allocations[$largestId] - $excess), 0);
+            }
+        }
+
+        return $allocations;
     }
 
     private function generateCode(): string

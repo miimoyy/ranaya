@@ -63,10 +63,8 @@ class ProductReviewController extends Controller
 
         $product->business->syncCachedMetrics();
 
-        $productAvg = Review::query()->where('product_id', $product->id)->avg('rating');
-        $product->update([
-            'rating_avg' => $productAvg !== null ? round((float) $productAvg, 2) : (float) $product->business->fresh()->rating_avg,
-        ]);
+        // Rating produk hanya dari ulasan produk ini; tanpa ulasan produk = 0.
+        $product->syncCachedRating();
 
         $product->business->user?->notify(new SystemNotification(
             'Ulasan produk '.$product->name.' ('.$validated['rating'].'★)',

@@ -9,8 +9,9 @@
         $variants = $product->activeVariants;
         $firstVariant = $variants->first(fn ($variant) => $variant->stock > 0) ?? $variants->first();
         $discountPercent = $product->discountPercent();
-        $ratingAvg = (float) ($product->rating_avg ?: $product->business->rating_avg ?: ($product->business->averageRating() ?? 0));
-        $reviewsCount = (int) ($reviewsTotal ?: ($product->business->reviews_count ?: $product->business->reviewsCount()));
+        // Rating produk hanya dari ulasan produk ini (dihitung controller).
+        $ratingAvg = (float) ($productRatingAvg ?? 0);
+        $reviewsCount = (int) ($reviewsTotal ?? 0);
     @endphp
 
     <div class="container-page py-8 sm:py-10">
@@ -83,14 +84,16 @@
 
                     <h1 class="mt-3 font-serif text-3xl leading-tight text-forest sm:text-4xl">{{ $product->name }}</h1>
 
-                    @if ($reviewsCount > 0)
-                        <div class="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-muted">
+                    <div class="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-muted">
+                        @if ($reviewsCount > 0)
                             <a href="#ulasan-pembeli" class="inline-flex items-center gap-1 font-semibold text-charcoal hover:text-forest">
                                 <x-icon name="star" class="h-3.5 w-3.5 text-amber" />
                                 {{ number_format($ratingAvg, 1, ',', '.') }} ({{ $reviewsCount }} ulasan &amp; komentar)
                             </a>
-                        </div>
-                    @endif
+                        @else
+                            <a href="#ulasan-pembeli" class="inline-flex items-center gap-1 hover:text-forest">Belum ada ulasan untuk produk ini</a>
+                        @endif
+                    </div>
 
                     <div class="mt-5 flex flex-wrap items-end gap-3 border-y border-line py-4">
                         <div>
@@ -248,11 +251,16 @@
                 <div class="mt-6 grid gap-8 lg:grid-cols-[18rem_1fr]">
                     <div class="space-y-4 rounded-2xl border border-line bg-ivory/70 p-5 h-fit">
                         <div>
-                            <p class="font-serif text-4xl text-forest">{{ $reviewsCount > 0 ? number_format($ratingAvg, 1, ',', '.') : '—' }}</p>
-                            <div class="mt-1 flex items-center gap-2">
-                                <x-stars :rating="$ratingAvg" class="h-4 w-4" />
-                                <span class="text-xs text-muted">{{ $reviewsTotal }} ulasan</span>
-                            </div>
+                            @if ($reviewsCount > 0)
+                                <p class="font-serif text-4xl text-forest">{{ number_format($ratingAvg, 1, ',', '.') }}</p>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <x-stars :rating="$ratingAvg" class="h-4 w-4" />
+                                    <span class="text-xs text-muted">{{ $reviewsTotal }} ulasan produk ini</span>
+                                </div>
+                            @else
+                                <p class="font-serif text-2xl text-forest">Belum ada ulasan</p>
+                                <p class="mt-1 text-xs text-muted">Produk ini belum memiliki ulasan pembeli.</p>
+                            @endif
                         </div>
 
                         <div class="space-y-1.5">

@@ -279,8 +279,13 @@ function initProgressBars() {
     });
 }
 
+function hasSelectedFile(root = document) {
+    return Array.from(root.querySelectorAll('input[type="file"]'))
+        .some((input) => input.files && input.files.length > 0);
+}
+
 function initCountdowns() {
-    const counters = document.querySelectorAll('[data-countdown]');
+    const counters = document.querySelectorAll('[data-countdown]:not([data-countdown-init="1"])');
 
     if (counters.length === 0) {
         return;
@@ -300,8 +305,10 @@ function initCountdowns() {
         if (remaining <= 0) {
             element.textContent = 'Waktu habis';
 
-            // Hanya muat ulang sekali jika countdown baru saja habis saat halaman sedang dibuka
-            if (element.dataset.wasActive === '1' && element.dataset.expired !== '1') {
+            // Hanya muat ulang sekali jika countdown baru saja habis saat halaman sedang dibuka.
+            // FR-38 0a: jangan muat ulang saat pembeli sudah memilih file bukti —
+            // reload akan menghapus pilihan file; server menolak unggahan lewat batas waktu.
+            if (element.dataset.wasActive === '1' && element.dataset.expired !== '1' && !hasSelectedFile()) {
                 element.dataset.expired = '1';
                 window.setTimeout(() => window.location.reload(), 1200);
             }
@@ -322,6 +329,9 @@ function initCountdowns() {
     };
 
     counters.forEach((element) => {
+        // FR-38 0a: hitung mundur hanya memperbarui teks span-nya sendiri dan
+        // interval tidak boleh menumpuk setiap kali panel realtime di-swap.
+        element.dataset.countdownInit = '1';
         update(element);
         window.setInterval(() => update(element), 1000);
     });
@@ -333,6 +343,15 @@ function initPaymentPolling() {
     if (!container || container.dataset.pollActive !== '1') {
         return;
     }
+
+    // FR-38 0a: Blade menulis flag boolean sebagai '1'/'0', sedangkan JSON
+    // status-pembayaran mengembalikan true/false yang di bawah dinormalisasi
+    // menjadi 'true'/'false'. Tanpa normalisasi ini snapshot awal tidak pernah
+    // sama dengan hasil polling pertama, sehingga halaman reload tiap 5 detik
+    // dan pilihan file bukti transfer pembeli selalu terhapus.
+    const normalizeFlag = (value) => (value === '1' || value === 'true' ? 'true' : 'false');
+    container.dataset.currentCanCancel = normalizeFlag(container.dataset.currentCanCancel);
+    container.dataset.currentCanDownloadReceipt = normalizeFlag(container.dataset.currentCanDownloadReceipt);
 
     const snapshot = () => JSON.stringify({
         status: container.dataset.currentStatus,
@@ -369,7 +388,11 @@ function initPaymentPolling() {
             container.dataset.currentCanDownloadReceipt = String(Boolean(data.can_download_receipt));
 
             if (snapshot() !== initial) {
-                if (document.querySelector('[data-keep-open-on-poll="1"]')) {
+                // FR-38 0a: jangan reload selama pembeli sedang mengisi form —
+                // file bukti yang sudah dipilih (atau panel komplain/ulasan yang
+                // terbuka) akan hilang. Polling berikutnya akan reload setelah
+                // form dikirim atau file dibatalkan.
+                if (document.querySelector('[data-keep-open-on-poll="1"]') || hasSelectedFile()) {
                     return;
                 }
                 window.location.reload();
@@ -434,6 +457,11 @@ async function applyRealtimeSwap(url, targetSelector, focusId = null) {
                 return;
             }
             if (focusId && current.querySelector(`#${CSS.escape(focusId)}`)) {
+                return;
+            }
+            // FR-38 0a: mengganti innerHTML region yang memuat input file akan
+            // menghapus file yang sudah dipilih pengguna — lewati swap itu.
+            if (hasSelectedFile(current)) {
                 return;
             }
             current.innerHTML = incoming.innerHTML;

@@ -85,7 +85,9 @@ desktop.ini
 
 # Dokumen internal & agen AI tambahan
 !/README.md
-/docs/
+/docs/*
+!/docs/screenshots/
+!/docs/screenshots/*.jpg
 /*.docx
 /*.pptx
 /*.xlsx

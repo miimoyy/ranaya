@@ -30,8 +30,9 @@
                         <dd class="mt-1 font-medium text-charcoal">{{ $order->deliveryLabel() }}</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-muted">Total</dt>
-                        <dd class="mt-1 font-semibold text-forest">{{ rupiah($order->total) }}</dd>
+                        {{-- FR-41b: pesanan batal menampilkan total sebelum batal. --}}
+                        <dt class="text-xs text-muted">{{ $order->status === 'cancelled' ? 'Total sebelum dibatalkan' : 'Total' }}</dt>
+                        <dd class="mt-1 font-semibold text-forest">{{ rupiah($order->displayTotal()) }}</dd>
                     </div>
                 </dl>
 
@@ -97,7 +98,7 @@
                             </div>
                             @if ((float) $part->platform_fee > 0)
                                 <div class="flex justify-between gap-3 text-xs text-muted">
-                                    <dt>Potongan komisi platform ({{ number_format((float) ($part->platform_fee_percent ?? 5), 1, ',', '.') }}%)</dt>
+                                    <dt>Potongan komisi platform ({{ number_format(app(\App\Services\InsightService::class)->partFeePercent($part), 1, ',', '.') }}%)</dt>
                                     <dd>−{{ rupiah($part->platform_fee) }}</dd>
                                 </div>
                                 <div class="flex justify-between gap-3 text-xs text-forest">
@@ -130,6 +131,30 @@
                             <a href="{{ route('orders.proof.show', [$order, $part]) }}" target="_blank" rel="noopener" class="btn-outline"><x-icon name="eye" class="h-4 w-4" /> Lihat bukti transfer {{ $part->business->name }}</a>
                         </div>
                     @endif
+                    {{-- FR-38 0b: status sengketa & kewajiban refund per bagian --}}
+                    @php $partDisputes = $order->disputes->where('order_business_id', $part->id); @endphp
+                    @if ($partDisputes->isNotEmpty() || (float) $part->refund_due > 0 || (float) $part->refunded_amount > 0)
+                        <div class="border-t border-line/70 bg-amber/5 px-5 py-3 text-xs">
+                            <p class="font-semibold text-forest">Sengketa &amp; refund bagian ini</p>
+                            @foreach ($partDisputes as $dispute)
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    <span class="text-charcoal/85">{{ $dispute->reasonLabel() }}</span>
+                                    <x-badge :tone="$dispute->statusColor()">{{ $dispute->statusLabel() }}</x-badge>
+                                    @if ($dispute->refund_amount)
+                                        <span class="text-muted">Nominal refund: {{ rupiah($dispute->refund_amount) }}</span>
+                                    @endif
+                                    @if ($dispute->isOpen())
+                                        <a href="{{ route('admin.disputes.index', ['q' => $order->code, 'status' => 'open']) }}" class="font-semibold text-amber-700 hover:underline">Putuskan di Sengketa &amp; Refund</a>
+                                    @endif
+                                </div>
+                            @endforeach
+                            @if ((float) $part->refund_due > 0 && $part->refund_status === \App\Models\Order::REFUND_PENDING)
+                                <p class="mt-2 font-medium text-red-600">Menunggu refund dari {{ $part->business->name }}: {{ rupiah($part->refund_due) }}</p>
+                            @elseif ((float) $part->refunded_amount > 0 && $part->refund_status === \App\Models\Order::REFUND_REFUNDED)
+                                <p class="mt-2 font-medium text-forest">Refund selesai: {{ rupiah($part->refunded_amount) }}@if ($part->refund_reference) (Ref: <span class="font-mono">{{ $part->refund_reference }}</span>)@endif</p>
+                            @endif
+                        </div>
+                    @endif
                 </section>
             @endforeach
         </div>
@@ -142,16 +167,30 @@
             @endphp
             <div class="card p-5">
                 <h2 class="font-serif text-lg text-forest">Ringkasan finansial</h2>
+                @php
+                    // FR-41b: pesanan batal penuh diringkas dari nilai asli
+                    // sebelum batal (displayTotal), bukan total tersimpan Rp 0.
+                    $orderCancelled = $order->status === 'cancelled';
+                    $summaryShipping = (float) $order->orderBusinesses->sum('shipping_fee');
+                @endphp
                 <dl class="mt-3 space-y-1.5 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-muted">Subtotal aktif</dt><dd class="font-medium text-charcoal">{{ rupiah($activeSubtotal) }}</dd></div>
-                    @if ($cancelledSubtotal > 0)
-                        <div class="flex justify-between gap-3 text-xs text-red-600"><dt>Dibatalkan</dt><dd class="line-through">{{ rupiah($cancelledSubtotal) }}</dd></div>
+                    @if ($orderCancelled)
+                        <div class="flex justify-between gap-3"><dt class="text-muted">Subtotal produk</dt><dd class="font-medium text-charcoal">{{ rupiah($activeSubtotal + $cancelledSubtotal) }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-muted">Ongkos kirim</dt><dd class="font-medium text-charcoal">{{ $summaryShipping > 0 ? rupiah($summaryShipping) : 'Gratis' }}</dd></div>
+                    @else
+                        <div class="flex justify-between gap-3"><dt class="text-muted">Subtotal aktif</dt><dd class="font-medium text-charcoal">{{ rupiah($activeSubtotal) }}</dd></div>
+                        @if ($cancelledSubtotal > 0)
+                            <div class="flex justify-between gap-3 text-xs text-red-600"><dt>Dibatalkan</dt><dd class="line-through">{{ rupiah($cancelledSubtotal) }}</dd></div>
+                        @endif
                     @endif
                     @if ((float) $order->discount_amount > 0)
                         <div class="flex justify-between gap-3 text-forest"><dt>Voucher ({{ $order->voucher_code }})</dt><dd>−{{ rupiah($order->discount_amount) }}</dd></div>
                     @endif
-                    <div class="flex justify-between gap-3"><dt class="text-muted">Total akhir</dt><dd class="font-semibold text-forest">{{ rupiah($order->total) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-muted">{{ $orderCancelled ? 'Total sebelum dibatalkan' : 'Total akhir' }}</dt><dd class="font-semibold text-forest">{{ rupiah($order->displayTotal()) }}</dd></div>
                 </dl>
+                @if ($orderCancelled)
+                    <p class="mt-2 text-[11px] leading-relaxed text-muted">Pesanan dibatalkan — nilai di atas adalah total pesanan sebelum dibatalkan.</p>
+                @endif
                 @if ($order->payment_method === 'sandbox' && $order->sandbox_reference)
                     <p class="mt-3 rounded-lg bg-ivory px-3 py-2 text-xs text-muted">Sandbox {{ strtoupper((string) $order->sandbox_channel) }} · <span class="font-mono">{{ $order->sandbox_reference }}</span></p>
                 @endif

@@ -29,28 +29,12 @@ class DashboardController extends Controller
             ->filter(fn (DemandRequest $demand): bool => normalize_city($demand->city) === $city)
             ->count();
 
-        $paidMonthParts = $business->orderParts()
-            ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
-            ->whereHas('order', fn ($q) => $q->where('is_sandbox', false)->where('payment_method', '!=', 'sandbox'))
-            ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-            ->where('updated_at', '>=', now()->startOfMonth())
-            ->get();
-
-        $monthPlatformFee = 0.0;
-        $monthNetRevenue = 0.0;
-
-        foreach ($paidMonthParts as $paidPart) {
-            if (! $paidPart->order) {
-                continue;
-            }
-            $fee = (float) $paidPart->platform_fee;
-            $net = (float) $paidPart->seller_net_amount > 0
-                ? (float) $paidPart->seller_net_amount
-                : max(0.0, $paidPart->order->payableSubtotalForPart($paidPart) - $fee);
-            $monthPlatformFee += $fee;
-            $monthNetRevenue += $net;
-        }
+        // Hak bersih & biaya platform bulan ini memakai definisi pendapatan
+        // yang sama dengan omzet (InsightService): bagian lunas.
+        $monthStart = now()->startOfMonth();
+        $monthEnd = now()->endOfMonth();
+        $monthPlatformFee = $insights->platformFeeBetween($business, $monthStart, $monthEnd);
+        $monthNetRevenue = $insights->netRevenueBetween($business, $monthStart, $monthEnd);
 
         $tasks = [
             'pendingOrders' => $business->orderParts()->where('status', Order::STATUS_PENDING)->count(),
@@ -68,7 +52,7 @@ class DashboardController extends Controller
                 ->where('business_id', $business->id)
                 ->where('status', OrderDispute::STATUS_OPEN)
                 ->count(),
-            'unrepliedReviews' => $business->reviews()->whereNull('seller_reply')->count(),
+            'unrepliedReviews' => $business->storeReviewsQuery()->whereNull('seller_reply')->count(),
             'platformFeePercent' => PlatformSetting::platformFeePercent(),
             'monthPlatformFee' => $monthPlatformFee,
             'monthNetRevenue' => $monthNetRevenue,

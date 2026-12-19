@@ -133,6 +133,8 @@
         <x-stat-card label="Omzet bulan ini" :value="rupiah($data['revenue']['month'])" icon="trending-up" tone="amber" />
         <x-stat-card label="Pesanan aktif" :value="$data['pendingOrders']" icon="package" hint="Menunggu atau diproses" />
     </div>
+    {{-- FR-41: jelaskan pengecualian simulasi agar omzet Rp0 di samping pesanan simulasi lunas tidak terlihat salah. --}}
+    <p class="mt-3 text-xs text-muted">Omzet dihitung dari bagian pesanan lunas &amp; tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata.</p>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <section class="dash-panel overflow-hidden">

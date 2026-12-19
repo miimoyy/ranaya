@@ -184,7 +184,9 @@ class FrontendAuditFixesTest extends TestCase
             ->get(route('demands.show', $demand))
             ->assertOk()
             ->assertSee('Tidak dapat dipilih')
-            ->assertSee('RANAYA Pay (Sandbox)');
+            ->assertSee('RANAYA Pay (Simulasi Gateway — Demo)')
+            ->assertSee('Simulasi gateway — bukan dana asli')
+            ->assertDontSee('RANAYA Pay (Sandbox)');
 
         $this->actingAs($customer)
             ->post(route('demands.select', [$demand, $onTimeOffer]), [
@@ -568,7 +570,7 @@ class FrontendAuditFixesTest extends TestCase
         $this->assertSame(2, app(CartService::class)->count());
     }
 
-    public function test_sandbox_qris_image_chat_product_context_and_realtime_tracking(): void
+    public function test_gateway_simulation_page_chat_product_context_and_realtime_tracking(): void
     {
         $customer = User::factory()->create();
         $category = Category::factory()->create();
@@ -610,7 +612,8 @@ class FrontendAuditFixesTest extends TestCase
             ->assertSee('Produk ditanyakan')
             ->assertSee('Keripik Talas Premium');
 
-        // Create delivery sandbox order & check uploaded QRIS image shows on Sandbox page
+        // Create delivery sandbox order & check the FR-39 gateway simulation
+        // page (per-UMKM breakdown, pay/cancel actions, no store QRIS image)
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
         $this->actingAs($customer)->post(route('checkout.store'), [
             'payment_method' => 'sandbox',
@@ -621,10 +624,16 @@ class FrontendAuditFixesTest extends TestCase
         $order = Order::query()->latest('id')->firstOrFail();
 
         $this->actingAs($customer)
-            ->get(route('orders.sandbox', $order))
+            ->get(route('orders.gateway-simulation', $order))
             ->assertOk()
-            ->assertSee('QRIS Demo @techcomfest')
-            ->assertSee('https://www.instagram.com/techcomfest/')
+            ->assertSee('RANAYA Pay (Simulasi Gateway — Demo)')
+            ->assertSee('Simulasi Payment Gateway')
+            ->assertSee('Rincian tagihan per UMKM')
+            ->assertSee($business->name)
+            ->assertSee('QRIS (Simulasi)')
+            ->assertSee('Bayar (Simulasi)')
+            ->assertSee('Batalkan')
+            ->assertDontSee('QRIS Demo @techcomfest')
             ->assertDontSee('umkm-test-qris.png');
 
         $this->actingAs($customer)
@@ -710,17 +719,40 @@ class FrontendAuditFixesTest extends TestCase
             'stock' => 10,
         ]);
 
-        // 1. Customer pays for an order via Transfer
-        $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('checkout.store'), [
+        // 1. FR-39: refund uang nyata memakai pesanan transfer lama yang
+        // dibangun langsung di DB (lunas nyata, bukti terisi, bukan
+        // simulasi) — checkout baru selalu menjadi simulasi gateway.
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'code' => 'RNY-REFUND-LEGACY',
+            'source' => Order::SOURCE_CATALOG,
+            'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'paid_at' => now()->subHour(),
             'delivery_method' => 'pickup',
-        ])->assertRedirect();
-
-        $order = Order::query()->latest('id')->firstOrFail();
-        $part = $order->orderBusinesses()->firstOrFail();
-        $part->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        $order->update(['payment_status' => Order::PAYMENT_PAID]);
+            'total' => 75000,
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 1,
+            'price' => 75000,
+            'subtotal' => 75000,
+        ]);
+        $product->decrement('stock');
+        $part = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $business->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti.jpg',
+            'paid_via_simulation' => false,
+        ]);
+        $this->assertFalse($part->isSimulationPaid());
 
         $this->actingAs($business->user)->patch(route('umkm.orders.status', $order), [
             'status' => Order::STATUS_PROCESSING,
@@ -849,17 +881,39 @@ class FrontendAuditFixesTest extends TestCase
         $this->assertSame('Diskon Revisi', $shopVoucher->fresh()->name);
 
         // 5. UMKM can mark direct refund transferred + damaged item dispute does NOT restock damaged goods
+        // FR-39: jalur refund uang nyata memakai pesanan transfer lama di DB.
         $customer = User::factory()->create();
-        $this->actingAs($customer)->post(route('cart.store', $productB), ['quantity' => 1]);
-        $this->actingAs($customer)->post(route('checkout.store'), [
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'code' => 'RNY-DIRECT-REFUND-LEGACY',
+            'source' => Order::SOURCE_CATALOG,
+            'status' => Order::STATUS_PENDING,
             'payment_method' => 'transfer',
+            'is_sandbox' => false,
+            'payment_status' => Order::PAYMENT_PAID,
+            'paid_at' => now()->subHour(),
             'delivery_method' => 'pickup',
-        ])->assertRedirect();
-
-        $order = Order::query()->latest('id')->firstOrFail();
-        $partB = $order->orderBusinesses()->firstOrFail();
-        $partB->update(['payment_status' => OrderBusiness::PAYMENT_PAID]);
-        $order->update(['payment_status' => Order::PAYMENT_PAID]);
+            'total' => (float) $productB->price,
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'business_id' => $businessB->id,
+            'product_id' => $productB->id,
+            'name' => $productB->name,
+            'quantity' => 1,
+            'price' => (float) $productB->price,
+            'subtotal' => (float) $productB->price,
+        ]);
+        $productB->decrement('stock'); // 10 -> 9 seperti saat checkout
+        $partB = OrderBusiness::create([
+            'order_id' => $order->id,
+            'business_id' => $businessB->id,
+            'status' => Order::STATUS_PENDING,
+            'payment_status' => OrderBusiness::PAYMENT_PAID,
+            'payment_proof' => 'payment-proofs/bukti-b.jpg',
+            'paid_via_simulation' => false,
+        ]);
+        $this->assertFalse($partB->isSimulationPaid());
 
         $this->actingAs($businessB->user)->patch(route('umkm.orders.status', $order), ['status' => Order::STATUS_PROCESSING]);
 

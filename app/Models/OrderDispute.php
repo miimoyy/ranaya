@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\QueryException;
 
 class OrderDispute extends Model
 {
@@ -52,6 +53,28 @@ class OrderDispute extends Model
             'resolved_at' => 'datetime',
             'return_received_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Apakah QueryException ini pelanggaran unik kunci sengketa terbuka
+     * (open_lock_key) — satu-satunya QueryException yang boleh dipetakan
+     * menjadi pesan "komplain masih aktif". Error database lain (FK, tabel
+     * hilang, dsb.) harus diteruskan sebagai error, bukan ditelan.
+     */
+    public static function isOpenLockUniqueViolation(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+
+        if ($sqlState !== '23000') {
+            return false;
+        }
+
+        // Pesan driver (errorInfo[2]), bukan pesan penuh QueryException yang
+        // menyertakan SQL INSERT-nya sendiri (SQL itu menyebut open_lock_key
+        // juga pada error integritas lain, mis. pelanggaran FK).
+        $driverMessage = (string) ($e->errorInfo[2] ?? $e->getMessage());
+
+        return str_contains($driverMessage, 'open_lock_key');
     }
 
     /**

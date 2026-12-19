@@ -12,6 +12,8 @@
             'amount' => $e['amount'],
             'first_item_name' => $e['first_item_name'],
             'order_status_label' => $e['order_status_label'],
+            'is_simulation' => $e['is_simulation'],
+            'payment_label' => $e['payment_label'],
         ])->values();
     @endphp
 
@@ -33,6 +35,9 @@
             ewalletProviders: ['GoPay', 'OVO', 'DANA', 'ShopeePay'],
             selectedItem() {
                 return this.eligible.find(i => Number(i.id) === Number(this.selectedPartId)) || null;
+            },
+            isSimulation() {
+                return !!this.selectedItem()?.is_simulation;
             },
             money(v) {
                 return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(v || 0));
@@ -66,7 +71,7 @@
                     </span>
                     <h1 class="mt-3 font-serif text-3xl text-white sm:text-4xl">Pusat Refund &amp; Komplain</h1>
                     <p class="mt-2.5 text-sm leading-relaxed text-ivory/80">
-                        Ajukan pengembalian dana untuk pesanan lunas yang bermasalah, tentukan rekening atau e-wallet tujuan, dan pantau proses peninjauan UMKM hingga transfer balik dari Admin RANAYA secara transparan.
+                        Ajukan refund untuk pesanan lunas yang bermasalah dan pantau peninjauan UMKM serta Admin RANAYA secara transparan. Pesanan yang dibayar melalui RANAYA Pay (Simulasi Gateway — Demo) diselesaikan sebagai refund simulasi — tidak ada dana yang ditransfer.
                     </p>
                 </div>
 
@@ -96,7 +101,7 @@
                         <x-icon name="check-circle-2" class="h-4 w-4 text-amber-300" />
                     </div>
                     <p class="mt-1.5 font-serif text-2xl text-white">{{ rupiah($stats['total_refunded_rp']) }}</p>
-                    <p class="mt-1 text-[11px] text-ivory/65">Sudah ditransfer selesai oleh Admin</p>
+                    <p class="mt-1 text-[11px] text-ivory/65">Pengembalian dana nyata yang sudah selesai (pesanan non-simulasi)</p>
                 </div>
 
                 <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
@@ -105,7 +110,7 @@
                         <x-icon name="clock" class="h-4 w-4 text-amber-300" />
                     </div>
                     <p class="mt-1.5 font-serif text-2xl text-amber-300">{{ rupiah($stats['pending_payout_rp']) }}</p>
-                    <p class="mt-1 text-[11px] text-ivory/65">Disetujui / batal lunas, menunggu transfer Admin</p>
+                    <p class="mt-1 text-[11px] text-ivory/65">Disetujui / batal lunas non-simulasi, menunggu pencairan</p>
                 </div>
 
                 <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
@@ -114,7 +119,7 @@
                         <x-icon name="shield-alert" class="h-4 w-4 text-amber-300" />
                     </div>
                     <p class="mt-1.5 font-serif text-2xl text-white">{{ $stats['open_cases_count'] }} Kasus</p>
-                    <p class="mt-1 text-[11px] text-ivory/65">{{ $stats['eligible_count'] }} pesanan lunas siap diajukan bila berkendala</p>
+                    <p class="mt-1 text-[11px] text-ivory/65">{{ $stats['eligible_count'] }} pesanan lunas siap diajukan · {{ $stats['simulation_refunded_count'] }} refund simulasi selesai</p>
                 </div>
             </div>
         </section>
@@ -154,7 +159,7 @@
                 <form method="POST" action="{{ route('refunds.store') }}" enctype="multipart/form-data" @submit="submitting = true" class="grid gap-6 p-6 lg:grid-cols-[1fr_22rem]">
                     @csrf
                     <input type="hidden" name="order_business_id" :value="selectedPartId">
-                    <input type="hidden" name="refund_method" :value="refundMethod">
+                    <input type="hidden" name="refund_method" :value="isSimulation() ? '' : refundMethod">
 
                     <div class="space-y-6">
                         {{-- Step 1: Select Paid Order Part --}}
@@ -185,7 +190,10 @@
                                             </div>
                                             <p class="mt-0.5 truncate text-xs font-semibold text-charcoal">{{ $item['first_item_name'] }}</p>
                                             <p class="truncate text-[11px] text-muted">{{ $item['business_name'] }} · {{ $item['items_count'] }} pcs</p>
-                                            <p class="mt-1 font-serif text-sm text-forest">{{ rupiah($item['amount']) }}</p>
+                                            @if ($item['is_simulation'])
+                                                <span class="mt-1 inline-block rounded-full bg-amber/20 px-2 py-0.5 text-[10px] font-bold text-amber-800">Simulasi Gateway</span>
+                                            @endif
+                                            <p class="mt-1 font-serif text-sm text-forest">{{ rupiah($item['amount']) }}@if ($item['is_simulation'])<span class="ml-1 text-[10px] font-sans font-medium text-muted">(nilai simulasi)</span>@endif</p>
                                         </div>
                                     </button>
                                 @endforeach
@@ -229,8 +237,16 @@
                             </div>
                         </div>
 
+                        {{-- Step 3 (simulasi): tidak ada tujuan pengembalian dana --}}
+                        <div class="border-t border-line pt-5" x-show="isSimulation()" x-cloak>
+                            <p class="text-sm font-bold text-forest">3. Penyelesaian Refund Simulasi</p>
+                            <div class="mt-3 rounded-2xl border border-amber/40 bg-amber/10 px-4 py-3 text-xs leading-relaxed text-charcoal">
+                                Pesanan ini dibayar melalui <strong>RANAYA Pay (Simulasi Gateway — Demo)</strong>. Bila pengajuan disetujui, penyelesaian berupa <strong>refund simulasi — tidak ada dana yang ditransfer</strong>, sehingga rekening/e-wallet tujuan tidak diperlukan.
+                            </div>
+                        </div>
+
                         {{-- Step 3: Refund Destination Account --}}
-                        <div class="border-t border-line pt-5">
+                        <div class="border-t border-line pt-5" x-show="!isSimulation()">
                             <p class="text-sm font-bold text-forest">3. Rekening / E-Wallet Tujuan Pengembalian Dana</p>
                             <p class="mt-1 text-xs text-muted">Dana yang disetujui akan dikirim oleh Admin RANAYA ke tujuan di bawah ini.</p>
 
@@ -252,17 +268,17 @@
                             <div class="mt-4 grid gap-3.5 sm:grid-cols-3">
                                 <div>
                                     <label for="refund_provider" class="label">Bank / E-Wallet</label>
-                                    <input id="refund_provider" name="refund_provider" type="text" x-model="refundProvider" class="input rounded-xl bg-ivory/40 focus:bg-white" required>
+                                    <input id="refund_provider" name="refund_provider" type="text" x-model="refundProvider" class="input rounded-xl bg-ivory/40 focus:bg-white" :required="!isSimulation()">
                                     @error('refund_provider')<p class="error-text">{{ $message }}</p>@enderror
                                 </div>
                                 <div>
                                     <label for="refund_account_number" class="label" x-text="refundMethod === 'ewallet' ? 'Nomor HP E-Wallet' : 'Nomor Rekening'"></label>
-                                    <input id="refund_account_number" name="refund_account_number" type="text" x-model="accountNumber" class="input rounded-xl bg-ivory/40 font-mono focus:bg-white" placeholder="Contoh: 8810123456" required>
+                                    <input id="refund_account_number" name="refund_account_number" type="text" x-model="accountNumber" class="input rounded-xl bg-ivory/40 font-mono focus:bg-white" placeholder="Contoh: 8810123456" :required="!isSimulation()">
                                     @error('refund_account_number')<p class="error-text">{{ $message }}</p>@enderror
                                 </div>
                                 <div>
                                     <label for="refund_account_holder" class="label">Nama Pemilik</label>
-                                    <input id="refund_account_holder" name="refund_account_holder" type="text" x-model="accountHolder" class="input rounded-xl bg-ivory/40 focus:bg-white" required>
+                                    <input id="refund_account_holder" name="refund_account_holder" type="text" x-model="accountHolder" class="input rounded-xl bg-ivory/40 focus:bg-white" :required="!isSimulation()">
                                     @error('refund_account_holder')<p class="error-text">{{ $message }}</p>@enderror
                                 </div>
                             </div>
@@ -277,12 +293,23 @@
                             <p class="mt-0.5 text-xs text-muted" x-text="selectedItem() ? selectedItem().business_name : ''"></p>
 
                             <div class="mt-4 rounded-2xl border border-forest/15 bg-white p-4">
-                                <p class="text-[11px] text-muted">Estimasi Dana Dikembalikan</p>
+                                <p class="text-[11px] text-muted" x-text="isSimulation() ? 'Nilai Refund Simulasi' : 'Estimasi Dana Dikembalikan'">Estimasi Dana Dikembalikan</p>
                                 <p class="mt-1 font-serif text-3xl text-forest" x-text="selectedItem() ? money(selectedItem().amount) : 'Rp 0'"></p>
-                                <p class="mt-1 text-[11px] text-muted">Sesuai nominal yang Anda bayarkan pada bagian pesanan ini.</p>
+                                <p class="mt-1 text-[11px] text-muted" x-text="isSimulation() ? 'Nilai pembayaran simulasi pada bagian pesanan ini (bukan dana asli).' : 'Sesuai nominal yang Anda bayarkan pada bagian pesanan ini.'">Sesuai nominal yang Anda bayarkan pada bagian pesanan ini.</p>
                             </div>
 
-                            <dl class="mt-4 space-y-2 text-xs">
+                            <dl class="mt-4 space-y-2 text-xs" x-show="isSimulation()" x-cloak>
+                                <div class="flex justify-between gap-2">
+                                    <dt class="text-muted">Penyelesaian</dt>
+                                    <dd class="text-right font-semibold text-charcoal">Refund simulasi — tidak ada dana yang ditransfer</dd>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <dt class="text-muted">Metode Bayar</dt>
+                                    <dd class="font-semibold text-charcoal" x-text="selectedItem()?.payment_label || 'RANAYA Pay (Simulasi Gateway — Demo)'"></dd>
+                                </div>
+                            </dl>
+
+                            <dl class="mt-4 space-y-2 text-xs" x-show="!isSimulation()">
                                 <div class="flex justify-between gap-2">
                                     <dt class="text-muted">Tujuan Dana</dt>
                                     <dd class="font-semibold text-charcoal" x-text="(refundMethod === 'ewallet' ? 'E-Wallet' : 'Bank') + ' · ' + (refundProvider || '-')"></dd>
@@ -322,7 +349,7 @@
             class="mt-8 flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between sm:p-5"
         >
             <div id="refunds-pills" class="flex flex-wrap gap-2">
-                @foreach (['all' => 'Semua Kasus', 'open' => 'Sedang Ditinjau', 'pending_payout' => 'Proses Transfer Admin', 'refunded' => 'Dana Masuk', 'rejected' => 'Ditolak'] as $fKey => $fLabel)
+                @foreach (['all' => 'Semua Kasus', 'open' => 'Sedang Ditinjau', 'pending_payout' => 'Menunggu Pencairan', 'refunded' => 'Refund Selesai', 'rejected' => 'Ditolak'] as $fKey => $fLabel)
                     <a href="{{ route('refunds.index', array_filter(['status' => $fKey === 'all' ? null : $fKey, 'q' => $search ?: null])) }}" data-realtime-link="#refunds-feed,#refunds-pills" class="{{ $statusFilter === $fKey ? 'pill-filter-active' : 'pill-filter' }}">{{ $fLabel }}</a>
                 @endforeach
             </div>
@@ -338,8 +365,8 @@
 
         {{-- Refund Cases & Live Timeline Feed --}}
         <div id="refunds-feed" class="mt-6 space-y-4">
-            @if ($disputes->isEmpty() && $cancellationRefundOrders->isEmpty())
-                <x-empty-state icon="rotate-ccw" title="Belum ada riwayat refund" description="Pengajuan pengembalian dana maupun refund otomatis dari pesanan yang dibatalkan akan tampil lengkap beserta status pencairannya di sini.">
+            @if ($disputes->isEmpty() && $cancellationRefundOrders->isEmpty() && $simulationRefundOrders->isEmpty())
+                <x-empty-state icon="rotate-ccw" title="Belum ada riwayat refund" description="Pengajuan refund maupun refund otomatis dari pesanan yang dibatalkan akan tampil lengkap beserta status penyelesaiannya di sini.">
                     @if ($eligibleParts->isNotEmpty())
                         <x-slot:action>
                             <button type="button" @click="wizardOpen = true" class="btn-primary text-xs">Ajukan Refund Sekarang</button>
@@ -353,11 +380,15 @@
                         $order = $dispute->order;
                         $isApproved = $dispute->status === \App\Models\OrderDispute::STATUS_RESOLVED_REFUND;
                         $isRejected = $dispute->status === \App\Models\OrderDispute::STATUS_RESOLVED_REJECTED;
-                        $isTransferred = $isApproved && $order?->refund_status === \App\Models\Order::REFUND_REFUNDED;
+                        // FR-39: pesanan simulasi gateway selesai sebagai
+                        // refund simulasi — tanpa tahap transfer dana.
+                        $isSimulation = (bool) $order?->isSandbox();
+                        $isSimulationDone = $isSimulation && $isApproved;
+                        $isTransferred = ! $isSimulation && $isApproved && $order?->refund_status === \App\Models\Order::REFUND_REFUNDED;
                         $caseAmount = (float) ($dispute->refund_amount ?? ($dispute->orderBusiness ? $order?->payableSubtotalForPart($dispute->orderBusiness) : 0));
 
                         $stepIdx = match (true) {
-                            $isTransferred => 4,
+                            $isTransferred, $isSimulationDone => 4,
                             $isApproved => 3,
                             $isRejected => 3,
                             filled($dispute->seller_response) => 2,
@@ -369,9 +400,12 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <a href="{{ route('orders.show', $order) }}" class="font-mono text-sm font-bold text-forest hover:underline">{{ $order?->code }}</a>
                                 <span class="text-xs font-medium text-charcoal">· {{ $dispute->business?->name }}</span>
-                                <x-badge :tone="$isTransferred ? 'forest' : $dispute->statusColor()">
-                                    {{ $isTransferred ? 'Dana Ditransfer' : ($isApproved ? 'Disetujui — Menunggu Transfer Admin' : $dispute->statusLabel()) }}
+                                <x-badge :tone="$isTransferred || $isSimulationDone ? 'forest' : $dispute->statusColor()">
+                                    {{ $isSimulationDone ? 'Refund Simulasi Selesai' : ($isTransferred ? 'Dana Ditransfer' : ($isApproved ? 'Disetujui — Menunggu Pencairan' : $dispute->statusLabel())) }}
                                 </x-badge>
+                                @if ($isSimulation)
+                                    <span class="rounded-full bg-amber/20 px-2 py-0.5 text-[10px] font-bold text-amber-800">Simulasi Gateway</span>
+                                @endif
                             </div>
                             <span class="text-xs text-muted">Diajukan {{ $dispute->created_at->translatedFormat('d M Y, H:i') }}</span>
                         </div>
@@ -382,12 +416,19 @@
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="rounded-full bg-sage/60 px-2.5 py-0.5 text-[11px] font-semibold text-forest">{{ $dispute->reasonLabel() }}</span>
                                         <span class="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-[11px] font-medium text-muted">
-                                            {{ $dispute->resolution_type === 'replace' ? 'Tukar Barang' : 'Pengembalian Dana' }}
+                                            {{ $isSimulation ? 'Refund Simulasi' : ($dispute->resolution_type === 'replace' ? 'Tukar Barang' : 'Pengembalian Dana') }}
                                         </span>
                                     </div>
                                     <p class="text-sm leading-relaxed text-charcoal/85">{{ $dispute->description }}</p>
 
-                                    @if ($dispute->hasRefundDestination())
+                                    @if ($isSimulation)
+                                        <p class="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber/10 px-3 py-1.5 text-xs text-charcoal">
+                                            <x-icon name="credit-card" class="h-3.5 w-3.5 text-amber-700" />
+                                            <span>Refund simulasi — tidak ada dana yang ditransfer.</span>
+                                        </p>
+                                    @endif
+
+                                    @if (! $isSimulation && $dispute->hasRefundDestination())
                                         <p class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-ivory/80 px-3 py-1.5 text-xs text-charcoal">
                                             <x-icon name="landmark" class="h-3.5 w-3.5 text-forest" />
                                             <span>Tujuan: <strong>{{ $dispute->refund_provider }}</strong> · <span class="font-mono">{{ $dispute->refund_account_number }}</span> ({{ $dispute->refund_account_holder }})</span>
@@ -397,7 +438,7 @@
 
                                 <div class="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end">
                                     <div class="text-left sm:text-right">
-                                        <p class="text-[11px] text-muted">Nilai Pengajuan</p>
+                                        <p class="text-[11px] text-muted">{{ $isSimulation ? 'Nilai Refund Simulasi' : 'Nilai Pengajuan' }}</p>
                                         <p class="font-serif text-2xl text-forest">{{ rupiah($caseAmount) }}</p>
                                     </div>
                                     @if ($dispute->evidence_path)
@@ -411,7 +452,7 @@
                             {{-- 4-Step Resolution Timeline --}}
                             <div class="mt-5 rounded-2xl border border-line bg-ivory/50 p-4">
                                 <ol class="grid grid-cols-4 gap-2">
-                                    @foreach ([1 => 'Pengajuan', 2 => 'Respon UMKM', 3 => $isRejected ? 'Ditolak Admin' : 'Keputusan Admin', 4 => 'Dana Ditransfer'] as $st => $stLabel)
+                                    @foreach ([1 => 'Pengajuan', 2 => 'Respon UMKM', 3 => $isRejected ? 'Ditolak Admin' : 'Keputusan Admin', 4 => $isSimulation ? 'Refund Simulasi Selesai' : 'Dana Ditransfer'] as $st => $stLabel)
                                         @php
                                             $done = $stepIdx >= $st;
                                             $isRed = $isRejected && $st === 3;
@@ -452,6 +493,13 @@
                                             Dana selesai ditransfer pada {{ $order->refunded_at->translatedFormat('d M Y, H:i') }} WIB.
                                         </p>
                                     @endif
+
+                                    @if ($isSimulationDone)
+                                        <p class="flex items-center gap-1.5 font-semibold text-forest">
+                                            <x-icon name="check-circle-2" class="h-4 w-4" />
+                                            Refund simulasi selesai{{ $dispute->resolved_at ? ' pada '.$dispute->resolved_at->translatedFormat('d M Y, H:i').' WIB' : '' }} — tidak ada dana yang ditransfer.
+                                        </p>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -485,6 +533,30 @@
                                 @endif
                             </div>
                             <a href="{{ route('orders.show', $cancelOrder) }}" class="btn-outline px-3.5 py-1.5 text-xs">Lihat pesanan →</a>
+                        </div>
+                    </article>
+                @endforeach
+
+                {{-- FR-39: Refund simulasi dari pembatalan bagian pesanan simulasi lunas --}}
+                @foreach ($simulationRefundOrders as $simulationRefund)
+                    @php $simulationOrder = $simulationRefund['order']; @endphp
+                    <article class="card reveal overflow-hidden border border-line bg-white shadow-soft">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ivory/60 px-5 py-3.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <a href="{{ route('orders.show', $simulationOrder) }}" class="font-mono text-sm font-bold text-forest hover:underline">{{ $simulationOrder->code }}</a>
+                                <span class="rounded-full bg-amber/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">Refund Simulasi — Pembatalan Pesanan</span>
+                                <x-badge tone="forest">Refund Simulasi Selesai</x-badge>
+                            </div>
+                            <span class="font-serif text-lg text-forest">{{ rupiah($simulationRefund['simulation_amount']) }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-3 p-5 text-xs">
+                            <div>
+                                <p class="font-medium text-charcoal">
+                                    Bagian pesanan {{ $simulationRefund['business_names'] }} yang dibayar via RANAYA Pay (Simulasi Gateway — Demo) dibatalkan. Refund simulasi — tidak ada dana yang ditransfer.
+                                </p>
+                                <p class="mt-1 text-muted">Nilai di atas adalah nilai simulasi pembayaran (bukan dana asli).</p>
+                            </div>
+                            <a href="{{ route('orders.show', $simulationOrder) }}" class="btn-outline px-3.5 py-1.5 text-xs">Lihat pesanan →</a>
                         </div>
                     </article>
                 @endforeach

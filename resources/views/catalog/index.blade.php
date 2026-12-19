@@ -204,12 +204,59 @@
                 </div>
 
                 <div id="catalog-results">
+                    @if (isset($bundles) && $bundles->isNotEmpty())
+                        <section class="mb-8">
+                            <div class="flex items-end justify-between gap-2">
+                                <div>
+                                    <p class="eyebrow">Paket bundling</p>
+                                    <h2 class="mt-1 font-serif text-2xl text-forest">{{ $bundles->count() }} paket cocok dengan pencarian</h2>
+                                </div>
+                            </div>
+                            <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                                @foreach ($bundles as $bundle)
+                                    @php $normalPrice = $bundle->normalPrice(); @endphp
+                                    <article class="card flex flex-col justify-between p-5">
+                                        <div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <x-badge tone="amber">Paket hemat</x-badge>
+                                                @if ($bundle->partnerBusiness)
+                                                    <span class="text-[11px] font-medium text-forest">Kolaborasi × {{ $bundle->partnerBusiness->name }}</span>
+                                                @endif
+                                            </div>
+                                            <h3 class="mt-2 font-serif text-xl text-forest">{{ $bundle->name }}</h3>
+                                            <p class="mt-1 text-xs text-muted">{{ $bundle->business->name }} · {{ $bundle->business->city }}</p>
+                                            @if ($bundle->description)
+                                                <p class="mt-1 text-xs leading-relaxed text-muted">{{ $bundle->description }}</p>
+                                            @endif
+                                            <ul class="mt-3 space-y-1 border-t border-line pt-3 text-xs text-charcoal/80">
+                                                @foreach ($bundle->items as $bItem)
+                                                    <li>· {{ $bItem->product?->name }} × {{ $bItem->quantity }}</li>
+                                                @endforeach
+                                            </ul>
+                                        </div>
+                                        <div class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3">
+                                            <div>
+                                                @if ($normalPrice > (float) $bundle->bundle_price)
+                                                    <p class="text-[11px] text-muted line-through">{{ rupiah($normalPrice) }}</p>
+                                                @endif
+                                                <p class="text-base font-semibold text-forest">{{ rupiah($bundle->bundle_price) }}</p>
+                                            </div>
+                                            <a href="{{ route('businesses.show', $bundle->business) }}" class="btn-outline px-3 py-2 text-xs">Lihat paket</a>
+                                        </div>
+                                    </article>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+
                     @if ($products->isEmpty())
-                        <x-empty-state icon="search" title="Produk tidak ditemukan" description="Coba ubah kata kunci atau filter untuk melihat produk UMKM lainnya.">
-                            <x-slot:action>
-                                <a href="{{ route('catalog.index') }}" data-realtime-link="#catalog-results,#catalog-active-pills" class="btn-outline">Lihat semua produk</a>
-                            </x-slot:action>
-                        </x-empty-state>
+                        @if (! isset($bundles) || $bundles->isEmpty())
+                            <x-empty-state icon="search" title="Produk tidak ditemukan" description="Coba ubah kata kunci atau filter untuk melihat produk UMKM lainnya.">
+                                <x-slot:action>
+                                    <a href="{{ route('catalog.index') }}" data-realtime-link="#catalog-results,#catalog-active-pills" class="btn-outline">Lihat semua produk</a>
+                                </x-slot:action>
+                            </x-empty-state>
+                        @endif
                     @else
                         <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                             @foreach ($products as $product)
@@ -218,7 +265,7 @@
                         </div>
 
                         <div class="mt-10">
-                            {{ $products->links() }}
+                            {{ $products->links('pagination.indonesia') }}
                         </div>
                     @endif
                 </div>

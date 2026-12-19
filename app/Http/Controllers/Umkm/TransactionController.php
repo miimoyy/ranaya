@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessProfile;
 use App\Models\Order;
 use App\Models\OrderBusiness;
-use App\Models\OrderItem;
+use App\Services\InsightService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -77,11 +77,19 @@ class TransactionController extends Controller
     }
 
     /**
+     * Ringkasan riwayat memakai definisi pendapatan yang sama dengan
+     * dashboard & keuangan (InsightService):
+     * - gross  = nilai transaksi bagian aktif (yang dibayar pembeli per bagian)
+     * - omzet  = gross dari bagian lunas
+     * - net    = hak bersih dari bagian lunas (omzet − biaya platform)
+     *
      * @param  array<int, int>  $orderIds
-     * @return array{count: int, gross: float, paid: int}
+     * @return array{count: int, gross: float, omzet: float, platform_fee: float, net: float, paid: int}
      */
     private function summary(BusinessProfile $business, array $orderIds): array
     {
+        $insights = app(InsightService::class);
+
         $realOrderIds = $orderIds === []
             ? []
             : Order::query()
@@ -91,35 +99,7 @@ class TransactionController extends Controller
                 ->pluck('id')
                 ->all();
 
-        $productGross = $realOrderIds === []
-            ? 0.0
-            : (float) OrderItem::query()
-                ->join('order_businesses', function ($join): void {
-                    $join->on('order_businesses.order_id', '=', 'order_items.order_id')
-                        ->on('order_businesses.business_id', '=', 'order_items.business_id');
-                })
-                ->where('order_items.business_id', $business->id)
-                ->whereIn('order_items.order_id', $realOrderIds)
-                ->where('order_businesses.status', '!=', Order::STATUS_CANCELLED)
-                ->sum('order_items.subtotal');
-
-        $shippingGross = $realOrderIds === []
-            ? 0.0
-            : (float) OrderBusiness::query()
-                ->where('business_id', $business->id)
-                ->whereIn('order_id', $realOrderIds)
-                ->where('status', '!=', Order::STATUS_CANCELLED)
-                ->sum('shipping_fee');
-
-        $platformFeeSum = $realOrderIds === []
-            ? 0.0
-            : (float) OrderBusiness::query()
-                ->where('business_id', $business->id)
-                ->whereIn('order_id', $realOrderIds)
-                ->where('status', '!=', Order::STATUS_CANCELLED)
-                ->sum('platform_fee');
-
-        $activeRealParts = $realOrderIds === []
+        $activeParts = $realOrderIds === []
             ? collect()
             : OrderBusiness::query()
                 ->with(['order.items', 'order.voucher', 'order.orderBusinesses'])
@@ -128,30 +108,19 @@ class TransactionController extends Controller
                 ->where('status', '!=', Order::STATUS_CANCELLED)
                 ->get();
 
-        $netSum = (float) $activeRealParts->sum(function (OrderBusiness $part): float {
-            if ((float) $part->seller_net_amount > 0) {
-                return (float) $part->seller_net_amount;
-            }
-
-            if (! $part->order) {
-                return 0.0;
-            }
-
-            return max(0.0, $part->order->payableSubtotalForPart($part) - (float) $part->platform_fee);
-        });
+        // Basis omzet/net sama dengan InsightService::completedParts dan dashboard
+        // admin: lunas & tidak dibatalkan (satu definisi, FR-38 butir 5).
+        $completedPaidParts = $activeParts->filter(
+            fn (OrderBusiness $part): bool => $part->payment_status === OrderBusiness::PAYMENT_PAID,
+        );
 
         return [
             'count' => count($orderIds),
-            'gross' => $productGross + $shippingGross,
-            'platform_fee' => $platformFeeSum,
-            'net' => $netSum,
-            'paid' => $realOrderIds === []
-                ? 0
-                : OrderBusiness::query()
-                    ->where('business_id', $business->id)
-                    ->whereIn('order_id', $realOrderIds)
-                    ->where('payment_status', OrderBusiness::PAYMENT_PAID)
-                    ->count(),
+            'gross' => round((float) $activeParts->sum(fn (OrderBusiness $part): float => $insights->partOmzet($part)), 2),
+            'omzet' => round((float) $completedPaidParts->sum(fn (OrderBusiness $part): float => $insights->partOmzet($part)), 2),
+            'platform_fee' => round((float) $completedPaidParts->sum(fn (OrderBusiness $part): float => (float) $part->platform_fee), 2),
+            'net' => round((float) $completedPaidParts->sum(fn (OrderBusiness $part): float => $insights->partNet($part)), 2),
+            'paid' => $completedPaidParts->count(),
         ];
     }
 

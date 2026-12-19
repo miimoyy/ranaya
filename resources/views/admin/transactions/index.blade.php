@@ -87,7 +87,7 @@
                                 <td class="text-xs text-muted">{{ $order->created_at->translatedFormat('d M Y, H:i') }}</td>
                                 <td class="text-charcoal/75">{{ $order->customer->name }}</td>
                                 <td class="max-w-[14rem] truncate text-xs text-charcoal/75">{{ $order->orderBusinesses->map(fn ($part) => $part->business->name)->unique()->join(', ') }}</td>
-                                <td class="font-semibold text-forest">{{ rupiah($order->total) }}</td>
+                                <td class="font-semibold text-forest">{{ rupiah($order->displayTotal()) }}</td>
                                 <td>
                                     <p class="text-xs text-charcoal/75">{{ $order->paymentLabel() }}</p>
                                     <x-badge :tone="$order->paymentStatusColor()" class="mt-1">{{ $order->paymentStatusLabel() }}</x-badge>

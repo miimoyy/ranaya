@@ -22,29 +22,100 @@ class DemandController extends Controller
     {
         DemandRequest::closeExpired();
 
-        $status = $request->string('status')->toString();
+        $user = $request->user();
+
+        // Pembeli yang masuk melihat daftar permintaannya sendiri;
+        // pengunjung lain melihat papan permintaan publik.
+        if ($user !== null && $user->isCustomer()) {
+            $status = $request->string('status')->toString();
+            $search = trim($request->string('q')->toString());
+
+            $demands = DemandRequest::query()
+                ->with(['category'])
+                ->withCount('offers')
+                ->withMin('offers', 'price')
+                ->where('user_id', $user->id)
+                ->when($status !== '', fn ($q) => $q->where('status', $status))
+                ->when($search !== '', fn ($q) => $q->where('title', 'like', '%'.$search.'%'))
+                ->latest()
+                ->paginate(10)
+                ->withQueryString();
+
+            return view('demands.index', [
+                'demands' => $demands,
+                'status' => $status,
+                'search' => $search,
+                'marketStats' => $this->marketStats(),
+            ]);
+        }
+
+        return $this->publicBoard($request);
+    }
+
+    /**
+     * Papan permintaan publik: dapat dilihat tanpa login.
+     * Tombol membuat permintaan tetap mengarah ke login.
+     */
+    private function publicBoard(Request $request): View
+    {
         $search = trim($request->string('q')->toString());
+        $city = trim($request->string('kota')->toString());
+        $categorySlug = trim($request->string('kategori')->toString());
 
         $demands = DemandRequest::query()
             ->with(['category'])
             ->withCount('offers')
             ->withMin('offers', 'price')
-            ->where('user_id', $request->user()->id)
-            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->whereIn('status', [
+                DemandRequest::STATUS_OPEN,
+                DemandRequest::STATUS_SELECTED,
+                DemandRequest::STATUS_COMPLETED,
+            ])
             ->when($search !== '', fn ($q) => $q->where('title', 'like', '%'.$search.'%'))
+            ->when($city !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower(normalize_city($city))]))
+            ->when($categorySlug !== '', fn ($q) => $q->whereHas('category', fn ($c) => $c->where('slug', $categorySlug)))
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        return view('demands.index', [
+        return view('demands.board', [
             'demands' => $demands,
-            'status' => $status,
             'search' => $search,
+            'selectedCity' => $city,
+            'selectedCategory' => $categorySlug,
+            'categories' => Category::query()->orderBy('name')->get(),
+            'cities' => $this->demandCities(),
             'marketStats' => $this->marketStats(),
         ]);
     }
 
-    public function create(): View
+    /**
+     * Daftar kota tujuan yang dapat dipilih: kota UMKM terverifikasi
+     * ditambah kota-kota yang sudah dipakai permintaan publik.
+     *
+     * @return array<int, string>
+     */
+    private function demandCities(): array
+    {
+        $businessCities = BusinessProfile::query()
+            ->where('status', BusinessProfile::STATUS_APPROVED)
+            ->pluck('city')
+            ->map(fn ($city): string => normalize_city($city));
+
+        $demandCities = DemandRequest::query()
+            ->whereIn('status', [DemandRequest::STATUS_OPEN, DemandRequest::STATUS_SELECTED])
+            ->pluck('city')
+            ->map(fn ($city): string => normalize_city($city));
+
+        return $businessCities
+            ->merge($demandCities)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    public function create(Request $request): View
     {
         $categoryUmkmCounts = BusinessProfile::query()
             ->where('status', BusinessProfile::STATUS_APPROVED)
@@ -54,10 +125,40 @@ class DemandController extends Controller
             ->map(fn ($v) => (int) $v)
             ->all();
 
+        // Jumlah UMKM per kombinasi kategori + kota untuk umpan balik form.
+        $cityCategoryCounts = BusinessProfile::query()
+            ->where('status', BusinessProfile::STATUS_APPROVED)
+            ->selectRaw('category_id, city, count(*) as total')
+            ->groupBy('category_id', 'city')
+            ->get()
+            ->mapWithKeys(fn ($row): array => [
+                $row->category_id.'|'.mb_strtolower(normalize_city($row->city)) => (int) $row->total,
+            ])
+            ->all();
+
+        // Kota awal = kota alamat utama pembeli (bila ada).
+        $defaultAddress = $request->user()->addresses()
+            ->orderByDesc('is_default')
+            ->first();
+
+        $defaultCity = $defaultAddress !== null
+            ? normalize_city($defaultAddress->city)
+            : 'Bogor';
+
+        $cities = collect($this->demandCities())
+            ->push($defaultCity)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
         return view('demands.create', [
             'categories' => Category::query()->orderBy('name')->get(),
             'marketStats' => $this->marketStats(),
             'categoryUmkmCounts' => $categoryUmkmCounts,
+            'cityCategoryCounts' => $cityCategoryCounts,
+            'cities' => $cities,
+            'defaultCity' => $defaultCity,
         ]);
     }
 
@@ -105,6 +206,7 @@ class DemandController extends Controller
             'max_budget' => ['required', 'numeric', 'min:1000'],
             'deadline' => ['required', 'date', 'after:today'],
             'city' => ['required', 'string', 'max:60'],
+            'city_custom' => ['nullable', 'string', 'max:60', 'required_if:city,__other'],
             'items' => ['nullable', 'array', 'max:20'],
             'items.*.name' => ['required_with:items', 'string', 'max:120'],
             'items.*.quantity' => ['required_with:items', 'integer', 'min:1', 'max:100000'],
@@ -113,6 +215,7 @@ class DemandController extends Controller
         ], [
             'deadline.after' => 'Deadline harus setelah hari ini.',
             'max_budget.min' => 'Budget minimal Rp 1.000.',
+            'city_custom.required_if' => 'Isi nama kota tujuan Anda.',
         ], [
             'title' => 'judul permintaan',
             'category_id' => 'kategori',
@@ -141,7 +244,12 @@ class DemandController extends Controller
             return back()->withInput()->withErrors(['quantity' => 'Isi jumlah kebutuhan atau minimal 1 item produk.']);
         }
 
-        $normalizedCity = normalize_city($validated['city']);
+        // Kota tujuan adalah pilihan pembeli di form; pencocokan UMKM
+        // memakai kota pilihan ini (bukan otomatis kota alamat pembeli).
+        $chosenCity = $validated['city'] === '__other'
+            ? trim((string) ($validated['city_custom'] ?? ''))
+            : $validated['city'];
+        $normalizedCity = normalize_city($chosenCity);
 
         $demand = DemandRequest::create([
             'title' => $validated['title'],
@@ -186,16 +294,29 @@ class DemandController extends Controller
         DemandRequest::closeExpired();
         $demand->refresh();
 
-        Gate::authorize('view', $demand);
-
         $user = auth()->user();
-        $isOwner = $demand->user_id === $user->id;
+        $isOwner = $user !== null && $demand->user_id === $user->id;
 
-        if (! $isOwner && ! $user->isAdmin() && $user->isUmkm()) {
+        if ($user !== null && ! $isOwner && ! $user->isAdmin() && $user->isUmkm()) {
             return redirect()->route('umkm.demands.show', $demand);
         }
 
-        abort_unless($isOwner || $user->isAdmin(), 403);
+        // Pemilik & admin melihat halaman pengelolaan lengkap; publik
+        // (termasuk tamu) melihat ringkasan permintaan tanpa data pribadi.
+        if (! $isOwner && ! ($user?->isAdmin() ?? false)) {
+            abort_if($demand->status === DemandRequest::STATUS_CANCELLED, 404);
+
+            $demand->load(['category']);
+            $demand->loadCount('offers');
+
+            return view('demands.public-show', [
+                'demand' => $demand,
+                'lowestOffer' => $demand->offers()->min('price'),
+                'marketStats' => $this->marketStats(),
+            ]);
+        }
+
+        Gate::authorize('view', $demand);
 
         $demand->load(['category', 'customer', 'offers.business.category']);
         $addresses = $isOwner ? $user->addresses()->get() : collect();
@@ -207,13 +328,11 @@ class DemandController extends Controller
             foreach ($demand->offers as $offer) {
                 $perOffer = ['default' => [
                     'sandbox' => $orderService->shippingFeeFor('sandbox', 'delivery', $offer->business),
-                    'transfer' => $orderService->shippingFeeFor('transfer', 'delivery', $offer->business),
                     'cod' => $orderService->shippingFeeFor('cod', 'delivery', $offer->business),
                 ]];
                 foreach ($addresses as $addr) {
                     $perOffer[$addr->id] = [
                         'sandbox' => $orderService->shippingFeeFor('sandbox', 'delivery', $offer->business, $addr),
-                        'transfer' => $orderService->shippingFeeFor('transfer', 'delivery', $offer->business, $addr),
                         'cod' => $orderService->shippingFeeFor('cod', 'delivery', $offer->business, $addr),
                     ];
                 }
@@ -238,9 +357,15 @@ class DemandController extends Controller
         abort_unless($demand->user_id === $request->user()->id, 403);
         abort_unless($offer->demand_request_id === $demand->id, 404);
 
+        // FR-39: prabayar hanya via simulasi gateway; kiriman lama
+        // "transfer" dinormalisasi ke simulasi.
+        if ($request->input('payment_method') === 'transfer') {
+            $request->merge(['payment_method' => 'sandbox']);
+        }
+
         $allowedPaymentMethods = config('payment.sandbox_enabled', false)
-            ? ['sandbox', 'transfer', 'cod']
-            : ['transfer', 'cod'];
+            ? ['sandbox', 'cod']
+            : ['cod'];
 
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in($allowedPaymentMethods)],
@@ -248,6 +373,10 @@ class DemandController extends Controller
             'address_id' => ['nullable', 'integer'],
             'shipping_address' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'payment_method.required' => 'Pilih metode pembayaran terlebih dahulu.',
+            'payment_method.in' => 'Metode pembayaran tidak tersedia. Gunakan RANAYA Pay (Simulasi Gateway — Demo) atau COD.',
+            'delivery_method.required' => 'Pilih metode pengiriman.',
         ]);
 
         $addressModel = null;

@@ -14,7 +14,7 @@
             <td style="width: 45%;">
                 <p class="label">Jenis catatan</p>
                 <p class="value">{{ $type === 'income' ? 'Pemasukan' : ($type === 'expense' ? 'Pengeluaran' : 'Semua jenis') }}</p>
-                <p class="small muted" style="margin-top: 3px;">Omzet dihitung dari pesanan selesai</p>
+                <p class="small muted" style="margin-top: 3px;">Omzet dihitung dari bagian pesanan lunas &amp; tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata</p>
             </td>
         </tr>
     </table>
@@ -66,5 +66,5 @@
         </tbody>
     </table>
 
-    <p class="small muted" style="margin-top: 14px;">Laporan ini menggabungkan omzet pesanan selesai dengan catatan pemasukan dan pengeluaran manual yang Anda buat di RANAYA.</p>
+    <p class="small muted" style="margin-top: 14px;">Laporan ini menggabungkan omzet bagian pesanan lunas &amp; tidak dibatalkan dengan catatan pemasukan dan pengeluaran manual yang Anda buat di RANAYA; pembayaran simulasi tidak masuk pendapatan nyata.</p>
 @endsection

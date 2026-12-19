@@ -72,6 +72,11 @@ Route::get('/peta', [MapController::class, 'index'])->name('map.index');
 Route::get('/katalog', [CatalogController::class, 'index'])->name('catalog.index');
 Route::get('/produk/{product}', [ProductController::class, 'show'])->name('products.show');
 
+// Papan permintaan publik: bisa dilihat tanpa login. Membuat permintaan
+// tetap memerlukan akun pembeli (rute di grup auth di bawah).
+Route::get('/permintaan', [DemandController::class, 'index'])->name('demands.index');
+Route::get('/permintaan/{demand}', [DemandController::class, 'show'])->whereNumber('demand')->name('demands.show');
+
 Route::middleware('guest')->group(function (): void {
     Route::get('/masuk', [LoginController::class, 'create'])->name('login');
     Route::post('/masuk', [LoginController::class, 'store'])->middleware('throttle:10,1')->name('login.store');
@@ -108,6 +113,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::post('/produk/{product}/ulasan', [ProductReviewController::class, 'store'])->middleware('throttle:15,1')->name('products.reviews.store');
     Route::post('/alamat', [UserAddressController::class, 'store'])->name('addresses.store');
+    Route::patch('/alamat/{address}', [UserAddressController::class, 'update'])->name('addresses.update');
     Route::patch('/alamat/{address}/utama', [UserAddressController::class, 'setDefault'])->name('addresses.default');
     Route::delete('/alamat/{address}', [UserAddressController::class, 'destroy'])->name('addresses.destroy');
 
@@ -133,11 +139,14 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::get('/pesanan/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/pesanan/{order}/sandbox', [SandboxPaymentController::class, 'show'])->name('orders.sandbox');
     Route::post('/pesanan/{order}/sandbox', [SandboxPaymentController::class, 'simulate'])->middleware('throttle:15,1')->name('orders.sandbox.simulate');
+    // FR-39: route kanonis simulasi gateway — juga melayani pesanan lama
+    // transfer manual yang belum lunas.
+    Route::get('/pesanan/{order}/bayar-simulasi', [SandboxPaymentController::class, 'show'])->name('orders.gateway-simulation');
+    Route::post('/pesanan/{order}/bayar-simulasi', [SandboxPaymentController::class, 'simulate'])->middleware('throttle:15,1')->name('orders.gateway-simulation.pay');
     Route::get('/pesanan/{order}/status-pembayaran', [OrderController::class, 'paymentStatus'])->name('orders.payment-status');
     Route::post('/pesanan/{order}/batal', [OrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
     Route::post('/pesanan/{order}/beli-lagi', [OrderController::class, 'reorder'])->name('orders.reorder');
     Route::get('/pesanan/{order}/nota', [OrderController::class, 'receipt'])->name('orders.receipt');
-    Route::post('/pesanan/{order}/bagian/{part}/bukti-transfer', [OrderController::class, 'uploadProof'])->middleware('throttle:20,1')->name('orders.proof');
     Route::post('/pesanan/{order}/bagian/{part}/terima', [OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
     Route::post('/pesanan/{order}/bagian/{part}/komplain', [OrderDisputeController::class, 'store'])->middleware('throttle:10,1')->name('orders.disputes.store');
     Route::get('/refund', [RefundController::class, 'index'])->name('refunds.index');
@@ -145,10 +154,8 @@ Route::middleware(['auth', 'role:customer'])->group(function (): void {
     Route::post('/laporan', [ReportController::class, 'store'])->middleware('throttle:20,1')->name('reports.store');
     Route::post('/pesanan/{order}/ulasan', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
 
-    Route::get('/permintaan', [DemandController::class, 'index'])->name('demands.index');
     Route::get('/permintaan/baru', [DemandController::class, 'create'])->name('demands.create');
     Route::post('/permintaan', [DemandController::class, 'store'])->middleware('throttle:20,1')->name('demands.store');
-    Route::get('/permintaan/{demand}', [DemandController::class, 'show'])->name('demands.show');
     Route::post('/permintaan/{demand}/pilih/{offer}', [DemandController::class, 'selectOffer'])->name('demands.select');
     Route::post('/permintaan/{demand}/batal', [DemandController::class, 'cancel'])->name('demands.cancel');
 });
@@ -167,6 +174,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::get('/paket', [UmkmBundleController::class, 'index'])->name('bundles.index');
     Route::post('/paket', [UmkmBundleController::class, 'store'])->name('bundles.store');
     Route::patch('/paket/{bundle}/toggle', [UmkmBundleController::class, 'toggle'])->name('bundles.toggle');
+    Route::delete('/paket/{bundle}', [UmkmBundleController::class, 'destroy'])->name('bundles.destroy');
     Route::patch('/paket/item/{item}/setujui', [UmkmBundleController::class, 'approveItem'])->name('bundles.items.approve');
     Route::patch('/paket/item/{item}/tolak', [UmkmBundleController::class, 'rejectItem'])->name('bundles.items.reject');
 
@@ -183,9 +191,7 @@ Route::middleware(['auth', 'role:umkm'])->prefix('umkm')->name('umkm.')->group(f
     Route::get('/pesanan/{order}/label-kirim', [UmkmOrderController::class, 'packingSlip'])->name('orders.packing-slip');
     Route::patch('/pesanan/{order}/status', [UmkmOrderController::class, 'updateStatus'])->name('orders.status');
     Route::patch('/pesanan/{order}/tracking', [UmkmOrderController::class, 'updateTracking'])->name('orders.tracking');
-    Route::patch('/pesanan/{order}/pembayaran/konfirmasi', [UmkmOrderController::class, 'confirmPayment'])->name('orders.payment.confirm');
     Route::patch('/pesanan/{order}/pembayaran/cod', [UmkmOrderController::class, 'confirmCodPayment'])->name('orders.payment.cod');
-    Route::patch('/pesanan/{order}/pembayaran/tolak', [UmkmOrderController::class, 'rejectPayment'])->name('orders.payment.reject');
     Route::patch('/pesanan/{order}/refund-selesai', [UmkmOrderController::class, 'markRefunded'])->name('orders.refunded');
     Route::post('/pesanan/{order}/komplain/{dispute}/tanggapi', [UmkmOrderController::class, 'respondDispute'])->name('orders.disputes.respond');
     Route::post('/pesanan/{order}/komplain/{dispute}/barang-kembali', [UmkmOrderController::class, 'confirmDisputeReturn'])->name('orders.disputes.return-received');
@@ -218,6 +224,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
         Route::get('/umkm', [AdminBusinessController::class, 'index'])->name('businesses.index');
         Route::get('/umkm/{business}', [AdminBusinessController::class, 'show'])->name('businesses.show');
         Route::patch('/umkm/{business}/approve', [AdminBusinessController::class, 'approve'])->name('businesses.approve');
+        Route::patch('/umkm/{business}/approve-changes', [AdminBusinessController::class, 'approveChanges'])->name('businesses.approve-changes');
+        Route::patch('/umkm/{business}/reject-changes', [AdminBusinessController::class, 'rejectChanges'])->name('businesses.reject-changes');
         Route::patch('/umkm/{business}/reject', [AdminBusinessController::class, 'reject'])->name('businesses.reject');
         Route::patch('/umkm/{business}/suspend', [AdminBusinessController::class, 'suspend'])->name('businesses.suspend');
         Route::patch('/umkm/{business}/reactivate', [AdminBusinessController::class, 'reactivate'])->name('businesses.reactivate');

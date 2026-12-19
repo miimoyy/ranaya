@@ -92,20 +92,10 @@ class ReviewController extends Controller
         $business = BusinessProfile::query()->find($validated['business_id']);
         $business?->syncCachedMetrics();
 
-        if ($business) {
-            $productIds = $order->items()
-                ->where('business_id', $business->id)
-                ->whereNotNull('product_id')
-                ->pluck('product_id');
-
-            $businessAvg = (float) $business->fresh()->rating_avg;
-
-            foreach (Product::query()->whereIn('id', $productIds)->get() as $orderProduct) {
-                $productAvg = Review::query()->where('product_id', $orderProduct->id)->avg('rating');
-                $orderProduct->update([
-                    'rating_avg' => $productAvg !== null ? round((float) $productAvg, 2) : $businessAvg,
-                ]);
-            }
+        // Rating produk hanya berubah untuk produk yang benar-benar diulas,
+        // dihitung dari ulasan produk itu sendiri (bukan rating toko).
+        if ($linkedProductId !== null) {
+            Product::query()->find($linkedProductId)?->syncCachedRating();
         }
 
         $business?->user?->notify(new SystemNotification(

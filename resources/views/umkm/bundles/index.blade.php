@@ -14,7 +14,12 @@
                     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs">
                         <div>
                             <p class="font-semibold text-charcoal">{{ $pItem->bundle?->name }} — oleh {{ $pItem->bundle?->business?->name }}</p>
-                            <p class="mt-0.5 text-muted">Produk Anda: <strong>{{ $pItem->product?->name }}</strong> · Alokasi: {{ rupiah($pItem->allocated_price ?? $pItem->product?->price) }}</p>
+                            <p class="mt-0.5 text-muted">Produk Anda: <strong>{{ $pItem->product?->name }}</strong></p>
+                            <p class="mt-1 text-muted">
+                                Alokasi mentah: {{ rupiah($pItem->allocated_price ?? $pItem->product?->price) }}
+                                · <strong class="text-forest">Penerimaan efektif Anda: {{ rupiah($pItem->bundle?->effectivePriceForItem($pItem)) }}</strong>
+                                per paket terjual (porsi dari harga paket {{ rupiah($pItem->bundle?->bundle_price) }} setelah diskon bundel, sebelum ongkir/komisi)
+                            </p>
                         </div>
                         <div class="flex items-center gap-2">
                             <form method="POST" action="{{ route('umkm.bundles.items.approve', $pItem) }}">
@@ -28,6 +33,32 @@
                                 <button type="submit" class="btn-outline px-3 py-1.5 text-xs text-red-600">Tolak</button>
                             </form>
                         </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+    @if (isset($partnerBundles) && $partnerBundles->isNotEmpty())
+        <div class="mb-6 rounded-2xl border border-line bg-white p-5">
+            <h2 class="font-serif text-lg text-forest">Paket Kolaborasi dengan Produk Anda</h2>
+            <p class="mt-1 text-xs text-muted">Paket milik UMKM lain yang memuat produk Anda dan sudah Anda setujui, beserta status tampilnya di katalog publik.</p>
+            <div class="mt-3 space-y-2.5">
+                @foreach ($partnerBundles as $pBundle)
+                    <div class="rounded-xl border border-line bg-ivory px-4 py-3 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="font-semibold text-charcoal">{{ $pBundle->name }} — oleh {{ $pBundle->business?->name }}</p>
+                            <x-badge :tone="$pBundle->isPubliclyVisible() ? 'forest' : ($pBundle->is_active ? 'amber' : 'neutral')">{{ $pBundle->publicStatusLabel() }}</x-badge>
+                        </div>
+                        <p class="mt-1 {{ $pBundle->isPubliclyVisible() ? 'font-medium text-forest' : 'text-muted' }}">{{ $pBundle->publicStatusDetail(false) }}</p>
+                        @foreach ($pBundle->items as $pBundleItem)
+                            @if ($pBundleItem->product?->business_id === $business->id)
+                                <p class="mt-1 text-muted">
+                                    Produk Anda: <strong>{{ $pBundleItem->product?->name }}</strong>
+                                    · <strong class="text-forest">Penerimaan efektif Anda: {{ rupiah($pBundle->effectivePriceForItem($pBundleItem)) }}</strong>
+                                    per paket terjual (porsi dari harga paket {{ rupiah($pBundle->bundle_price) }} setelah diskon bundel, sebelum ongkir/komisi)
+                                </p>
+                            @endif
+                        @endforeach
                     </div>
                 @endforeach
             </div>
@@ -129,7 +160,7 @@
                         <article class="dash-panel-hover flex flex-col justify-between p-5">
                             <div>
                                 <div class="flex items-center justify-between gap-2">
-                                    <x-badge :tone="$bundle->is_active ? 'forest' : 'neutral'">{{ $bundle->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                                    <x-badge :tone="$bundle->isPubliclyVisible() ? 'forest' : ($bundle->is_active ? 'amber' : 'neutral')">{{ $bundle->publicStatusLabel() }}</x-badge>
                                     @if ($bundle->partnerBusiness)
                                         <span class="text-[11px] font-medium text-forest">Mitra: {{ $bundle->partnerBusiness->name }}</span>
                                     @endif
@@ -138,16 +169,34 @@
                                 <p class="mt-1 text-base font-semibold text-charcoal">{{ rupiah($bundle->bundle_price) }}</p>
                                 <ul class="mt-3 space-y-1 border-t border-line pt-3 text-xs text-muted">
                                     @foreach ($bundle->items as $item)
-                                        <li>· {{ $item->product?->name }} × {{ $item->quantity }}</li>
+                                        <li>· {{ $item->product?->name ?? 'Produk terhapus' }} × {{ $item->quantity }}@if ($item->approval_status === \App\Models\ProductBundleItem::APPROVAL_PENDING) <span class="font-medium text-amber-600">(menunggu persetujuan mitra)</span>@elseif ($item->approval_status === \App\Models\ProductBundleItem::APPROVAL_REJECTED) <span class="font-medium text-red-600">(ditolak mitra)</span>@endif</li>
                                     @endforeach
                                 </ul>
+                                <p class="mt-3 rounded-xl border px-3 py-2 text-[11px] {{ $bundle->isPubliclyVisible() ? 'border-forest/20 bg-forest/5 font-medium text-forest' : 'border-amber-200 bg-amber-50 text-amber-800' }}">{{ $bundle->publicStatusDetail(true) }}</p>
+                                @if (in_array($bundle->id, $orderedBundleIds ?? [], true))
+                                    <p class="mt-2 text-[11px] text-muted">Sudah pernah dipesan — paket tidak dapat dihapus, gunakan Nonaktifkan bila tidak ingin dijual lagi.</p>
+                                @endif
                             </div>
 
-                            <form method="POST" action="{{ route('umkm.bundles.toggle', $bundle) }}" class="mt-4 border-t border-line pt-3">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit" class="btn-outline w-full px-3 py-1.5 text-xs">{{ $bundle->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                            </form>
+                            <div class="mt-4 flex gap-2 border-t border-line pt-3">
+                                <form method="POST" action="{{ route('umkm.bundles.toggle', $bundle) }}" class="flex-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="btn-outline w-full px-3 py-1.5 text-xs">{{ $bundle->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                                </form>
+                                <x-confirm-action
+                                    :action="route('umkm.bundles.destroy', $bundle)"
+                                    method="DELETE"
+                                    title="Hapus paket ini?"
+                                    :description="in_array($bundle->id, $orderedBundleIds ?? [], true) ? 'Paket ini sudah pernah dipesan, jadi permintaan hapus akan ditolak agar riwayat pesanan tetap utuh. Gunakan Nonaktifkan bila tidak ingin menjualnya lagi.' : 'Paket beserta seluruh isinya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.'"
+                                    confirm-label="Ya, hapus paket"
+                                    cancel-label="Batal"
+                                    tone="danger"
+                                    class="btn-outline px-3 py-1.5 text-xs text-red-600"
+                                >
+                                    Hapus
+                                </x-confirm-action>
+                            </div>
                         </article>
                     @endforeach
                 </div>

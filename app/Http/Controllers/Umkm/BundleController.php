@@ -43,11 +43,29 @@ class BundleController extends Controller
             ->get();
 
         $partnerPendingItems = ProductBundleItem::query()
-            ->with(['bundle.business', 'product'])
+            ->with(['bundle.business', 'bundle.items.product', 'product'])
             ->where('approval_status', ProductBundleItem::APPROVAL_PENDING)
             ->whereHas('product', fn ($q) => $q->where('business_id', $business->id))
             ->latest()
             ->get();
+
+        // Bundel milik UMKM lain yang memuat produk usaha ini dan sudah
+        // disetujui: mitra tetap dapat melihat status publik bundel sesudah
+        // menyetujui (FR-41), bukan hanya saat permintaan masih pending.
+        $partnerBundles = ProductBundle::query()
+            ->with(['business', 'items.product'])
+            ->where('business_id', '!=', $business->id)
+            ->whereHas('items', fn ($q) => $q
+                ->where('approval_status', ProductBundleItem::APPROVAL_APPROVED)
+                ->whereHas('product', fn ($p) => $p->where('business_id', $business->id)))
+            ->latest()
+            ->get();
+
+        // Bundel yang sudah pernah dipesan tidak dapat dihapus (FR-41).
+        $orderedBundleIds = $bundles->getCollection()
+            ->filter(fn (ProductBundle $bundle): bool => $bundle->hasBeenOrdered())
+            ->pluck('id')
+            ->all();
 
         return view('umkm.bundles.index', [
             'business' => $business,
@@ -56,6 +74,8 @@ class BundleController extends Controller
             'partners' => $partners,
             'partnerProducts' => $partnerProducts,
             'partnerPendingItems' => $partnerPendingItems,
+            'partnerBundles' => $partnerBundles,
+            'orderedBundleIds' => $orderedBundleIds,
         ]);
     }
 
@@ -153,6 +173,11 @@ class BundleController extends Controller
                 ]);
             }
 
+            // Penanda komposisi: bila produk terhapus permanen (FK cascade
+            // menghapus baris item), jumlah item aktual menyimpang dari
+            // penanda ini dan bundel tidak layak diaktifkan/dijual.
+            $bundle->update(['expected_item_count' => $bundle->items()->count()]);
+
             return $bundle;
         });
 
@@ -182,18 +207,28 @@ class BundleController extends Controller
             'approved_at' => now(),
         ]);
 
-        if ($item->bundle && $item->bundle->hasAllItemsApproved()) {
-            $item->bundle->update(['is_active' => true]);
+        $bundle = $item->bundle?->fresh(['items.product', 'business.user']);
+
+        if ($bundle && $bundle->hasAllItemsApproved()) {
+            $bundle->update(['is_active' => true]);
+            $bundle->refresh();
         }
 
-        $item->bundle?->business?->user?->notify(new SystemNotification(
+        // Pesan ke mitra harus sama dengan keadaan bundel sesudah persetujuan:
+        // bila bundel otomatis aktif, katakan aktif & tampil publik (FR-41).
+        $isPublic = $bundle?->isPubliclyVisible() ?? false;
+
+        $bundle?->business?->user?->notify(new SystemNotification(
             'Item bundel disetujui mitra',
-            $business->name.' menyetujui produk '.$item->product->name.' pada paket '.$item->bundle->name.'.',
+            $business->name.' menyetujui produk '.$item->product->name.' pada paket '.$bundle->name.'.'
+                .($isPublic ? ' Paket kini aktif dan tampil di katalog publik.' : ''),
             route('umkm.bundles.index'),
             'check-circle-2',
         ));
 
-        return back()->with('success', 'Produk disetujui untuk paket bundling.');
+        return back()->with('success', $isPublic
+            ? 'Produk disetujui. Paket '.$bundle->name.' kini aktif dan tampil di katalog publik.'
+            : 'Produk disetujui untuk paket bundling. '.($bundle?->publicStatusDetail(false) ?? ''));
     }
 
     public function rejectItem(Request $request, ProductBundleItem $item): RedirectResponse
@@ -224,8 +259,45 @@ class BundleController extends Controller
         $business = $request->user()->businessProfile()->firstOrFail();
         abort_unless($bundle->business_id === $business->id, 403);
 
+        // Mengaktifkan (false → true) hanya boleh bila semua item disetujui
+        // mitra, produknya tersedia & aktif, dan komposisi paket utuh.
+        // Menonaktifkan selalu boleh.
+        if (! $bundle->is_active) {
+            $blockReason = $bundle->activationBlockReason();
+
+            if ($blockReason !== null) {
+                return back()->with('error', $blockReason);
+            }
+        }
+
         $bundle->update(['is_active' => ! $bundle->is_active]);
 
-        return back()->with('success', 'Status paket bundling diperbarui.');
+        return back()->with('success', $bundle->is_active
+            ? 'Paket bundling diaktifkan dan tampil di halaman toko.'
+            : 'Paket bundling dinonaktifkan.');
+    }
+
+    /**
+     * Hapus bundel milik sendiri (FR-41). Bundel yang sudah pernah dipesan
+     * tidak boleh dihapus agar riwayat pesanan tetap utuh — pemilik
+     * diarahkan menonaktifkannya. Mitra bukan pemilik tidak dapat menghapus.
+     */
+    public function destroy(Request $request, ProductBundle $bundle): RedirectResponse
+    {
+        $business = $request->user()->businessProfile()->firstOrFail();
+        abort_unless($bundle->business_id === $business->id, 403);
+
+        if ($bundle->hasBeenOrdered()) {
+            return back()->with('error', 'Paket '.$bundle->name.' sudah pernah dipesan, jadi tidak dapat dihapus agar riwayat pesanan tetap utuh. Nonaktifkan paket bila tidak ingin dijual lagi.');
+        }
+
+        $bundleName = $bundle->name;
+
+        DB::transaction(function () use ($bundle): void {
+            $bundle->items()->delete();
+            $bundle->delete();
+        });
+
+        return back()->with('success', 'Paket bundling '.$bundleName.' berhasil dihapus.');
     }
 }

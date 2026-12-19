@@ -22,10 +22,8 @@ class AuditFixesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_transfer_confirmation_marks_part_paid_for_direct_umkm_payment(): void
+    public function test_gateway_simulation_payment_marks_part_paid_for_direct_umkm_payment(): void
     {
-        Storage::fake('local');
-
         $customer = User::factory()->create();
         $business = BusinessProfile::factory()->create();
         $product = Product::factory()->create([
@@ -35,6 +33,7 @@ class AuditFixesTest extends TestCase
         ]);
 
         $this->actingAs($customer)->post(route('cart.store', $product), ['quantity' => 1])->assertRedirect();
+        // FR-39: kiriman lama 'transfer' dinormalisasi menjadi simulasi gateway.
         $this->actingAs($customer)->post(route('checkout.store'), [
             'payment_method' => 'transfer',
             'delivery_method' => 'pickup',
@@ -42,19 +41,22 @@ class AuditFixesTest extends TestCase
 
         $order = Order::query()->firstOrFail();
         $part = $order->orderBusinesses()->firstOrFail();
+        $this->assertSame('sandbox', $order->payment_method);
+        $this->assertTrue((bool) $order->is_sandbox);
+        $this->assertNull($part->payment_account_number);
 
-        $this->actingAs($customer)->post(route('orders.proof', [$order, $part]), [
-            'payment_proof' => UploadedFile::fake()->image('bukti.jpg'),
-        ])->assertRedirect();
-
-        $this->actingAs($business->user)
-            ->patch(route('umkm.orders.payment.confirm', $order))
-            ->assertRedirect();
+        $this->actingAs($customer)
+            ->post(route('orders.gateway-simulation.pay', $order), [
+                'channel' => 'qris',
+                'outcome' => 'success',
+            ])
+            ->assertRedirect(route('orders.show', $order));
 
         $part->refresh();
         $business->refresh();
 
         $this->assertSame(OrderBusiness::PAYMENT_PAID, $part->payment_status);
+        $this->assertTrue((bool) $part->paid_via_simulation);
         $this->assertSame(OrderBusiness::ESCROW_NONE, $part->escrow_status);
 
         $this->actingAs($business->user)

@@ -30,7 +30,11 @@
                 <p class="value">{{ rupiah($summary['gross']) }}</p>
             </td>
             <td>
-                <p class="label">Sudah dibayar</p>
+                <p class="label">Hak bersih (lunas &amp; tidak dibatalkan)</p>
+                <p class="value">{{ rupiah($summary['net'] ?? 0) }}</p>
+            </td>
+            <td>
+                <p class="label">Bagian lunas &amp; tidak dibatalkan</p>
                 <p class="value">{{ $summary['paid'] }}</p>
             </td>
         </tr>
@@ -42,9 +46,10 @@
                 <th style="width: 16%;">Kode</th>
                 <th style="width: 14%;">Tanggal</th>
                 <th style="width: 18%;">Customer</th>
-                <th style="width: 24%;">Item Anda</th>
-                <th class="right" style="width: 14%;">Nilai</th>
-                <th style="width: 14%;">Status</th>
+                <th style="width: 20%;">Item Anda</th>
+                <th class="right" style="width: 13%;">Nilai</th>
+                <th class="right" style="width: 13%;">Hak bersih</th>
+                <th style="width: 12%;">Status</th>
             </tr>
         </thead>
         <tbody>
@@ -58,14 +63,17 @@
                     <td class="small">{{ $order->created_at->translatedFormat('d M Y') }}</td>
                     <td>{{ $order->customer->name }}</td>
                     <td class="small">{{ $items->pluck('name')->join(', ') }}</td>
-                    <td class="right" style="font-weight: bold;">{{ rupiah($part?->subtotal() ?? $items->sum('subtotal')) }}</td>
+                    <td class="right" style="font-weight: bold;">{{ rupiah($part ? $order->payableSubtotalForPart($part) : $items->sum('subtotal')) }}</td>
+                    <td class="right">{{ rupiah($part ? app(\App\Services\InsightService::class)->partNet($part) : 0) }}</td>
                     <td class="small">{{ $part?->statusLabel() ?? '—' }}<br><span class="muted">{{ $part?->paymentStatusLabel() ?? 'Belum dibayar' }}</span></td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="muted" style="text-align: center; padding: 18px;">Tidak ada transaksi pada filter ini.</td>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 18px;">Tidak ada transaksi pada filter ini.</td>
                 </tr>
             @endforelse
         </tbody>
     </table>
+
+    <p class="small muted" style="margin-top: 14px;">Hak bersih dihitung dari bagian pesanan lunas &amp; tidak dibatalkan; pembayaran simulasi tidak masuk pendapatan nyata.</p>
 @endsection

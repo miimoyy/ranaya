@@ -404,6 +404,9 @@
                             </div>
                         </div>
                         <p class="line-clamp-2 text-sm leading-relaxed text-muted">{{ $business->description ?: 'UMKM lokal Bogor yang terverifikasi di RANAYA.' }}</p>
+                        @if ($business->reviewsCount() > 0)
+                            <p class="flex items-center gap-1 text-xs font-medium text-charcoal"><x-icon name="star" class="h-3 w-3 text-amber" /> {{ number_format($business->averageRating(), 1, ',', '.') }} ({{ $business->reviewsCount() }})</p>
+                        @endif
                         <p class="mt-auto flex items-center justify-between text-xs font-semibold text-forest">
                             <span>{{ $business->products_count }} produk</span>
                             <span class="flex items-center gap-1">Kunjungi <x-icon name="arrow-up-right" class="h-3.5 w-3.5" /></span>

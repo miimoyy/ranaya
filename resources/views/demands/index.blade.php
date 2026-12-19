@@ -170,7 +170,7 @@
                     @endforeach
                 </div>
 
-                <div class="mt-10">{{ $demands->links() }}</div>
+                <div class="mt-10">{{ $demands->links('pagination.indonesia') }}</div>
             @endif
         </div>
     </div>

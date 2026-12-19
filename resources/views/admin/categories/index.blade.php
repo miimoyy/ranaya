@@ -71,7 +71,7 @@
                                         <x-confirm-action
                                             :action="route('admin.categories.destroy', $category)"
                                             method="DELETE"
-                                            title="Hapus kategori {{ $category->name }}?"
+                                            :title="'Hapus kategori '.$category->name.'?'"
                                             description="Kategori akan dihapus permanen dari katalog."
                                             confirm-label="Ya, hapus"
                                             cancel-label="Batal"

@@ -20,7 +20,8 @@ class TransactionController extends Controller
         $filters = $this->filters($request);
 
         $orders = $this->query($filters, true)
-            ->with(['customer', 'orderBusinesses.business'])
+            // FR-41b: items dimuat agar displayTotal() pesanan batal tidak N+1.
+            ->with(['customer', 'items', 'orderBusinesses.business'])
             ->withCount('items')
             ->latest()
             ->paginate(15)
@@ -39,7 +40,8 @@ class TransactionController extends Controller
         $filters = $this->filters($request);
 
         $orders = $this->query($filters, true)
-            ->with(['customer', 'orderBusinesses.business'])
+            // FR-41b: items dimuat agar displayTotal() pesanan batal tidak N+1.
+            ->with(['customer', 'items', 'orderBusinesses.business'])
             ->latest()
             ->get();
 
