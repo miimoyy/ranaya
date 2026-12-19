@@ -18,7 +18,7 @@ Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampai
 - Katalog produk dengan pencarian, filter kategori & kecamatan, dan pengurutan
 - Peta UMKM interaktif (Leaflet/OpenStreetMap) — temukan usaha di sekitarmu
 - Keranjang multi-UMKM: satu pesanan bisa berisi beberapa UMKM, pembayaran per UMKM
-- Pembayaran manual transfer + unggah bukti, atau COD; ongkir flat transparan (diantar+transfer Rp15.000/UMKM, diantar+COD Rp10.000/UMKM, ambil sendiri gratis)
+- Pembayaran RANAYA Pay (simulasi gateway berlabel demo) atau COD — tidak ada transfer manual/unggah bukti di checkout, dan tidak ada metode bayar yang tercentang secara bawaan; ongkir per bagian UMKM berbasis jarak Rp8.000 + Rp2.000/km (maks. Rp50.000) bila koordinat toko dan alamat tersedia, fallback flat Rp15.000 (simulasi) / Rp10.000 (COD) per UMKM tanpa pin alamat, ambil sendiri gratis
 - Batas waktu pembayaran 24 jam dengan hitung mundur; pesanan kedaluwarsa dibatalkan otomatis dan stok kembali
 - Status pembayaran turunan termasuk **"Dibayar sebagian"** untuk pesanan multi-UMKM
 - Batalkan pesanan sendiri sebelum dibayar; nota PDF terkunci sampai lunas
@@ -27,14 +27,14 @@ Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampai
 
 ### Untuk UMKM
 - Dashboard usaha dengan ringkasan & insight
-- Kelola produk, stok, dan profil usaha (termasuk QRIS statis & rekening tujuan transfer)
-- Verifikasi bukti transfer per bagian pesanan: konfirmasi / tolak dengan unggah ulang
-- Pagar proses: pesanan transfer tidak bisa diproses sebelum pembayaran terkonfirmasi
+- Kelola produk, stok, dan profil usaha; perubahan rekening tujuan masuk antrean persetujuan admin
+- Pesanan per bagian UMKM dengan status bayar sendiri; pembayaran simulasi terkonfirmasi otomatis per bagian saat pembayaran demo berhasil
+- Pagar proses: bagian pesanan prabayar tidak bisa diproses sebelum pembayarannya terkonfirmasi
 - Tanggapi permintaan pembeli dengan penawaran
 - Profil publik dengan QR code untuk lapak offline
 
 ### Untuk admin
-- Panel admin khusus (tanpa CMS): dashboard, UMKM, produk, pesanan, transaksi, permintaan, ulasan, pengguna, laporan
+- Panel admin khusus (tanpa CMS): dashboard, verifikasi UMKM, produk, pesanan, transaksi, permintaan, ulasan, pengguna, laporan, mediasi sengketa & refund, dan antrean persetujuan perubahan rekening UMKM
 
 ![Katalog produk](docs/screenshots/katalog.jpg)
 
@@ -58,7 +58,7 @@ Marketplace biasa menunggu pembeli datang. RANAYA membaliknya: pembeli menyampai
 ## Sorotan teknis
 
 - **Pembayaran per-UMKM**: setiap bagian pesanan punya status sendiri; status pesanan diturunkan dari bagian-bagiannya (`unpaid` → `partial` → `paid`). Pembayaran prabayar memakai RANAYA Pay, simulasi gateway berlabel demo (dana tidak benar-benar bergerak; gateway nyata menunggu settlement multi-UMKM), dan COD tetap tersedia.
-- **Keamanan**: bukti transfer disimpan privat dan hanya bisa dilihat pihak berwenang; security headers; throttle pada unggahan; guard pengguna aktif.
+- **Keamanan**: endpoint unggah bukti transfer baru sudah dihapus (bukti historis pesanan lama tetap disimpan privat dan hanya bisa dilihat pihak berwenang untuk audit); security headers; throttle pada unggahan; guard pengguna aktif.
 - **Pengujian**: 309 feature test (2.200 assertion) menutup alur pembayaran, pembatalan, ongkir, kedaluwarsa, kunci nota, refund per-UMKM, bundel kolaborasi, sengketa, dan aturan proses.
 - **Animasi hemat**: seluruh animasi antarmuka memakai `transform`/`opacity` saja (<15 KB CSS), menghormati `prefers-reduced-motion`, dan konten tetap terbaca tanpa JavaScript.
 
@@ -85,8 +85,9 @@ php artisan test
 
 | Peran | Email | Kata sandi |
 |---|---|---|
-| Pembeli | customer@ranaya.id | password |
-| UMKM | umkm@ranaya.id | password |
+| Pembeli (Bu Ani) | customer@ranaya.id | password |
+| UMKM 1 — Rina Hampers | umkm@ranaya.id | password |
+| UMKM 2 — Kopi & Kue Cipaku | umkm2@ranaya.id | password |
 | Admin | admin@ranaya.id | password |
 
 ## Struktur proyek
