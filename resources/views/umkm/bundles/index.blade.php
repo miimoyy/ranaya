@@ -71,7 +71,7 @@
     <div class="grid gap-6 xl:grid-cols-[24rem_1fr]">
         <form method="POST" action="{{ route('umkm.bundles.store') }}" class="dash-panel h-fit space-y-4 p-5" x-data="{
             prices: @js($priceMap),
-            selected: @js(array_map('strval', old('product_ids', []))),
+            selected: @js(array_map('strval', (array) old('product_ids', []))),
             bundlePrice: {{ (float) old('bundle_price', 150000) }},
             normalTotal() {
                 return this.selected.reduce((sum, id) => sum + Number(this.prices[id] ?? 0), 0);

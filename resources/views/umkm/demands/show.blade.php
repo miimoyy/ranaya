@@ -67,8 +67,23 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="font-serif text-xl text-forest">{{ $myOffer ? 'Penawaran Anda' : 'Kirim penawaran' }}</h2>
                     @if ($myOffer)
-                        <x-badge :tone="$myOffer->status === 'accepted' ? 'forest' : ($myOffer->status === 'rejected' ? 'red' : 'amber')">{{ ucfirst($myOffer->status) }}</x-badge>
+                        @php
+                            $myOfferStatus = match ($myOffer->status) {
+                                'accepted' => 'Dipilih customer',
+                                'rejected' => 'Tidak dipilih',
+                                default => 'Terkirim · menunggu dipilih customer',
+                            };
+                        @endphp
+                        <x-badge :tone="$myOffer->status === 'accepted' ? 'forest' : ($myOffer->status === 'rejected' ? 'red' : 'amber')">{{ $myOfferStatus }}</x-badge>
                     @endif
+                </div>
+
+                <div class="mt-3 rounded-xl bg-sage/40 px-3.5 py-2.5 text-xs leading-relaxed text-charcoal/80">
+                    <strong class="text-forest">Cara kerjanya:</strong>
+                    UMKM tidak menekan tombol ACC pada permintaan. Anda mengirim harga &amp; estimasi lewat formulir ini,
+                    customer membandingkan semua penawaran yang masuk lalu memilih satu — tombol pilih/ACC ada di sisi customer.
+                    Penawaran yang dipilih customer langsung menjadi pesanan. Selama permintaan masih terbuka,
+                    penawaran Anda bisa diperbarui kapan saja{{ $myOffer ? ', termasuk harga jika ingin lebih kompetitif' : '' }}.
                 </div>
 
                 @if (! $business->isApproved())
@@ -88,7 +103,7 @@
                             </div>
                             <div>
                                 <dt class="text-xs text-muted">Status</dt>
-                                <dd class="mt-1 font-semibold text-charcoal">{{ ucfirst($myOffer->status) }}</dd>
+                                <dd class="mt-1 font-semibold text-charcoal">{{ $myOfferStatus }}</dd>
                             </div>
                         </dl>
                         @if ($myOffer->notes)
@@ -130,7 +145,7 @@
                         </div>
 
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                            <p class="text-xs text-muted">Satu permintaan bisa menerima banyak penawaran. Customer memilih satu.</p>
+                            <p class="text-xs text-muted">Satu permintaan bisa menerima banyak penawaran. Customer yang memilih satu — tidak ada ACC dari UMKM. Penawaran bisa diubah selama permintaan terbuka.</p>
                             <button type="submit" class="btn-primary">{{ $myOffer ? 'Perbarui penawaran' : 'Kirim penawaran' }}</button>
                         </div>
                     </form>

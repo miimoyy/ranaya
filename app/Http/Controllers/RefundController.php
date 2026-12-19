@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -101,10 +102,17 @@ class RefundController extends Controller
         // FR-39: bagian pesanan simulasi gateway yang dibatalkan setelah
         // pembayaran simulasi diterima selesai sebagai refund simulasi —
         // tidak ada refund_due, jadi tidak tertangkap query di atas.
+        // Kolom is_sandbox ditambahkan migration enterprise audit; pada
+        // database yang migration-nya belum lengkap query langsung ke kolom
+        // itu membuat /refund 500 dan pengajuan customer tidak pernah masuk.
+        $hasSandboxColumn = Schema::hasColumn('orders', 'is_sandbox');
+
         $simulationRefundOrdersAll = Order::query()
             ->with(['orderBusinesses.business', 'items'])
             ->where('user_id', $user->id)
-            ->where(fn ($q) => $q->where('is_sandbox', true)->orWhere('payment_method', 'sandbox'))
+            ->where(fn ($q) => $hasSandboxColumn
+                ? $q->where('is_sandbox', true)->orWhere('payment_method', 'sandbox')
+                : $q->where('payment_method', 'sandbox'))
             ->whereHas('orderBusinesses', fn ($q) => $q
                 ->where('status', Order::STATUS_CANCELLED)
                 ->where('escrow_status', OrderBusiness::ESCROW_REFUNDED))
@@ -180,7 +188,9 @@ class RefundController extends Controller
             ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
             // FR-39: statistik uang nyata per bagian — bagian lunas nyata pada
             // pesanan lama campuran tetap terhitung, bagian simulasi tidak.
-            ->where('paid_via_simulation', false)
+            // paid_via_simulation berasal dari migration yang sama; lewati
+            // filter bila kolomnya belum ada agar halaman tidak 500.
+            ->when(Schema::hasColumn('order_businesses', 'paid_via_simulation'), fn ($q) => $q->where('paid_via_simulation', false))
             ->where(fn ($q) => $q->where('refund_due', '>', 0)->orWhere('refunded_amount', '>', 0))
             ->get(['refund_due', 'refund_status', 'refunded_amount']);
 

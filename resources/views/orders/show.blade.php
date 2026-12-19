@@ -464,13 +464,13 @@
                                 </div>
                             @endforeach
 
-                            {{-- FR-38 0b: bagian yang layak sengketa memakai alur komplain/refund di atas,
-                                 bukan form laporan umum (yang masuk menu Laporan tanpa aksi refund). --}}
-                            @php
-                                $disputeEligible = in_array($part->status, ['shipped', 'completed'], true)
-                                    || ($part->status === 'processing' && $part->payment_status === 'paid');
-                            @endphp
-                            @if ($part->status !== 'cancelled' && ! $disputeEligible && ! $hasOpenDispute)
+                            {{-- Form laporan selalu tampil untuk bagian non-cancelled tanpa
+                                 sengketa aktif. ReportController mengarahkan laporan atas
+                                 bagian yang layak sengketa ke alur sengketa/refund
+                                 (FR-38 0b), sedangkan laporan non-sengketa masuk menu
+                                 Laporan admin. Menyembunyikan form untuk bagian layak
+                                 sengketa membuat laporan customer tidak pernah terkirim. --}}
+                            @if ($part->status !== 'cancelled' && ! $hasOpenDispute)
                                 <x-report-form :business="$part->business" :order="$order" :compact="true" />
                             @endif
 
